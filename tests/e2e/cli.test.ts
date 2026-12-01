@@ -11,7 +11,9 @@ const cliPath = resolve(__dirname, "../../bin.js");
 // Force jiti dev path in monorepo — compiled binary imports @gwenjs/* source files
 const e2eEnv = { ...process.env, GWEN_CLI_FORCE_JITI: "1" };
 
-describe("CLI E2E", () => {
+// Each test spawns `node bin.js` through jiti. On a cold jiti cache (CI runner) one spawn takes
+// ~5.3 s, above the 5 s default, so the whole file gets a cold-start budget.
+describe("CLI E2E", { timeout: 30_000 }, () => {
   it("should show help", async () => {
     const { stdout } = await execa("node", [cliPath, "--help"], { env: e2eEnv });
     expect(stdout).toContain("gwen");
