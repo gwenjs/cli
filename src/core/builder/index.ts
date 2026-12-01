@@ -27,7 +27,7 @@ import { createBuildContext, getDuration, type BuildContext } from "./context.js
 import { copyWasmArtifacts } from "./wasm.js";
 import { generateManifest } from "./manifest.js";
 import { runViteBuild } from "./vite.js";
-import { detectCoreVariant, detectSharedMemoryPlugins } from "./variant-detector.js";
+import { detectCoreVariant } from "./variant-detector.js";
 import { loadFrameworkContext } from "../app-context.js";
 import { parseError } from "../types/guards.js";
 
@@ -130,15 +130,6 @@ async function loadConfig(ctx: BuildContext): Promise<void> {
     // Detect core variant (light, physics2d, physics3d)
     ctx.variant = detectCoreVariant(ctx.config);
     logger.info(`Core variant: ${ctx.variant} (auto-detected)`);
-
-    const sabPlugins = detectSharedMemoryPlugins(ctx.config);
-    if (sabPlugins.length > 0) {
-      logger.warn(
-        "SharedArrayBuffer required by plugin(s): " +
-          sabPlugins.map((n) => `'${n}'`).join(", ") +
-          ". Configure COOP/COEP headers (Cross-Origin-Opener-Policy: same-origin, Cross-Origin-Embedder-Policy: require-corp).",
-      );
-    }
 
     logger.debug("Config loaded and validated");
   } catch (error: unknown) {
