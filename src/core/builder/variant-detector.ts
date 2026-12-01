@@ -10,13 +10,6 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { ResolvedGwenConfig as GwenConfig } from "@gwenjs/app/resolve";
 
-interface SharedMemoryPlugin {
-  name?: string;
-  wasm?: {
-    sharedMemory?: boolean;
-  };
-}
-
 /**
  * Available core WASM variants.
  * - light: Minimal ECS core (default)
@@ -54,22 +47,6 @@ export function detectCoreVariant(config: GwenConfig): CoreVariant {
   }
 
   return "light";
-}
-
-/**
- * Returns plugin names that explicitly require SharedArrayBuffer.
- */
-export function detectSharedMemoryPlugins(config: GwenConfig): string[] {
-  if (!config || !Array.isArray(config.plugins)) {
-    return [];
-  }
-
-  return config.plugins
-    .filter((plugin): plugin is NonNullable<GwenConfig["plugins"]>[number] => {
-      const candidate = plugin as SharedMemoryPlugin;
-      return candidate.wasm?.sharedMemory === true;
-    })
-    .map((plugin) => String(plugin.name ?? "unknown"));
 }
 
 /**
