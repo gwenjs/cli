@@ -8,6 +8,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import readline from "node:readline";
+import { createJiti } from "jiti";
+import { FRAMEWORK_RANGES } from "@gwenjs/schema";
 import {
   toPascalCase,
   toCamelCase,
@@ -180,10 +182,41 @@ describe("packageJsonTemplate", () => {
     expect(pkg.exports["./module"]).toBeDefined();
   });
 
-  it("includes @gwenjs/core and @gwenjs/kit in dependencies", () => {
-    const pkg = JSON.parse(finalizeTemplate(packageJsonTemplate("audio", "^0.2.0")));
-    expect(pkg.dependencies["@gwenjs/core"]).toBe("^0.2.0");
-    expect(pkg.dependencies["@gwenjs/kit"]).toBe("^0.2.0");
+  it("declares core, kit and schema as peers on the framework ranges and never as dependencies", () => {
+    const pkg = JSON.parse(finalizeTemplate(packageJsonTemplate("audio", "^1.2.3")));
+    expect(pkg.peerDependencies).toEqual({
+      "@gwenjs/core": "^1.2.3",
+      "@gwenjs/kit": "^1.2.3",
+      "@gwenjs/schema": FRAMEWORK_RANGES["@gwenjs/schema"],
+    });
+    const frameworkDependencies = Object.keys(pkg.dependencies ?? {}).filter((key) =>
+      key.startsWith("@gwenjs/"),
+    );
+    expect(frameworkDependencies).toEqual([]);
+  });
+
+  it("pins the framework packages in devDependencies to exact versions", () => {
+    const pkg = JSON.parse(finalizeTemplate(packageJsonTemplate("audio", "^1.2.3")));
+    const pinned = Object.keys(pkg.devDependencies)
+      .filter((key) => key.startsWith("@gwenjs/"))
+      .sort();
+    expect(pinned).toEqual([
+      "@gwenjs/core",
+      "@gwenjs/kit",
+      "@gwenjs/plugin-conformance",
+      "@gwenjs/schema",
+    ]);
+    expect(pkg.devDependencies).toMatchObject({
+      "@gwenjs/core": "1.0.0-alpha.0",
+      "@gwenjs/kit": "1.0.0-alpha.0",
+      "@gwenjs/plugin-conformance": "1.0.0-alpha.0",
+      "@gwenjs/schema": "0.1.1",
+    });
+  });
+
+  it("declares the gwen manifest with the plugin type and the provided service", () => {
+    const pkg = JSON.parse(finalizeTemplate(packageJsonTemplate("audio", "^1.2.3")));
+    expect(pkg.gwen).toEqual({ type: "plugin", provides: ["audio"] });
   });
 
   it("puts vite and typescript in devDependencies", () => {
@@ -191,7 +224,7 @@ describe("packageJsonTemplate", () => {
     expect(pkg.devDependencies["vite"]).toBeDefined();
     expect(pkg.devDependencies["typescript"]).toBeDefined();
     expect(pkg.devDependencies["vitest"]).toBeDefined();
-    expect(pkg.dependencies["vite"]).toBeUndefined();
+    expect(pkg.dependencies).toBeUndefined();
   });
 
   it("has all required scripts", () => {
@@ -239,10 +272,12 @@ describe("typesTemplate", () => {
 });
 
 describe("augmentTemplate", () => {
-  it("augments GwenProvides with the service key", () => {
+  it("augments GwenProvides of @gwenjs/schema with the service key and never targets @gwenjs/core", () => {
     const content = finalizeTemplate(augmentTemplate("audio"));
+    expect(content).toContain("declare module '@gwenjs/schema'");
     expect(content).toContain("interface GwenProvides");
     expect(content).toContain("'audio': AudioService");
+    expect(content).not.toContain("@gwenjs/core");
   });
 
   it("imports the service type from ./types.js", () => {
@@ -267,6 +302,12 @@ describe("pluginTemplate", () => {
     const content = finalizeTemplate(pluginTemplate("audio"));
     expect(content).toContain("engine.provide('audio'");
   });
+
+  it("declares provides and the options defaults in the first argument of definePlugin", () => {
+    const content = finalizeTemplate(pluginTemplate("audio"));
+    expect(content).toContain("{ provides: ['audio'], options: { defaults: {} } }");
+    expect(content).not.toContain("GwenEngine");
+  });
 });
 
 describe("composablesTemplate", () => {
@@ -278,6 +319,12 @@ describe("composablesTemplate", () => {
   it("exports use<Name>()", () => {
     const content = finalizeTemplate(composablesTemplate("audio"));
     expect(content).toContain("export function useAudio()");
+  });
+
+  it("names the composable in useEngine so the context error carries it", () => {
+    const content = finalizeTemplate(composablesTemplate("audio"));
+    expect(content).toContain("useEngine('useAudio')");
+    expect(content).not.toContain("useEngine()");
   });
 
   it("throws GwenPluginNotFoundError with helpful hint", () => {
@@ -304,16 +351,52 @@ describe("moduleTemplate", () => {
     expect(importLines).not.toContain('from "./index');
   });
 
-  it("imports plugin lazily from plugin.js", () => {
+  it("adds a PluginDeclaration and no definePluginTypes", () => {
     const content = finalizeTemplate(moduleTemplate("audio"));
-    expect(content).toContain("import('./plugin.js')");
+    expect(content).toContain("kit.addPlugin({");
+    expect(content).not.toContain("definePluginTypes");
+    expect(content).not.toContain("addTypeTemplate");
   });
 
-  it("calls kit.addPlugin, kit.addAutoImports, kit.addTypeTemplate", () => {
-    const content = finalizeTemplate(moduleTemplate("audio"));
-    expect(content).toContain("kit.addPlugin");
-    expect(content).toContain("kit.addAutoImports");
-    expect(content).toContain("kit.addTypeTemplate");
+  it("records a declaration of the plugin when the generated setup runs", async () => {
+    // Real path: the generated module.ts is loaded and its setup is run, not read as text.
+    // It lives under node_modules of the cwd so that @gwenjs/kit/module resolves.
+    const root = await fs.mkdtemp(path.join(process.cwd(), "node_modules", ".gwen-scaffold-"));
+    const recorded: unknown[] = [];
+    let outcome: unknown;
+    try {
+      await generateFiles(
+        { name: "audio", gwenVersion: "^1.0.0-alpha.0", withCi: false, withDocs: false },
+        root,
+      );
+      const jiti = createJiti(import.meta.url, { fsCache: false, moduleCache: false });
+      const loaded = (await jiti.import(path.join(root, "audio", "src", "module.ts"))) as {
+        default: { setup: (options: object, kit: object) => unknown };
+      };
+      const kit = {
+        addPlugin: (declaration: unknown) => {
+          recorded.push(declaration);
+        },
+        addAutoImports: () => {},
+      };
+      try {
+        await loaded.default.setup({}, kit);
+      } catch (error) {
+        outcome = error;
+      }
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+    expect(outcome).toBeUndefined();
+    expect(recorded).toEqual([
+      {
+        src: "audio",
+        export: "AudioPlugin",
+        name: "audio",
+        provides: ["audio"],
+        options: {},
+      },
+    ]);
   });
 
   it("registers the composable for auto-import", () => {
@@ -556,9 +639,9 @@ describe("resolveOptions", () => {
     expect(opts.type).toBe("standard");
   });
 
-  it("defaults gwenVersion to ^0.1.0 when not provided", async () => {
+  it("defaults gwenVersion to the framework range when not provided", async () => {
     const opts = await resolveOptions({ name: "audio", "with-ci": false, "with-docs": false });
-    expect(opts.gwenVersion).toBe("^0.1.0");
+    expect(opts.gwenVersion).toBe("^1.0.0-alpha.0");
   });
 
   it("defaults withCi and withDocs to false when flags are false", async () => {
@@ -668,29 +751,42 @@ describe("ciWorkflowTemplate", () => {
     expect(content).toContain("pull_request:");
   });
 
-  it("has separate lint and typescript jobs with ci-status gate", () => {
+  it("has lint and conformance jobs with a ci-status gate", () => {
     const content = ciWorkflowTemplate().content;
     expect(content).toContain("name: Lint & Format");
-    expect(content).toContain("name: TypeScript");
+    expect(content).toContain("name: conformance");
     expect(content).toContain("name: CI Status");
-    expect(content).toContain("needs: [lint]");
-    expect(content).toContain("needs: [lint, typescript]");
+    expect(content).toContain("needs: [lint, conformance]");
     expect(content).toContain("if: always()");
+    expect(content).not.toContain("name: TypeScript");
   });
 
-  it("runs lint, format:check, typecheck, test, build steps", () => {
+  it("runs lint and format without installing dependencies", () => {
     const content = ciWorkflowTemplate().content;
-    expect(content).toContain("pnpm lint");
-    expect(content).toContain("pnpm format:check");
-    expect(content).toContain("pnpm typecheck");
-    expect(content).toContain("pnpm test");
-    expect(content).toContain("pnpm build");
+    expect(content).not.toContain("--frozen-lockfile");
+    expect(content).not.toContain("cache: pnpm");
+    expect(content).toContain("npx --yes oxlint@");
+    expect(content).toContain("npx --yes oxfmt@");
+    expect(content).toContain("permissions:\n  contents: read");
   });
 
-  it("runs lint and format:check in the typescript job too", () => {
+  it("does not make the conformance job wait for lint", () => {
     const content = ciWorkflowTemplate().content;
-    expect(content).toMatch(/typescript:[\s\S]*pnpm lint/);
-    expect(content).toMatch(/typescript:[\s\S]*pnpm format:check/);
+    const conformance = content.slice(
+      content.indexOf("  conformance:"),
+      content.indexOf("  ci-status:"),
+    );
+    expect(conformance).toContain(
+      "uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@v1-alpha",
+    );
+    expect(conformance).not.toContain("needs:");
+  });
+
+  it("calls the gwen plugin conformance workflow", () => {
+    const content = ciWorkflowTemplate().content;
+    expect(content).toContain(
+      "uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@v1-alpha",
+    );
   });
 });
 
@@ -774,6 +870,11 @@ describe("docsGettingStartedTemplate", () => {
   it("includes install command with package name", () => {
     const content = docsGettingStartedTemplate("my-plugin").content;
     expect(content).toContain("my-plugin"); // no scope
+  });
+
+  it("imports defineConfig from @gwenjs/app", () => {
+    const content = docsGettingStartedTemplate("my-plugin").content;
+    expect(content).toContain("import { defineConfig } from '@gwenjs/app'");
   });
 
   it("includes scoped install command when scope provided", () => {
@@ -917,34 +1018,45 @@ describe("rendererServiceTemplate", () => {
 });
 
 describe("rendererPluginTemplate", () => {
-  it("imports getOrCreateLayerManager from @gwenjs/renderer-core", () => {
-    const src = finalizeTemplate(rendererPluginTemplate("my-renderer"));
-    expect(src).toContain("getOrCreateLayerManager");
-    expect(src).toContain("from '@gwenjs/renderer-core'");
-  });
-
   it("registers the service with engine.provide", () => {
     const src = finalizeTemplate(rendererPluginTemplate("my-renderer"));
     expect(src).toContain("engine.provide('renderer:my-renderer'");
-  });
-
-  it("calls manager.register and manager.mount", () => {
-    const src = finalizeTemplate(rendererPluginTemplate("my-renderer"));
-    expect(src).toContain("manager.register");
-    expect(src).toContain("manager.mount");
   });
 
   it("exports the plugin as <Name>Plugin", () => {
     const src = finalizeTemplate(rendererPluginTemplate("my-renderer"));
     expect(src).toContain("export const MyRendererPlugin");
   });
+
+  it("injects layerManager and registers the service on it", () => {
+    const src = finalizeTemplate(rendererPluginTemplate("my-renderer"));
+    expect(src).toContain("engine.inject('layerManager')");
+    expect(src).toContain(".register(service)");
+    expect(src).not.toContain("getOrCreateLayerManager");
+  });
+
+  it("flushes the service in the engine:render hook and declares no lifecycle method", () => {
+    const src = finalizeTemplate(rendererPluginTemplate("my-renderer"));
+    expect(src).toContain("engine.hooks.hook('engine:render'");
+    expect(src).toContain("service.flush(");
+    expect(src).not.toContain("onRender(");
+    expect(src).not.toContain("engine.onStart");
+    expect(src).not.toContain("engine.onDestroy");
+  });
+
+  it("unregisters the service from the layer manager in teardown and requires layerManager", () => {
+    const src = finalizeTemplate(rendererPluginTemplate("my-renderer"));
+    expect(src).toMatch(/teardown\(\) \{\s*unregister\?\.\(\)/);
+    expect(src).toContain("host.unregister(service.name)");
+    expect(src).toContain("requires: { services: ['layerManager'] }");
+  });
 });
 
 describe("rendererComposablesTemplate", () => {
-  it("imports useService from @gwenjs/core/system", () => {
+  it("names the composable in useEngine so the context error carries it", () => {
     const src = finalizeTemplate(rendererComposablesTemplate("my-renderer"));
-    expect(src).toContain("useService");
-    expect(src).toContain("from '@gwenjs/core/system'");
+    expect(src).toContain("useEngine('useMyRenderer').inject('renderer:my-renderer')");
+    expect(src).not.toContain("useService");
   });
 
   it("imports onCleanup from @gwenjs/core", () => {
@@ -957,11 +1069,6 @@ describe("rendererComposablesTemplate", () => {
   it("exports useMyRenderer composable", () => {
     const src = finalizeTemplate(rendererComposablesTemplate("my-renderer"));
     expect(src).toContain("export function useMyRenderer");
-  });
-
-  it("calls useService with renderer:<name> key", () => {
-    const src = finalizeTemplate(rendererComposablesTemplate("my-renderer"));
-    expect(src).toContain("useService('renderer:my-renderer')");
   });
 
   it("registers cleanup with onCleanup", () => {
@@ -989,9 +1096,12 @@ describe("rendererModuleTemplate", () => {
     expect(src).toContain("order: 0");
   });
 
-  it("imports plugin lazily from ./plugin.js", () => {
+  it("adds a PluginDeclaration that requires layerManager and no definePluginTypes", () => {
     const src = finalizeTemplate(rendererModuleTemplate("my-renderer"));
-    expect(src).toContain("import('./plugin.js')");
+    expect(src).toContain("kit.addPlugin({");
+    expect(src).toContain("services: ['layerManager']");
+    expect(src).not.toContain("definePluginTypes");
+    expect(src).not.toContain("addTypeTemplate");
   });
 
   it("registers composable for auto-import", () => {
@@ -1007,10 +1117,19 @@ describe("rendererModuleTemplate", () => {
 });
 
 describe("rendererAugmentTemplate", () => {
-  it("augments GwenProvides with renderer:<name> key", () => {
+  it("augments GwenProvides of @gwenjs/schema with renderer:<name> key", () => {
     const src = finalizeTemplate(rendererAugmentTemplate("my-renderer"));
+    expect(src).toContain("declare module '@gwenjs/schema'");
     expect(src).toContain("interface GwenProvides");
     expect(src).toContain("'renderer:my-renderer'");
+    expect(src).not.toContain("@gwenjs/core");
+  });
+
+  it("augments GwenModuleOptions with the config key of the module", () => {
+    const src = finalizeTemplate(rendererAugmentTemplate("my-renderer"));
+    expect(src).toContain("interface GwenModuleOptions");
+    expect(src).toContain("myRenderer");
+    expect(src).toContain("MyRendererOptions");
   });
 });
 
@@ -1085,12 +1204,25 @@ describe("generateFiles integration — renderer mode", () => {
     expect(await fileExists(path.join(out, "src/types.ts"))).toBe(true);
   });
 
-  it("package.json includes @gwenjs/renderer-core in renderer mode", async () => {
-    const { generateFiles } = await import("../../src/commands/scaffold/package/index.js");
+  it("the renderer package runs its tests under happy-dom", async () => {
+    for (const type of ["renderer", "standard"] as const) {
+      await generateFiles(
+        { name: `pkg-${type}`, gwenVersion: "^1.2.3", type, withCi: false, withDocs: false },
+        tmpDir,
+      );
+    }
+    const read = (name: string, file: string) => fs.readFile(path.join(tmpDir, name, file), "utf8");
+    const rendererPkg = JSON.parse(await read("pkg-renderer", "package.json"));
+    expect(await read("pkg-renderer", "vitest.config.ts")).toContain("environment: 'happy-dom'");
+    expect(rendererPkg.devDependencies["happy-dom"]).toBeDefined();
+    expect(await read("pkg-standard", "vitest.config.ts")).toContain("environment: 'node'");
+  });
+
+  it("the renderer template peers on @gwenjs/renderer-core and never lists it under dependencies", async () => {
     await generateFiles(
       {
         name: "my-renderer",
-        gwenVersion: "^0.2.0",
+        gwenVersion: "^1.2.3",
         type: "renderer",
         withCi: false,
         withDocs: false,
@@ -1099,7 +1231,11 @@ describe("generateFiles integration — renderer mode", () => {
     );
     const out = path.join(tmpDir, "my-renderer");
     const pkg = JSON.parse(await fs.readFile(path.join(out, "package.json"), "utf8"));
-    expect(pkg.dependencies["@gwenjs/renderer-core"]).toBe("^0.2.0");
+    expect(pkg.peerDependencies).toMatchObject({ "@gwenjs/renderer-core": "^1.2.3" });
+    expect(Object.keys(pkg.dependencies ?? {})).not.toContain("@gwenjs/renderer-core");
+    expect(pkg.devDependencies["@gwenjs/renderer-core"]).toBe("1.0.0-alpha.0");
+    expect(pkg.gwen.provides).toEqual(["renderer:my-renderer"]);
+    expect(pkg.gwen.requires).toEqual({ services: ["layerManager"] });
   });
 
   it("standard mode does not generate renderer-service.ts or conformance test", async () => {
@@ -1119,12 +1255,11 @@ describe("generateFiles integration — renderer mode", () => {
     expect(await fileExists(path.join(out, "tests/conformance.test.ts"))).toBe(false);
   });
 
-  it("standard mode package.json does not include @gwenjs/renderer-core", async () => {
-    const { generateFiles } = await import("../../src/commands/scaffold/package/index.js");
+  it("standard mode package.json has no @gwenjs/renderer-core peer", async () => {
     await generateFiles(
       {
         name: "my-plugin",
-        gwenVersion: "^0.1.0",
+        gwenVersion: "^1.2.3",
         type: "standard",
         withCi: false,
         withDocs: false,
@@ -1133,7 +1268,80 @@ describe("generateFiles integration — renderer mode", () => {
     );
     const out = path.join(tmpDir, "my-plugin");
     const pkg = JSON.parse(await fs.readFile(path.join(out, "package.json"), "utf8"));
-    expect(pkg.dependencies["@gwenjs/renderer-core"]).toBeUndefined();
+    expect(Object.keys(pkg.peerDependencies ?? {}).sort()).toEqual([
+      "@gwenjs/core",
+      "@gwenjs/kit",
+      "@gwenjs/schema",
+    ]);
+  });
+
+  it("every template ships the conformance test and the workflow call", async () => {
+    for (const type of ["standard", "renderer"] as const) {
+      const name = `${type}-pkg`;
+      await generateFiles(
+        { name, gwenVersion: "^1.2.3", type, withCi: true, withDocs: false },
+        tmpDir,
+      );
+      const out = path.join(tmpDir, name);
+      const testFile = path.join(out, "tests", "plugin.conformance.test.ts");
+      expect(await fileExists(testFile)).toBe(true);
+      const conformance = await fs.readFile(testFile, "utf8");
+      expect(conformance).toContain("describePluginConformance");
+      expect(conformance).toContain("@gwenjs/plugin-conformance");
+      const ci = await fs.readFile(path.join(out, ".github", "workflows", "ci.yml"), "utf8");
+      expect(ci).toContain("plugin-conformance.yml");
+    }
+  });
+
+  it("the renderer conformance test installs the render host as the framework provider", async () => {
+    await generateFiles(
+      {
+        name: "my-renderer",
+        gwenVersion: "^1.2.3",
+        type: "renderer",
+        withCi: false,
+        withDocs: false,
+      },
+      tmpDir,
+    );
+    const testFile = path.join(tmpDir, "my-renderer", "tests", "plugin.conformance.test.ts");
+    expect(await fileExists(testFile)).toBe(true);
+    const src = await fs.readFile(testFile, "utf8");
+    expect(src).toContain("RenderHostPlugin");
+  });
+
+  it("writes README.md, LICENSE and public-api.snap.json that list every exported name", async () => {
+    const cases = [
+      {
+        type: "standard",
+        name: "audio",
+        exported: ["AudioPlugin", "useAudio", "AudioConfig", "AudioService"],
+      },
+      {
+        type: "renderer",
+        name: "my-renderer",
+        exported: ["MyRendererPlugin", "useMyRenderer", "MyRendererOptions", "MyRendererService"],
+      },
+    ] as const;
+    for (const { type, name, exported } of cases) {
+      await generateFiles(
+        { name, gwenVersion: "^1.2.3", type, withCi: false, withDocs: false },
+        tmpDir,
+      );
+      const out = path.join(tmpDir, name);
+      for (const file of ["README.md", "LICENSE", "public-api.snap.json"]) {
+        expect(await fileExists(path.join(out, file))).toBe(true);
+      }
+      const readme = await fs.readFile(path.join(out, "README.md"), "utf8");
+      const snapshot = await fs.readFile(path.join(out, "public-api.snap.json"), "utf8");
+      for (const exportedName of exported) {
+        expect(readme).toContain(exportedName);
+        expect(snapshot).toContain(exportedName);
+      }
+      expect(await fs.readFile(path.join(out, "LICENSE"), "utf8")).toContain("MIT License");
+      const pkg = JSON.parse(await fs.readFile(path.join(out, "package.json"), "utf8"));
+      expect(pkg.license).toBe("MIT");
+    }
   });
 });
 
