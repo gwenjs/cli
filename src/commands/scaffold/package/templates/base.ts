@@ -1,4 +1,5 @@
 import { genExport, genImport, genObjectFromRaw, genTypeImport } from "knitwork";
+import type { PackageType } from "../options.js";
 import { codeTemplate, textTemplate, type GeneratedTemplate } from "./render.js";
 
 // ─── Name helpers ─────────────────────────────────────────────────────────────
@@ -37,6 +38,18 @@ export function toPackageName(name: string, scope?: string): string {
 // ─── Templates ────────────────────────────────────────────────────────────────
 
 const knitworkOptions = { singleQuotes: true } as const;
+
+/** Exact versions of the framework packages a scaffolded package builds and tests against. */
+export const FRAMEWORK_DEV_PINS = {
+  "@gwenjs/core": "1.0.0-alpha.0",
+  "@gwenjs/kit": "1.0.0-alpha.0",
+  "@gwenjs/plugin-conformance": "1.0.0-alpha.0",
+  "@gwenjs/renderer-core": "1.0.0-alpha.0",
+  "@gwenjs/schema": "0.1.1",
+} as const;
+
+/** Peer range of `@gwenjs/schema`: it is versioned apart from core, kit and renderer-core. */
+export const SCHEMA_PEER_RANGE = "^0.1.1";
 
 function statement(line: string): string {
   return line.replace(/;$/, "");
@@ -84,11 +97,18 @@ export function packageJsonTemplate(
           format: "oxfmt src/",
           "format:check": "oxfmt --check src/",
         },
-        dependencies: {
+        license: "MIT",
+        peerDependencies: {
           "@gwenjs/core": gwenVersion,
           "@gwenjs/kit": gwenVersion,
+          "@gwenjs/schema": SCHEMA_PEER_RANGE,
         },
+        gwen: { type: "plugin", provides: [name] },
         devDependencies: {
+          "@gwenjs/core": FRAMEWORK_DEV_PINS["@gwenjs/core"],
+          "@gwenjs/kit": FRAMEWORK_DEV_PINS["@gwenjs/kit"],
+          "@gwenjs/plugin-conformance": FRAMEWORK_DEV_PINS["@gwenjs/plugin-conformance"],
+          "@gwenjs/schema": FRAMEWORK_DEV_PINS["@gwenjs/schema"],
           typescript: "^6.0.0",
           vite: "^8.0.0",
           "vite-plugin-dts": "^4.0.0",
@@ -194,16 +214,19 @@ export function viteConfigTemplate(): GeneratedTemplate {
 /**
  * Generates a basic vitest configuration file.
  *
+ * @param environment - The vitest environment (`happy-dom` for a package that needs a DOM).
  * @returns The content of `vitest.config.ts`.
  */
-export function vitestConfigTemplate(): GeneratedTemplate {
+export function vitestConfigTemplate(
+  environment: "node" | "happy-dom" = "node",
+): GeneratedTemplate {
   return codeTemplate(
     [
       statement(genImport("vitest/config", ["defineConfig"], knitworkOptions)),
       "",
       "export default defineConfig({",
       "  test: {",
-      "    environment: 'node',",
+      `    environment: '${environment}',`,
       "    include: ['tests/**/*.test.ts'],",
       "    typecheck: {",
       "      tsconfig: './tsconfig.test.json',",
@@ -265,7 +288,7 @@ export function augmentTemplate(name: string, scope?: string): GeneratedTemplate
       "",
       statement(genTypeImport("./types.js", [`${Pascal}Service`], knitworkOptions)),
       "",
-      "declare module '@gwenjs/core' {",
+      "declare module '@gwenjs/schema' {",
       "  interface GwenProvides {",
       `    '${name}': ${Pascal}Service`,
       "  }",
@@ -282,28 +305,29 @@ export function pluginTemplate(name: string, scope?: string): GeneratedTemplate 
   return codeTemplate(
     [
       statement(genImport("@gwenjs/kit/plugin", ["definePlugin"], knitworkOptions)),
-      statement(genTypeImport("@gwenjs/core", ["GwenEngine"], knitworkOptions)),
-      statement(
-        genTypeImport("./types.js", [`${Pascal}Config`, `${Pascal}Service`], knitworkOptions),
-      ),
+      statement(genImport("./augment.js", undefined, knitworkOptions)),
+      statement(genTypeImport("./types.js", [`${Pascal}Service`], knitworkOptions)),
       "",
-      `export const ${Pascal}Plugin = definePlugin((config: ${Pascal}Config = {}) => {`,
-      `  let service: ${Pascal}Service | null = null`,
+      `export const ${Pascal}Plugin = definePlugin(`,
+      `  { provides: ['${name}'], options: { defaults: {} } },`,
+      "  () => {",
+      `    let service: ${Pascal}Service | null = null`,
       "",
-      "  return {",
-      `    name: '${pkg}',`,
+      "    return {",
+      `      name: '${pkg}',`,
       "",
-      "    setup(engine: GwenEngine) {",
-      "      // TODO: implement your service",
-      `      service = {} as ${Pascal}Service`,
-      `      engine.provide('${name}', service)`,
-      "    },",
+      "      setup(engine) {",
+      "        // TODO: implement your service",
+      `        service = {} as ${Pascal}Service`,
+      `        engine.provide('${name}', service)`,
+      "      },",
       "",
-      "    teardown() {",
-      "      service = null",
-      "    },",
-      "  }",
-      "})",
+      "      teardown() {",
+      "        service = null",
+      "      },",
+      "    }",
+      "  },",
+      ")",
     ].join("\n"),
   );
 }
@@ -326,7 +350,7 @@ export function composablesTemplate(name: string, scope?: string): GeneratedTemp
       ` * @throws {GwenPluginNotFoundError} If ${Pascal}Plugin is not registered.`,
       " */",
       `export function use${Pascal}(): ${Pascal}Service {`,
-      "  const engine = useEngine()",
+      `  const engine = useEngine('use${Pascal}')`,
       `  const ${camel} = engine.tryInject('${name}')`,
       `  if (${camel}) return ${camel}`,
       "  throw new GwenPluginNotFoundError({",
@@ -346,7 +370,6 @@ export function moduleTemplate(name: string, scope?: string): GeneratedTemplate 
     "      ",
     knitworkOptions,
   );
-  const serviceTypeImport = statement(genTypeImport(pkg, [`${Pascal}Service`], knitworkOptions));
   return codeTemplate(
     [
       "/**",
@@ -356,34 +379,27 @@ export function moduleTemplate(name: string, scope?: string): GeneratedTemplate 
       ` *   modules: ['${pkg}']`,
       " *",
       " * IMPORTANT: This file must never import from './index.js'.",
-      " * Always import from './plugin.js' or './types.js' directly.",
+      " * It declares where the plugin lives; it never imports the plugin.",
       " */",
       "",
       statement(genImport("@gwenjs/kit/module", ["defineGwenModule"], knitworkOptions)),
-      statement(genImport("@gwenjs/kit/plugin", ["definePluginTypes"], knitworkOptions)),
       statement(genTypeImport("./types.js", [`${Pascal}Config`], knitworkOptions)),
       "",
       `export default defineGwenModule<${Pascal}Config>({`,
       `  meta: { name: '${pkg}' },`,
       "  defaults: {},",
-      "  async setup(options, kit) {",
-      "    // Direct import from plugin.ts — never from index.ts",
-      `    const { ${Pascal}Plugin } = await import('./plugin.js')`,
-      "",
-      `    kit.addPlugin(${Pascal}Plugin(options))`,
+      "  setup(options, kit) {",
+      "    kit.addPlugin({",
+      `      src: '${pkg}',`,
+      `      export: '${Pascal}Plugin',`,
+      `      name: '${pkg}',`,
+      `      provides: ['${name}'],`,
+      "      options,",
+      "    })",
       "",
       "    kit.addAutoImports([",
       `      ${autoImport},`,
       "    ])",
-      "",
-      "    kit.addTypeTemplate({",
-      `      filename: '${name}.d.ts',`,
-      "      getContents: () =>",
-      "        definePluginTypes({",
-      `          imports: ["${serviceTypeImport}"],`,
-      `          provides: { '${name}': '${Pascal}Service' },`,
-      "        }),",
-      "    })",
       "  },",
       "})",
     ].join("\n"),
@@ -418,5 +434,169 @@ export function gitignoreTemplate(): GeneratedTemplate {
 dist/
 *.local
 .DS_Store`,
+  );
+}
+
+// ─── Conformance files ────────────────────────────────────────────────────────
+
+/** Names `src/index.ts` exports, split into runtime values and types, in sorted order. */
+function exportedNames(name: string, type: PackageType): { values: string[]; types: string[] } {
+  const Pascal = toPascalCase(name);
+  const typeNames = type === "renderer" ? [`${Pascal}Options`] : [`${Pascal}Config`];
+  return {
+    values: [`${Pascal}Plugin`, `use${Pascal}`].sort(),
+    types: [...typeNames, `${Pascal}Service`].sort(),
+  };
+}
+
+/**
+ * Generates `tests/plugin.conformance.test.ts`: the runtime rows of `@gwenjs/plugin-conformance`.
+ * They load the built package, so `pnpm build` runs before `pnpm test`.
+ *
+ * @param name - The package name in kebab-case.
+ * @param scope - Optional npm scope without `@`
+ * @param type - A renderer is installed on the render host, as the engine installs it.
+ */
+export function pluginConformanceTestTemplate(
+  name: string,
+  scope?: string,
+  type: PackageType = "standard",
+): GeneratedTemplate {
+  const Pascal = toPascalCase(name);
+  const pkg = toPackageName(name, scope);
+  const isRenderer = type === "renderer";
+  return codeTemplate(
+    [
+      "/**",
+      ` * Runtime conformance of ${pkg}: the same rows as \`gwen-conformance check --profile plugin\`.`,
+      " * Run `pnpm build` first — the rows load the built package.",
+      " */",
+      "",
+      statement(
+        genImport(
+          "@gwenjs/plugin-conformance/vitest",
+          ["describePluginConformance"],
+          knitworkOptions,
+        ),
+      ),
+      ...(isRenderer
+        ? [statement(genImport("@gwenjs/renderer-core", ["RenderHostPlugin"], knitworkOptions))]
+        : []),
+      "",
+      "describePluginConformance({",
+      `  packageName: '${pkg}',`,
+      `  factories: [{ export: '${Pascal}Plugin' }],`,
+      ...(isRenderer
+        ? [
+            "  // The render host provides layerManager, as the engine installs it before a renderer.",
+            "  frameworkProviders: [() => RenderHostPlugin()],",
+          ]
+        : []),
+      "})",
+    ].join("\n"),
+  );
+}
+
+/**
+ * Generates `public-api.snap.json`: the names the package exports, per subpath of `exports`.
+ *
+ * @param name - The package name in kebab-case.
+ * @param type - The package type.
+ */
+export function publicApiSnapshotTemplate(
+  name: string,
+  type: PackageType = "standard",
+): GeneratedTemplate {
+  return textTemplate(
+    JSON.stringify(
+      {
+        ".": exportedNames(name, type),
+        "./module": { values: ["default"], types: [] },
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+/**
+ * Generates `README.md`. The conformance check requires it to mention every exported name.
+ *
+ * @param name - The package name in kebab-case.
+ * @param scope - Optional npm scope without `@`
+ * @param type - The package type.
+ */
+export function readmeTemplate(
+  name: string,
+  scope?: string,
+  type: PackageType = "standard",
+): GeneratedTemplate {
+  const Pascal = toPascalCase(name);
+  const pkg = toPackageName(name, scope);
+  const { values, types } = exportedNames(name, type);
+  const config =
+    type === "renderer" ? `['${pkg}', { layers: { main: { order: 0 } } }]` : `'${pkg}'`;
+  return textTemplate(
+    [
+      `# ${pkg}`,
+      "",
+      `${Pascal} ${type === "renderer" ? "renderer" : "plugin"} for GWEN.`,
+      "",
+      "## Install",
+      "",
+      "```sh",
+      `pnpm add ${pkg}`,
+      "```",
+      "",
+      "## Usage",
+      "",
+      "Add the module to `gwen.config.ts`:",
+      "",
+      "```ts",
+      `modules: [${config}]`,
+      "```",
+      "",
+      "## API",
+      "",
+      `- Values: ${values.map((value) => `\`${value}\``).join(", ")}`,
+      `- Types: ${types.map((value) => `\`${value}\``).join(", ")}`,
+      "",
+      "## License",
+      "",
+      "MIT",
+    ].join("\n"),
+  );
+}
+
+/**
+ * Generates the MIT `LICENSE` file.
+ *
+ * @param name - The package name, used as the holder of the copyright.
+ * @param scope - Optional npm scope without `@`
+ */
+export function licenseTemplate(name: string, scope?: string): GeneratedTemplate {
+  const holder = toPackageName(name, scope);
+  return textTemplate(
+    `MIT License
+
+Copyright (c) ${new Date().getFullYear()} ${holder} contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`,
   );
 }

@@ -7,6 +7,7 @@ import { ExitCode } from "../../../utils/constants.js";
 import { resolveOptions, type ScaffoldPackageOptions } from "./options.js";
 import type { PackageType } from "./options.js";
 import {
+  FRAMEWORK_DEV_PINS,
   packageJsonTemplate,
   tsconfigTemplate,
   tsconfigTestTemplate,
@@ -20,6 +21,10 @@ import {
   composablesTemplate,
   moduleTemplate,
   indexTemplate,
+  pluginConformanceTestTemplate,
+  publicApiSnapshotTemplate,
+  readmeTemplate,
+  licenseTemplate,
 } from "./templates/base.js";
 import {
   ciWorkflowTemplate,
@@ -65,6 +70,10 @@ export {
   composablesTemplate,
   moduleTemplate,
   indexTemplate,
+  pluginConformanceTestTemplate,
+  publicApiSnapshotTemplate,
+  readmeTemplate,
+  licenseTemplate,
 } from "./templates/base.js";
 
 export { buildPackageJson };
@@ -73,7 +82,7 @@ export { buildPackageJson };
  * Builds a package.json content string for a GWEN plugin package.
  *
  * @param name - The plugin name in kebab-case (e.g. "my-plugin")
- * @param gwenVersion - The GWEN peer dependency version range (e.g. "^0.1.0")
+ * @param gwenVersion - The GWEN peer dependency version range (e.g. "^1.0.0-alpha.0")
  * @param withDocs - Whether to include VitePress documentation scripts and dependencies
  * @param type - The package type: "standard" or "renderer"
  * @param scope - Optional npm scope without `@` (e.g. "monorg")
@@ -89,7 +98,11 @@ function buildPackageJson(
   const base = JSON.parse(finalizeTemplate(packageJsonTemplate(name, gwenVersion, scope)));
 
   if (type === "renderer") {
-    base.dependencies["@gwenjs/renderer-core"] = gwenVersion;
+    base.peerDependencies["@gwenjs/renderer-core"] = gwenVersion;
+    base.devDependencies["@gwenjs/renderer-core"] = FRAMEWORK_DEV_PINS["@gwenjs/renderer-core"];
+    base.devDependencies["happy-dom"] = "^21.0.4";
+    base.gwen.provides = [`renderer:${name}`];
+    base.gwen.requires = { services: ["layerManager"] };
   }
 
   if (withDocs) {
@@ -122,7 +135,13 @@ export async function generateFiles(
     [path.join(outputDir, "tsconfig.json"), tsconfigTemplate()],
     [path.join(outputDir, "tsconfig.test.json"), tsconfigTestTemplate()],
     [path.join(outputDir, "vite.config.ts"), viteConfigTemplate()],
-    [path.join(outputDir, "vitest.config.ts"), vitestConfigTemplate()],
+    [
+      path.join(outputDir, "vitest.config.ts"),
+      vitestConfigTemplate(type === "renderer" ? "happy-dom" : "node"),
+    ],
+    [path.join(outputDir, "README.md"), readmeTemplate(name, scope, type)],
+    [path.join(outputDir, "LICENSE"), licenseTemplate(name, scope)],
+    [path.join(outputDir, "public-api.snap.json"), publicApiSnapshotTemplate(name, type)],
   ];
 
   const sourceFiles: Array<[string, GeneratedTemplate]> =
@@ -156,6 +175,10 @@ export async function generateFiles(
   } else {
     files.push([path.join(testsDir, `${name}.test.ts`), testFileTemplate(name, scope)]);
   }
+  files.push([
+    path.join(testsDir, "plugin.conformance.test.ts"),
+    pluginConformanceTestTemplate(name, scope, type),
+  ]);
 
   if (withCi) {
     const workflowsDir = path.join(outputDir, ".github", "workflows");
@@ -208,7 +231,7 @@ export const scaffoldPackageCommand = defineCommand({
     "gwen-version": {
       type: "string",
       description: "GWEN peer dependency version range",
-      default: "^0.1.0",
+      default: "^1.0.0-alpha.0",
     },
     renderer: {
       type: "boolean",
