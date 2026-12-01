@@ -12,7 +12,9 @@ Génère un package de plugin communautaire pour l'écosystème GWEN.
 
 ## gwen scaffold package
 
-Génère un package de plugin communautaire complet dans un nouveau répertoire `<nom>/`. Inclut la config TypeScript, le build Vite, le plugin, le composable, l'augmentation de types et le module de build.
+Génère un package de plugin communautaire complet dans un nouveau répertoire `<nom>/`. Inclut la config TypeScript, le build Vite, le plugin, le composable, l'augmentation de types, le module de build, un test de conformance, `README.md`, `LICENSE` (MIT) et `public-api.snap.json`.
+
+Le package déclare `@gwenjs/core`, `@gwenjs/kit` et `@gwenjs/schema` en peer dependencies (renderer : aussi `@gwenjs/renderer-core`), jamais en dependencies. Chacun est épinglé à une version exacte dans `devDependencies`. `@gwenjs/schema` garde sa propre plage (`^0.1.1`) : `--gwen-version` s'applique aux autres peers. La conformance compare les plages de peers déclarées par égalité stricte de chaîne : un `--gwen-version` personnalisé échoue donc au contrôle `PEER_RANGE`, sauf s'il vaut la plage attendue par ce contrôle.
 
 Utilisez `--renderer` (ou sélectionnez **Renderer package** interactivement) pour générer des templates spécifiques aux renderers qui implémentent le contrat `RendererService` de `@gwenjs/renderer-core`.
 
@@ -30,21 +32,27 @@ gwen scaffold package [nom] [options]
 
 ### Options
 
-| Option           | Type    | Défaut   | Description                                                 |
-| ---------------- | ------- | -------- | ----------------------------------------------------------- |
-| `--scope`        | string  | —        | scope npm du package généré (ex. `myorg` ou `@myorg`)       |
-| `--renderer`     | boolean | demandé  | Générer un package renderer (Canvas, WebGL, Three.js, etc.) |
-| `--gwen-version` | string  | `^0.1.0` | Plage de version peer dependency GWEN                       |
-| `--with-ci`      | boolean | demandé  | Inclure les workflows GitHub Actions CI + publish           |
-| `--with-docs`    | boolean | demandé  | Inclure la documentation VitePress                          |
+| Option           | Type    | Défaut           | Description                                                 |
+| ---------------- | ------- | ---------------- | ----------------------------------------------------------- |
+| `--scope`        | string  | —                | scope npm du package généré (ex. `myorg` ou `@myorg`)       |
+| `--renderer`     | boolean | demandé          | Générer un package renderer (Canvas, WebGL, Three.js, etc.) |
+| `--gwen-version` | string  | `^1.0.0-alpha.0` | Plage de version peer dependency GWEN                       |
+| `--with-ci`      | boolean | demandé          | Inclure les workflows GitHub Actions CI + publish           |
+| `--with-docs`    | boolean | demandé          | Inclure la documentation VitePress                          |
 
 ### Structure — package standard
 
 ```
 <nom>/
-├── package.json
+├── package.json              ← peers : core, kit, schema
+├── README.md
+├── LICENSE
+├── public-api.snap.json      ← noms exportés, vérifiés par gwen-conformance
 ├── tsconfig.json
 ├── vite.config.ts
+├── tests/
+│   ├── <name>.test.ts
+│   └── plugin.conformance.test.ts
 └── src/
     ├── index.ts
     ├── types.ts
@@ -60,18 +68,22 @@ Généré avec `--renderer` ou en sélectionnant **Renderer package** interactiv
 
 ```
 <nom>/
-├── package.json              ← inclut @gwenjs/renderer-core
+├── package.json              ← peers : core, kit, schema, renderer-core
+├── README.md
+├── LICENSE
+├── public-api.snap.json      ← noms exportés, vérifiés par gwen-conformance
 ├── tsconfig.json
 ├── vite.config.ts
 ├── tests/
-│   └── conformance.test.ts   ← valide le contrat RendererService
+│   ├── conformance.test.ts   ← valide le contrat RendererService
+│   └── plugin.conformance.test.ts  ← lance les règles plugin avec l'hôte de rendu
 └── src/
     ├── index.ts
     ├── types.ts              ← RendererOptions avec layers
     ├── renderer-service.ts   ← stub defineRendererService
-    ├── plugin.ts             ← câblage getOrCreateLayerManager
+    ├── plugin.ts             ← s'enregistre sur le layer manager, flush dans engine:render
     ├── composables.ts        ← composable useMyRenderer()
-    ├── augment.ts            ← augmentation GwenProvides
+    ├── augment.ts            ← augmentation GwenProvides et GwenModuleOptions
     └── module.ts             ← entrée defineGwenModule
 ```
 
@@ -88,7 +100,7 @@ gwen scaffold package my-renderer --renderer
 gwen scaffold package my-plugin --with-ci --with-docs
 
 # Fixer la version GWEN
-gwen scaffold package my-plugin --gwen-version "^0.2.0"
+gwen scaffold package my-plugin --gwen-version "^1.0.0-alpha.0"
 
 # Générer un package avec scope
 gwen scaffold package my-plugin --scope myorg
@@ -99,7 +111,7 @@ gwen scaffold package my-plugin --scope myorg
 
 1. `cd <nom> && pnpm install`
 2. Implémenter `mount`, `unmount`, `resize`, `flush` dans `src/renderer-service.ts`
-3. Exécuter `pnpm test` — la suite de conformance doit passer avant la publication
+3. Exécuter `pnpm build && pnpm test` — la suite de conformance doit passer avant la publication
 4. Enregistrer dans `gwen.config.ts` :
 
 ```ts
