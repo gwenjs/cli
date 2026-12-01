@@ -19,7 +19,7 @@ importers:
         version: 1.0.0-integration.20261201082923.gd69acf0
       '@gwenjs/vite':
         specifier: 1.0.0-integration.20261201082923.gd69acf0
-        version: 1.0.0-integration.20261201082923.gd69acf0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@gwenjs/core@1.0.0-integration.20261201082923.gd69acf0)(magicast@0.5.2)(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@22.19.17)(jiti@2.7.0))
+        version: 1.0.0-integration.20261201082923.gd69acf0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@gwenjs/core@1.0.0-integration.20261201082923.gd69acf0)(magicast@0.5.2)(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
       c12:
         specifier: 4.0.0-rc.4
         version: 4.0.0-rc.4(jiti@2.7.0)(magicast@0.5.2)
@@ -1503,8 +1503,8 @@ packages:
   birpc@2.9.0:
     resolution: {integrity: sha512-KrayHS5pBi69Xi9JmvoqrIgYGDkD6mcSe/i6YKi3w5kekCLzrX4+nawcXqrj2tIp50Kw/mT/s3p+GVK0A0sKxw==}
 
-  brace-expansion@5.1.0:
-    resolution: {integrity: sha512-aa11Dv491GKnYqxaul3aRJ0szew7yMJMfZPnqD44NjGrZXoj62l41OEDDpdpC4eE2P88vBFfLuSyRhpG91NUvg==}
+  brace-expansion@5.1.2:
+    resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
     engines: {node: 20 || >=22}
 
   c12@4.0.0-beta.3:
@@ -1947,8 +1947,8 @@ packages:
   micromark-util-types@2.0.2:
     resolution: {integrity: sha512-Yw0ECSpJoViF1qTU4DC6NwtC4aWGt1EkzaQB8KPPyCRR8z9TWeV0HbEFGTO+ZY1wB22zmxnJqhPyTpOVCpeHTA==}
 
-  minimatch@11.0.9:
-    resolution: {integrity: sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
 
   minisearch@7.2.0:
@@ -2087,9 +2087,6 @@ packages:
   quansync@0.2.11:
     resolution: {integrity: sha512-AifT7QEbW9Nri4tAwR5M/uzpBuqfZf+zwaEM/QkzEjj7NBuFD2rBuy0K3dE+8wltbezDV7JMA0WfnCPYRSYbXA==}
 
-  queue-microtask@1.2.3:
-    resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
-
   rc9@3.1.0:
     resolution: {integrity: sha512-ufjkNVzbRHKcCOmTahZkmVsyc3W+MSk3jY03m+a7tGHkIsdVMG9l10/3HvFbWkkKzY5VFp3pkRsIo/UYgmFL7Q==}
 
@@ -2130,9 +2127,6 @@ packages:
     resolution: {integrity: sha512-VmtB2rFU/GroZ4oL8+ZqXgSA38O6GR8KSIvWmEFv63pQ0G6KaBH9s07PO8XTXP4vI+3UJUEypOfjkGfmSBBR0w==}
     engines: {node: '>=18.0.0', npm: '>=8.0.0'}
     hasBin: true
-
-  run-parallel@1.2.0:
-    resolution: {integrity: sha512-5l4VyZR86LZ/lDxZTR6jqL8AFE2S0IFLMP26AbjsLVADxHdhB/c0GUsH+y39UfCi3dzz8OlQuPmnaJOMoDHQBA==}
 
   scule@1.3.0:
     resolution: {integrity: sha512-6FtHJEvt+pVMIB9IBY+IcCJ6Z5f1iQnytgyfKMhDKgmzYG+TeH/wx1y3l27rshSbLiSanrR9ffZDrEsmjlQF2g==}
@@ -2252,8 +2246,8 @@ packages:
   ufo@1.6.3:
     resolution: {integrity: sha512-yDJTmhydvl5lJzBmy/hyOAA0d+aqCBuwl818haVdYCRrWV84o7YyeVm4QlVHStqNrrJSTb6jKuFAVqAFsr+K3Q==}
 
-  undici-types@6.21.0:
-    resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
+  undici-types@8.9.0:
+    resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
   unicorn-magic@0.3.0:
     resolution: {integrity: sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==}
@@ -2910,7 +2904,7 @@ snapshots:
 
   '@gwenjs/schema@1.0.0-integration.20261201082923.gd69acf0': {}
 
-  '@gwenjs/vite@1.0.0-integration.20261201082923.gd69acf0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@gwenjs/core@1.0.0-integration.20261201082923.gd69acf0)(magicast@0.5.2)(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@22.19.17)(jiti@2.7.0))':
+  '@gwenjs/vite@1.0.0-integration.20261201082923.gd69acf0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)(@gwenjs/core@1.0.0-integration.20261201082923.gd69acf0)(magicast@0.5.2)(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))':
     dependencies:
       '@gwenjs/app': 1.0.0-integration.20261201082923.gd69acf0(magicast@0.5.2)
       '@gwenjs/core': 1.0.0-integration.20261201082923.gd69acf0
@@ -2919,8 +2913,8 @@ snapshots:
       magic-string: 0.30.21
       oxc-parser: 0.123.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)
       oxc-walker: 0.7.0(oxc-parser@0.123.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2))
-      unimport: 6.5.0(oxc-parser@0.123.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2))(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@22.19.17)(jiti@2.7.0))
-      vite: 8.4.0(@types/node@22.19.17)(jiti@2.7.0)
+      unimport: 6.5.0(oxc-parser@0.123.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2))(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+      vite: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
@@ -3338,7 +3332,7 @@ snapshots:
 
   '@ts-morph/common@0.29.1':
     dependencies:
-      minimatch: 11.0.9
+      minimatch: 11.0.10
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
 
@@ -3650,7 +3644,7 @@ snapshots:
 
   birpc@2.9.0: {}
 
-  brace-expansion@5.1.0:
+  brace-expansion@5.1.2:
     dependencies:
       balanced-match: 4.0.4
 
@@ -4053,10 +4047,10 @@ snapshots:
 
   micromark-util-types@2.0.2: {}
 
-  minimatch@11.0.9:
+  minimatch@11.0.10:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.1.0
+      brace-expansion: 5.1.2
 
   minisearch@7.2.0: {}
 
@@ -4229,8 +4223,6 @@ snapshots:
 
   quansync@0.2.11: {}
 
-  queue-microtask@1.2.3: {}
-
   rc9@3.1.0:
     dependencies:
       defu: 6.1.7
@@ -4308,10 +4300,6 @@ snapshots:
       '@rollup/rollup-win32-x64-gnu': 4.60.1
       '@rollup/rollup-win32-x64-msvc': 4.60.1
       fsevents: 2.3.3
-
-  run-parallel@1.2.0:
-    dependencies:
-      queue-microtask: 1.2.3
 
   scule@1.3.0: {}
 
@@ -4437,11 +4425,11 @@ snapshots:
 
   ufo@1.6.3: {}
 
-  undici-types@6.21.0: {}
+  undici-types@8.9.0: {}
 
   unicorn-magic@0.3.0: {}
 
-  unimport@6.5.0(oxc-parser@0.123.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2))(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@22.19.17)(jiti@2.7.0)):
+  unimport@6.5.0(oxc-parser@0.123.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2))(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)):
     dependencies:
       acorn: 8.19.0
       escape-string-regexp: 5.0.0
@@ -4455,7 +4443,7 @@ snapshots:
       scule: 1.3.0
       strip-literal: 4.0.0
       tinyglobby: 0.2.17
-      unplugin: 3.7.0(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@22.19.17)(jiti@2.7.0))
+      unplugin: 3.7.0(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
       unplugin-utils: 0.3.2
     optionalDependencies:
       oxc-parser: 0.123.0(@emnapi/core@1.9.2)(@emnapi/runtime@1.9.2)
@@ -4506,7 +4494,7 @@ snapshots:
       picomatch: 4.0.7
       webpack-virtual-modules: 0.6.2
 
-  unplugin@3.7.0(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@22.19.17)(jiti@2.7.0)):
+  unplugin@3.7.0(rolldown@1.3.4)(rollup@4.60.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@rolldown/pluginutils': 1.1.1
@@ -4515,7 +4503,7 @@ snapshots:
     optionalDependencies:
       rolldown: 1.3.4
       rollup: 4.60.1
-      vite: 8.4.0(@types/node@22.19.17)(jiti@2.7.0)
+      vite: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)
 
   verkit@0.5.0: {}
 
