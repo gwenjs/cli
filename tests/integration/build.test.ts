@@ -5,7 +5,9 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import { join } from "pathe";
+import type { LogObject } from "consola";
 import { build } from "../../src";
+import { logger } from "../../src/utils/logger.js";
 import { makeTmpDir, writeConfig, MINIMAL_CONFIG } from "../utils.js";
 
 describe("build integration", () => {
@@ -127,5 +129,33 @@ describe("build integration", () => {
     });
 
     expect(Array.isArray(result.warnings)).toBe(true);
+  });
+
+  it("should not warn about SharedArrayBuffer for a plugin that declares wasm.sharedMemory", async () => {
+    writeConfig(
+      tmpDir,
+      "export default { plugins: [{ name: 'Threads', wasm: { sharedMemory: true } }] };",
+      "gwen.config.ts",
+    );
+
+    // Collect the warn entries of the real logger; its reporters are restored in `finally`.
+    const warnings: unknown[][] = [];
+    const reporters = logger.options.reporters;
+    logger.setReporters([
+      {
+        log: (entry: LogObject) => {
+          if (entry.type === "warn") warnings.push(entry.args);
+        },
+      },
+    ]);
+    let result: Awaited<ReturnType<typeof build>>;
+    try {
+      result = await build({ projectDir: tmpDir, dryRun: true });
+    } finally {
+      logger.setReporters(reporters);
+    }
+
+    expect(warnings).toEqual([]);
+    expect(result.success).toBe(true);
   });
 });
