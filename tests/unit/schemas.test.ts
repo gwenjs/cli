@@ -1,42 +1,68 @@
 /**
- * Unit tests for validation schemas
+ * Unit tests for the config the CLI loads through @gwenjs/app/resolve.
  */
 
-import { describe, it, expect } from "vitest";
-import { resolveConfig, validateResolvedConfig } from "@gwenjs/schema";
-import type { GwenConfigInput, GwenPluginBase } from "@gwenjs/schema";
+import fs from "node:fs";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ENGINE_DEFAULTS } from "@gwenjs/schema";
+import { loadGwenConfig } from "../../src/core/config.js";
+import { makeTmpDir, writeConfig } from "../utils.js";
 
-describe("@gwenjs/schema contract used by CLI", () => {
-  it("accepts valid config", () => {
-    const conf = resolveConfig({
-      engine: { maxEntities: 10_000, targetFPS: 120 },
-      html: { title: "Test", background: "#1a1a1a" },
-      plugins: [],
-      scenes: ["MainScene"],
-    });
-    expect(conf.engine.maxEntities).toBe(10_000);
-    expect(conf.scenes).toEqual(["MainScene"]);
+/** Runs the call and hands back what it threw, so a failure is an assertion about the outcome. */
+async function settle<T>(call: Promise<T>): Promise<{ value?: T; error?: unknown }> {
+  try {
+    return { value: await call };
+  } catch (error: unknown) {
+    return { error };
+  }
+}
+
+describe("loadGwenConfig resolves through @gwenjs/app", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = makeTmpDir();
   });
 
-  it("accepts #fff and #ffffff background formats", () => {
-    const shortHex: GwenConfigInput = { html: { background: "#fff" } };
-    const longHex: GwenConfigInput = { html: { background: "#ffffff" } };
-    expect(resolveConfig(shortHex).html.background).toBe("#fff");
-    expect(resolveConfig(longHex).html.background).toBe("#ffffff");
+  afterEach(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("rejects background if not hex", () => {
-    expect(() => resolveConfig({ html: { background: "red" as unknown as string } })).toThrow(
-      "background must be a valid hex color",
+  it("resolves defaults from a minimal config", async () => {
+    writeConfig(dir, "export default {};", "gwen.config.ts");
+    const loaded = await settle(loadGwenConfig(dir));
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.value?.config.engine).toEqual({ ...ENGINE_DEFAULTS, variant: "light" });
+    expect(loaded.value?.config.modules).toEqual([]);
+  });
+
+  it("keeps the engine values the config sets", async () => {
+    writeConfig(
+      dir,
+      "export default { engine: { maxEntities: 7000, targetFPS: 120 } };",
+      "gwen.config.ts",
     );
+    const loaded = await settle(loadGwenConfig(dir));
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.value?.config.engine.maxEntities).toBe(7000);
+    expect(loaded.value?.config.engine.targetFPS).toBe(120);
+    expect(loaded.value?.config.engine.maxDeltaSeconds).toBe(ENGINE_DEFAULTS.maxDeltaSeconds);
   });
 
-  it("rejects invalid plugins container", () => {
-    expect(() =>
-      validateResolvedConfig({
-        ...resolveConfig({}),
-        plugins: {} as unknown as GwenPluginBase[],
-      }),
-    ).toThrow("plugins must be an array");
+  it("derives engine.variant from the declared modules", async () => {
+    writeConfig(dir, "export default { modules: ['@gwenjs/physics3d'] };", "gwen.config.ts");
+    const loaded = await settle(loadGwenConfig(dir));
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.value?.config.engine.variant).toBe("physics3d");
+    expect(loaded.value?.config.modules).toEqual(["@gwenjs/physics3d"]);
+  });
+
+  it("returns a config without the legacy rootDir and dev fields", async () => {
+    writeConfig(dir, "export default {};", "gwen.config.ts");
+    const loaded = await settle(loadGwenConfig(dir));
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.value?.config).toBeDefined();
+    expect(loaded.value?.config).not.toHaveProperty("rootDir");
+    expect(loaded.value?.config).not.toHaveProperty("dev");
   });
 });
