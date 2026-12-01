@@ -61,14 +61,6 @@ export interface SceneMetadata {
 }
 
 /**
- * Metadata for an extracted event.
- */
-export interface EventsMetadata {
-  exportName: string;
-  filePath: string;
-}
-
-/**
  * Result of project-wide metadata extraction.
  */
 export interface ExtractedMetadata {
@@ -78,8 +70,6 @@ export interface ExtractedMetadata {
   systems: Map<string, SystemMetadata>;
   /** Map of scene name -> metadata */
   scenes: Map<string, SceneMetadata>;
-  /** Map of event name -> metadata */
-  events: Map<string, EventsMetadata>;
 }
 
 /**
@@ -95,7 +85,6 @@ export function extractProjectMetadata(rootDir: string): ExtractedMetadata {
     components: new Map(),
     systems: new Map(),
     scenes: new Map(),
-    events: new Map(),
   };
 
   if (!existsSync(tsconfigPath)) {
@@ -121,7 +110,6 @@ export function extractProjectMetadata(rootDir: string): ExtractedMetadata {
     extractComponents(sourceFile, metadata.components);
     extractSystems(sourceFile, metadata.systems);
     extractScenes(sourceFile, metadata.scenes);
-    extractEvents(sourceFile, metadata.events);
   }
 
   return metadata;
@@ -406,21 +394,4 @@ function extractSystemsFromSceneFactory(factoryNode: ArrowFunction | FunctionExp
   }
 
   return systems;
-}
-
-/**
- * Finds all defineEvents calls and extracts their metadata.
- */
-function extractEvents(sourceFile: SourceFile, events: Map<string, EventsMetadata>): void {
-  for (const varDecl of sourceFile.getVariableDeclarations()) {
-    const init = varDecl.getInitializer();
-    if (!init || !Node.isCallExpression(init)) continue;
-    if (init.getExpression().getText() !== "defineEvents") continue;
-
-    const exportName = varDecl.getName();
-    events.set(exportName, {
-      exportName,
-      filePath: sourceFile.getFilePath(),
-    });
-  }
 }
