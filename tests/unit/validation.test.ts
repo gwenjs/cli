@@ -1,52 +1,99 @@
 /**
- * Unit tests for validation schemas
- * Tests Zod validation with various inputs
+ * Unit tests for config validation and CLI argument helpers
  */
 
-import { describe, it, expect } from "vitest";
-import { resolveConfig, validateResolvedConfig } from "@gwenjs/schema";
-import type { GwenConfigInput, GwenPluginBase, GwenOptions } from "@gwenjs/schema";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { GwenAppConfigError } from "@gwenjs/app/resolve";
+import { loadGwenConfig } from "../../src/core/config.js";
 import { isValidName } from "../../src/utils/validation.js";
 import { parsePort } from "../../src/utils/args.js";
+import { makeTmpDir, writeConfig } from "../utils.js";
 
-describe("CLI config validation via @gwenjs/schema", () => {
-  it("applies defaults for empty input", () => {
-    const conf = resolveConfig({});
-    expect(conf.engine.maxEntities).toBe(5000);
-    expect(conf.engine.targetFPS).toBe(60);
-    expect(conf.html.title).toBe("GWEN Project");
-    expect(conf.plugins).toEqual([]);
+/** Runs the call and hands back what it threw, so a failure is an assertion about the outcome. */
+async function settle<T>(call: Promise<T>): Promise<{ value?: T; error?: unknown }> {
+  try {
+    return { value: await call };
+  } catch (error: unknown) {
+    return { error };
+  }
+}
+
+describe("CLI config validation through @gwenjs/app", () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("merges legacy tsPlugins/wasmPlugins into plugins", () => {
-    const tsPlugin: GwenPluginBase = { name: "ts-plugin" };
-    const wasmPlugin: GwenPluginBase = { name: "wasm-plugin", wasm: { id: "w" } };
-    const input: GwenConfigInput = { tsPlugins: [tsPlugin], wasmPlugins: [wasmPlugin] };
-    const conf = resolveConfig(input);
+  /** One fresh directory per load: the config loader caches a module by its path. */
+  function load(source: string) {
+    const dir = makeTmpDir();
+    dirs.push(dir);
+    writeConfig(dir, source, "gwen.config.ts");
+    return settle(loadGwenConfig(dir));
+  }
 
-    expect(conf.plugins).toHaveLength(2);
-    expect(conf.plugins).toContain(tsPlugin);
-    expect(conf.plugins).toContain(wasmPlugin);
+  it("maxEntities 0 rejects with APP:CONFIG_INVALID naming engine.maxEntities", async () => {
+    const loaded = await load("export default { engine: { maxEntities: 0 } };");
+    expect(loaded.error).toBeInstanceOf(GwenAppConfigError);
+    expect(loaded.error).toMatchObject({
+      code: "APP:CONFIG_INVALID",
+      message: expect.stringContaining(
+        '"engine.maxEntities" expected an integer in [1, 2000000], received 0',
+      ),
+    });
   });
 
-  it("rejects invalid maxEntities with stable message", () => {
-    expect(() => resolveConfig({ engine: { maxEntities: 50 } })).toThrow(
-      "maxEntities must be between 100 and 1000000",
+  it("maxEntities 2000001 rejects and the bounds 1 and 2000000 load", async () => {
+    const over = await load("export default { engine: { maxEntities: 2000001 } };");
+    expect(over.error).toMatchObject({ code: "APP:CONFIG_INVALID" });
+    const low = await load("export default { engine: { maxEntities: 1 } };");
+    expect(low.error).toBeUndefined();
+    expect(low.value?.config.engine.maxEntities).toBe(1);
+    const high = await load("export default { engine: { maxEntities: 2000000 } };");
+    expect(high.error).toBeUndefined();
+    expect(high.value?.config.engine.maxEntities).toBe(2000000);
+  });
+
+  it("targetFPS 500 rejects with APP:CONFIG_INVALID naming engine.targetFPS", async () => {
+    const loaded = await load("export default { engine: { targetFPS: 500 } };");
+    expect(loaded.error).toBeInstanceOf(GwenAppConfigError);
+    expect(loaded.error).toMatchObject({
+      code: "APP:CONFIG_INVALID",
+      message: expect.stringContaining(
+        '"engine.targetFPS" expected a number in [1, 300], received 500',
+      ),
+    });
+  });
+
+  it("targetFPS 300 loads and 301 rejects", async () => {
+    const at = await load("export default { engine: { targetFPS: 300 } };");
+    expect(at.error).toBeUndefined();
+    expect(at.value?.config.engine.targetFPS).toBe(300);
+    const over = await load("export default { engine: { targetFPS: 301 } };");
+    expect(over.error).toMatchObject({ code: "APP:CONFIG_INVALID" });
+  });
+
+  it("a variant that disagrees with the declared modules rejects with APP:CONFIG_CONFLICT", async () => {
+    const loaded = await load(
+      "export default { modules: ['@gwenjs/physics3d'], engine: { variant: 'light' } };",
     );
+    expect(loaded.error).toMatchObject({
+      code: "APP:CONFIG_CONFLICT",
+      message: expect.stringContaining('"engine.variant"'),
+    });
   });
 
-  it("rejects invalid targetFPS with stable message", () => {
-    expect(() => resolveConfig({ engine: { targetFPS: 300 } })).toThrow(
-      "targetFPS must be between 30 and 240",
-    );
-  });
-
-  it("rejects invalid background with stable message", () => {
-    const invalid = {
-      ...resolveConfig({}),
-      html: { title: "GWEN Project", background: "#gggggg" },
-    } as unknown as GwenOptions;
-    expect(() => validateResolvedConfig(invalid)).toThrow("background must be a valid hex color");
+  it("loadGwenConfig returns the resolved config and the absolute path", async () => {
+    const loaded = await load("export default { engine: { maxEntities: 321 } };");
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.value?.config.engine.maxEntities).toBe(321);
+    const configPath = loaded.value?.configPath ?? "";
+    expect(path.isAbsolute(configPath)).toBe(true);
+    expect(path.basename(configPath)).toBe("gwen.config.ts");
+    expect(fs.existsSync(configPath)).toBe(true);
   });
 });
 
