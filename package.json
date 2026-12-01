@@ -41,7 +41,7 @@
   },
   "dependencies": {
     "@gwenjs/app": "^0.3.0",
-    "@gwenjs/kit": "0.2.0",
+    "@gwenjs/kit": "0.2.1",
     "@gwenjs/schema": "^0.1.1",
     "@gwenjs/vite": "^0.2.0",
     "c12": "4.0.0-rc.4",
@@ -60,7 +60,7 @@
     "@types/node": "^22.19.17",
     "@vitest/coverage-v8": "^4.1.4",
     "husky": "^9.1.7",
-    "oxfmt": "^0.36.0",
+    "oxfmt": "^0.80.0",
     "oxlint": "^1.59.0",
     "typescript": "^7.0.2",
     "vite": "^8.0.8",
