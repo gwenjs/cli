@@ -90,7 +90,7 @@ export async function resolveOptions(args: RawArgs): Promise<ScaffoldPackageOpti
     name = await promptString("Package name (convention: gwen-<name>)");
   }
 
-  const gwenVersion = args["gwen-version"]?.trim() || "^0.1.0";
+  const gwenVersion = args["gwen-version"]?.trim() || "^1.0.0-alpha.0";
 
   // --renderer flag takes precedence; otherwise ask interactively.
   let type: PackageType;

@@ -106,7 +106,7 @@ pnpm add ${pkg}
 Register the module in your \`gwen.config.ts\`:
 
 \`\`\`typescript
-import { defineConfig } from '@gwenjs/core'
+import { defineConfig } from '@gwenjs/app'
 
 export default defineConfig({
   modules: ['${pkg}'],

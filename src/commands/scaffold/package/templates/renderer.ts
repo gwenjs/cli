@@ -45,10 +45,8 @@ export function rendererTypesTemplate(name: string, scope?: string): GeneratedTe
       "",
       `/** Options accepted by the ${Pascal} module in gwen.config.ts. */`,
       `export interface ${Pascal}Options {`,
-      "  /** Named canvas/div layers managed by this renderer. */",
+      "  /** Named canvas/div layers managed by this renderer. The render host owns the DOM root. */",
       "  layers: Record<string, LayerDef>",
-      "  /** DOM container to mount layers into. Defaults to document.body. */",
-      "  container?: HTMLElement",
       "}",
       "",
       `/** Public API exposed via engine.provide('renderer:${name}'). */`,
@@ -78,7 +76,7 @@ export function rendererServiceTemplate(name: string, scope?: string): Generated
       " */",
       "",
       statement(genImport("@gwenjs/renderer-core", ["defineRendererService"], knitworkOptions)),
-      statement(genTypeImport("./types", [`${Pascal}Options`], knitworkOptions)),
+      statement(genTypeImport("./types.js", [`${Pascal}Options`], knitworkOptions)),
       "",
       `export const ${Pascal}RendererService = defineRendererService<${Pascal}Options>((opts) => ({`,
       `  name: 'renderer:${name}',`,
@@ -118,7 +116,7 @@ export function rendererServiceTemplate(name: string, scope?: string): Generated
 /**
  * Generates `src/plugin.ts` for a renderer package.
  *
- * Wires the renderer service into the GWEN engine via `getOrCreateLayerManager`.
+ * Registers the renderer service on the render host's layer manager and flushes it in `engine:render`.
  *
  * @param name - The package name in kebab-case.
  * @param scope - Optional npm scope without `@`
@@ -131,38 +129,46 @@ export function rendererPluginTemplate(name: string, scope?: string): GeneratedT
       "/**",
       ` * GWEN plugin for ${pkg}.`,
       " *",
-      " * Registers the renderer service and mounts layers on engine start.",
+      " * Registers the renderer service on the layer manager of the render host.",
+      " * The host mounts and unmounts it; the plugin only flushes it each frame.",
       " */",
       "",
       statement(genImport("@gwenjs/kit/plugin", ["definePlugin"], knitworkOptions)),
-      statement(genImport("@gwenjs/renderer-core", ["getOrCreateLayerManager"], knitworkOptions)),
-      statement(genImport("./renderer-service", [`${Pascal}RendererService`], knitworkOptions)),
-      statement(genTypeImport("./types", [`${Pascal}Options`], knitworkOptions)),
+      statement(genImport("./augment.js", undefined, knitworkOptions)),
+      statement(genImport("./renderer-service.js", [`${Pascal}RendererService`], knitworkOptions)),
+      statement(genTypeImport("./types.js", [`${Pascal}Options`], knitworkOptions)),
       "",
-      `export const ${Pascal}Plugin = definePlugin<${Pascal}Options>((opts) => {`,
-      `  const service = ${Pascal}RendererService({ layers: opts.layers })`,
+      `const defaults: ${Pascal}Options = { layers: { main: { order: 0 } } }`,
       "",
-      "  return {",
-      `    name: 'renderer:${name}',`,
+      `export const ${Pascal}Plugin = definePlugin(`,
+      `  { provides: ['renderer:${name}'], options: { defaults } },`,
+      "  (opts) => {",
+      `    const service = ${Pascal}RendererService({ layers: opts.layers })`,
+      "    let unregister: (() => void) | undefined",
       "",
-      "    setup(engine) {",
-      `      engine.provide('renderer:${name}', service)`,
+      "    return {",
+      `      name: 'renderer:${name}',`,
+      "      requires: { services: ['layerManager'] },",
       "",
-      "      const manager = getOrCreateLayerManager(engine, opts.container ?? document.body)",
-      "      if (import.meta.env.DEV || engine.debug) {",
-      "        manager.enableStats()",
-      "      }",
-      "      manager.register(service)",
+      "      setup(engine) {",
+      `        engine.provide('renderer:${name}', service)`,
       "",
-      "      engine.onStart(() => manager.mount())",
-      `      engine.onDestroy(() => manager.unregister('renderer:${name}'))`,
-      "    },",
+      "        const host = engine.inject('layerManager')",
+      "        host.register(service)",
+      "        unregister = () => host.unregister(service.name)",
       "",
-      "    onRender() {",
-      "      service.flush({ reportFrameTime: () => {} })",
-      "    },",
-      "  }",
-      "})",
+      "        engine.hooks.hook('engine:render', () => {",
+      "          service.flush()",
+      "        })",
+      "      },",
+      "",
+      "      teardown() {",
+      "        unregister?.()",
+      "        unregister = undefined",
+      "      },",
+      "    }",
+      "  },",
+      ")",
     ].join("\n"),
   );
 }
@@ -187,9 +193,8 @@ export function rendererComposablesTemplate(name: string, scope?: string): Gener
       " * Must be called inside defineActor() — lifecycle hooks are registered automatically.",
       " */",
       "",
-      statement(genImport("@gwenjs/core", ["onCleanup"], knitworkOptions)),
-      statement(genImport("@gwenjs/core/system", ["useService"], knitworkOptions)),
-      statement(genTypeImport("./types", [`${Pascal}Service`], knitworkOptions)),
+      statement(genImport("@gwenjs/core", ["onCleanup", "useEngine"], knitworkOptions)),
+      statement(genTypeImport("./types.js", [`${Pascal}Service`], knitworkOptions)),
       statement(genImport("./augment.js", undefined, knitworkOptions)),
       "",
       "/**",
@@ -207,7 +212,7 @@ export function rendererComposablesTemplate(name: string, scope?: string): Gener
       " * ```",
       " */",
       `export function use${Pascal}(): ${Pascal}Service {`,
-      `  const service = useService('renderer:${name}')`,
+      `  const service = useEngine('use${Pascal}').inject('renderer:${name}')`,
       "",
       "  onCleanup(() => {",
       "    // TODO: release any per-actor resources created from this service",
@@ -231,7 +236,6 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
   const Pascal = toPascalCase(name);
   const camel = toCamelCase(name);
   const pkg = toPackageName(name, scope);
-  const serviceTypeImport = statement(genTypeImport(pkg, [`${Pascal}Service`], knitworkOptions));
 
   return codeTemplate(
     [
@@ -241,13 +245,11 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
       " * Add to gwen.config.ts:",
       ` *   modules: [['${pkg}', { layers: { main: { order: 0 } } }]]`,
       " *",
-      " * IMPORTANT: Never import from './index.js' here — always import from './plugin.js'.",
+      " * IMPORTANT: Never import from './index.js' here. This file only declares the plugin.",
       " */",
       "",
-      statement(
-        genImport("@gwenjs/kit", ["defineGwenModule", "definePluginTypes"], knitworkOptions),
-      ),
-      statement(genTypeImport("./types", [`${Pascal}Options`], knitworkOptions)),
+      statement(genImport("@gwenjs/kit/module", ["defineGwenModule"], knitworkOptions)),
+      statement(genTypeImport("./types.js", [`${Pascal}Options`], knitworkOptions)),
       "",
       `export default defineGwenModule<${Pascal}Options>({`,
       "  meta: {",
@@ -257,23 +259,19 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
       "  defaults: {",
       "    layers: { main: { order: 0 } },",
       "  },",
-      "  async setup(options, kit) {",
-      `    const { ${Pascal}Plugin } = await import('./plugin.js')`,
-      "",
-      `    kit.addPlugin(${Pascal}Plugin(options))`,
+      "  setup(options, kit) {",
+      "    kit.addPlugin({",
+      `      src: '${pkg}',`,
+      `      export: '${Pascal}Plugin',`,
+      `      name: 'renderer:${name}',`,
+      `      provides: ['renderer:${name}'],`,
+      "      requires: { services: ['layerManager'] },",
+      "      options,",
+      "    })",
       "",
       "    kit.addAutoImports([",
       `      { name: 'use${Pascal}', from: '${pkg}' },`,
       "    ])",
-      "",
-      "    kit.addTypeTemplate({",
-      `      filename: '${name}.d.ts',`,
-      "      getContents: () =>",
-      "        definePluginTypes({",
-      `          imports: ["${serviceTypeImport}"],`,
-      `          provides: { 'renderer:${name}': '${Pascal}Service' },`,
-      "        }),",
-      "    })",
       "  },",
       "})",
     ].join("\n"),
@@ -283,13 +281,15 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
 /**
  * Generates `src/augment.ts` for a renderer package.
  *
- * Declaration-merges `GwenProvides` so `useService('renderer:<name>')` is typed.
+ * Declaration-merges `GwenProvides` so `engine.inject('renderer:<name>')` is typed, and
+ * `GwenModuleOptions` so the config key of the module is typed in `defineConfig`.
  *
  * @param name - The package name in kebab-case.
  * @param scope - Optional npm scope without `@`
  */
 export function rendererAugmentTemplate(name: string, scope?: string): GeneratedTemplate {
   const Pascal = toPascalCase(name);
+  const camel = toCamelCase(name);
   const pkg = toPackageName(name, scope);
   const providesInterface = renderStringKeyInterface(
     "GwenProvides",
@@ -300,14 +300,20 @@ export function rendererAugmentTemplate(name: string, scope?: string): Generated
   return codeTemplate(
     [
       "/**",
-      ` * Declaration merging — types useService('renderer:${name}').`,
+      ` * Declaration merging — types engine.inject('renderer:${name}') and the '${camel}' config key.`,
       ` * Activated as a side-effect when importing from '${pkg}'.`,
       " */",
       "",
-      statement(genTypeImport("./types", [`${Pascal}Service`], knitworkOptions)),
+      statement(
+        genTypeImport("./types.js", [`${Pascal}Options`, `${Pascal}Service`], knitworkOptions),
+      ),
       "",
-      "declare module '@gwenjs/core' {",
+      "declare module '@gwenjs/schema' {",
       `  ${providesInterface}`,
+      "",
+      "  interface GwenModuleOptions {",
+      `    ${camel}?: Partial<${Pascal}Options>`,
+      "  }",
       "}",
       "",
       "export {}",
@@ -328,7 +334,7 @@ export function rendererIndexTemplate(name: string, _scope?: string): GeneratedT
   const Pascal = toPascalCase(name);
   return codeTemplate(
     [
-      `// Side-effect: activates typed useService('renderer:${name}') in manual mode`,
+      `// Side-effect: activates typed engine.inject('renderer:${name}') in manual mode`,
       statement(genImport("./augment.js", undefined, knitworkOptions)),
       "",
       "// Plugin factory — for manual registration in plugins: []",
