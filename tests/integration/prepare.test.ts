@@ -111,4 +111,33 @@ export default {
     expect(result.success).toBe(false);
     expect(result.errors[0]).toMatch(/@gwenjs\/module-that-does-not-exist/);
   });
+
+  it("writes no events.d.ts that augments @gwenjs/core for a defineEvents call", async () => {
+    writeConfig(tmpDir, MODULES_CONFIG, "gwen.config.ts");
+    // The project metadata extractor needs a tsconfig.json that includes the sources.
+    fs.writeFileSync(
+      join(tmpDir, "tsconfig.json"),
+      JSON.stringify({
+        compilerOptions: { target: "ESNext", module: "ESNext" },
+        include: ["src/**/*.ts"],
+      }),
+    );
+    fs.mkdirSync(join(tmpDir, "src"), { recursive: true });
+    fs.writeFileSync(
+      join(tmpDir, "src", "Events.ts"),
+      `
+import { defineEvents } from '@gwenjs/core';
+export const PlayerEvents = defineEvents({
+  onDeath: null,
+});
+`,
+    );
+
+    const result = await prepare({ projectDir: tmpDir });
+
+    expect(result.success).toBe(true);
+    const eventsPath = join(tmpDir, ".gwen", "types", "events.d.ts");
+    const content = fs.existsSync(eventsPath) ? fs.readFileSync(eventsPath, "utf-8") : "";
+    expect(content).not.toContain("declare module '@gwenjs/core'");
+  });
 });
