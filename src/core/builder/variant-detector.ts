@@ -8,7 +8,7 @@
 import { dirname, join, resolve } from "pathe";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { GwenOptions as GwenConfig } from "@gwenjs/schema";
+import type { ResolvedGwenConfig as GwenConfig } from "@gwenjs/app/resolve";
 
 interface SharedMemoryPlugin {
   name?: string;
@@ -65,7 +65,7 @@ export function detectSharedMemoryPlugins(config: GwenConfig): string[] {
   }
 
   return config.plugins
-    .filter((plugin): plugin is GwenConfig["plugins"][number] => {
+    .filter((plugin): plugin is NonNullable<GwenConfig["plugins"]>[number] => {
       const candidate = plugin as SharedMemoryPlugin;
       return candidate.wasm?.sharedMemory === true;
     })
