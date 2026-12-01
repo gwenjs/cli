@@ -9,60 +9,35 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint & Format
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v5
-        with:
-          version: 10
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm format:check
+      - run: npx --yes oxlint@1.96.0 src tests
+      - run: npx --yes oxfmt@0.36.0 --check src tests
 
-  typescript:
-    name: TypeScript
-    runs-on: ubuntu-latest
-    needs: [lint]
-    steps:
-      - uses: actions/checkout@v6
-      - uses: pnpm/action-setup@v5
-        with:
-          version: 10
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Lint
-        run: pnpm lint
-      - name: Format check
-        run: pnpm format:check
-      - name: Build
-        run: pnpm build
-      - name: Typecheck
-        run: pnpm typecheck
-      - name: Test
-        run: pnpm test
+  conformance:
+    name: conformance
+    uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@v1-alpha
 
   ci-status:
     name: CI Status
     runs-on: ubuntu-latest
-    needs: [lint, typescript]
+    needs: [lint, conformance]
     if: always()
     steps:
       - name: Check all jobs
         run: |
           if [ "\${{ needs.lint.result }}"       != "success" ] || \\
-             [ "\${{ needs.typescript.result }}" != "success" ]; then
+             [ "\${{ needs.conformance.result }}" != "success" ]; then
             echo "❌ CI failed"
             exit 1
           fi
