@@ -79,7 +79,7 @@ describe("build integration", () => {
   });
 
   it("should return error on invalid config", async () => {
-    writeConfig(tmpDir, "export default { engine: { maxEntities: 50 } };", "gwen.config.ts");
+    writeConfig(tmpDir, "export default { engine: { maxEntities: 0 } };", "gwen.config.ts");
 
     const result = await build({
       projectDir: tmpDir,
@@ -88,9 +88,10 @@ describe("build integration", () => {
 
     expect(result.success).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.errors[0]).toContain("engine.maxEntities");
   });
 
-  it("should reject plugin-only framework config with migration guidance", async () => {
+  it("should accept a config that lists plugins and no modules", async () => {
     writeConfig(
       tmpDir,
       "export default { plugins: [{ name: 'legacy-plugin' }] };",
@@ -102,9 +103,8 @@ describe("build integration", () => {
       dryRun: true,
     });
 
-    expect(result.success).toBe(false);
-    expect(result.errors.length).toBeGreaterThan(0);
-    expect(result.errors[0]).toContain("Module-first configuration required");
+    expect(result.errors).toHaveLength(0);
+    expect(result.success).toBe(true);
   });
 
   it("should measure build duration", async () => {
