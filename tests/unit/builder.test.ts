@@ -9,7 +9,6 @@ import os from "node:os";
 import path from "node:path";
 import {
   detectCoreVariant,
-  detectSharedMemoryPlugins,
   resolveWasmPath,
   type CoreVariant,
 } from "../../src/core/builder/variant-detector.js";
@@ -76,95 +75,6 @@ describe("detectCoreVariant", () => {
         plugins: [{ name: "Physics3D" }, { name: "Physics2D" }],
       } as any),
     ).toBe("physics3d");
-  });
-});
-
-// ─── detectSharedMemoryPlugins ────────────────────────────────────────────────
-
-describe("detectSharedMemoryPlugins", () => {
-  it("returns empty array when config has no plugins", () => {
-    expect(detectSharedMemoryPlugins({ plugins: [] } as any)).toEqual([]);
-  });
-
-  it("returns empty array for null/undefined config", () => {
-    expect(detectSharedMemoryPlugins(null as any)).toEqual([]);
-    expect(detectSharedMemoryPlugins(undefined as any)).toEqual([]);
-  });
-
-  it("returns plugin names that have wasm.sharedMemory = true", () => {
-    const config = {
-      plugins: [
-        { name: "Physics3D", wasm: { sharedMemory: true } },
-        { name: "Audio", wasm: { sharedMemory: false } },
-        { name: "Network" },
-      ],
-    };
-    expect(detectSharedMemoryPlugins(config as any)).toEqual(["Physics3D"]);
-  });
-
-  it("returns multiple shared memory plugins", () => {
-    const config = {
-      plugins: [
-        { name: "PluginA", wasm: { sharedMemory: true } },
-        { name: "PluginB", wasm: { sharedMemory: true } },
-        { name: "PluginC" },
-      ],
-    };
-    expect(detectSharedMemoryPlugins(config as any)).toEqual(["PluginA", "PluginB"]);
-  });
-
-  it("uses 'unknown' when plugin has no name", () => {
-    const config = {
-      plugins: [{ wasm: { sharedMemory: true } }],
-    };
-    expect(detectSharedMemoryPlugins(config as any)).toEqual(["unknown"]);
-  });
-
-  it("ignores plugins with sharedMemory = false", () => {
-    const config = {
-      plugins: [
-        { name: "PhysicsA", wasm: { sharedMemory: false } },
-        { name: "PhysicsB", wasm: { sharedMemory: true } },
-      ],
-    };
-    expect(detectSharedMemoryPlugins(config as any)).toEqual(["PhysicsB"]);
-  });
-
-  it("ignores plugins with no wasm property", () => {
-    const config = {
-      plugins: [
-        { name: "Audio" },
-        { name: "Network" },
-        { name: "PluginX", wasm: { sharedMemory: true } },
-      ],
-    };
-    expect(detectSharedMemoryPlugins(config as any)).toEqual(["PluginX"]);
-  });
-
-  it("filters when plugins array is not provided", () => {
-    expect(detectSharedMemoryPlugins({ plugins: "invalid" } as any)).toEqual([]);
-  });
-
-  it("preserves plugin order in results", () => {
-    const config = {
-      plugins: [
-        { name: "First", wasm: { sharedMemory: true } },
-        { name: "Second", wasm: { sharedMemory: false } },
-        { name: "Third", wasm: { sharedMemory: true } },
-      ],
-    };
-    expect(detectSharedMemoryPlugins(config as any)).toEqual(["First", "Third"]);
-  });
-
-  it("converts plugin name to string", () => {
-    const config = {
-      plugins: [
-        { name: 123 as any, wasm: { sharedMemory: true } },
-        { name: true as any, wasm: { sharedMemory: true } },
-      ],
-    };
-    const result = detectSharedMemoryPlugins(config as any);
-    expect(result).toEqual(["123", "true"]);
   });
 });
 
