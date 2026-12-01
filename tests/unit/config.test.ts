@@ -8,17 +8,8 @@ import path from "node:path";
 import fs from "node:fs/promises";
 
 const mockLoadConfig = vi.fn();
-const mockLoadRawGwenConfig = vi.fn();
 
 vi.mock("c12", () => ({ loadConfig: mockLoadConfig }));
-
-vi.mock("@gwenjs/app/resolve", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@gwenjs/app/resolve")>();
-  return {
-    ...actual,
-    loadRawGwenConfig: mockLoadRawGwenConfig,
-  };
-});
 
 describe("findConfigFile", () => {
   it("returns null when no config file exists in the directory", async () => {
@@ -49,16 +40,38 @@ describe("findConfigFile", () => {
 });
 
 describe("loadGwenConfig", () => {
-  it("throws a descriptive error when GwenConfigLoadError is raised", async () => {
+  async function settle<T>(call: Promise<T>): Promise<{ value?: T; error?: unknown }> {
+    try {
+      return { value: await call };
+    } catch (error: unknown) {
+      return { error };
+    }
+  }
+
+  it("rejects with a GwenConfigLoadError when no config file exists", async () => {
     const { GwenConfigLoadError } = await import("@gwenjs/app/resolve");
-    mockLoadRawGwenConfig.mockRejectedValueOnce(new GwenConfigLoadError("not found"));
     const { loadGwenConfig } = await import("../../src/core/config.js");
-    await expect(loadGwenConfig("/nonexistent/path")).rejects.toThrow("Config file not found");
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-config-test-"));
+    try {
+      const loaded = await settle(loadGwenConfig(tmpDir));
+      expect(loaded.error).toBeInstanceOf(GwenConfigLoadError);
+      expect(loaded.error).toMatchObject({ code: "APP:CONFIG_LOAD_FAILED" });
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 
-  it("re-throws non-GwenConfigLoadError errors", async () => {
-    mockLoadRawGwenConfig.mockRejectedValueOnce(new Error("unexpected failure"));
+  it("rejects with a GwenConfigLoadError that names the file when it cannot be evaluated", async () => {
+    const { GwenConfigLoadError } = await import("@gwenjs/app/resolve");
     const { loadGwenConfig } = await import("../../src/core/config.js");
-    await expect(loadGwenConfig("/some/path")).rejects.toThrow("unexpected failure");
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-config-test-"));
+    try {
+      await fs.writeFile(path.join(tmpDir, "gwen.config.ts"), "throw new Error('boom');\n");
+      const loaded = await settle(loadGwenConfig(tmpDir));
+      expect(loaded.error).toBeInstanceOf(GwenConfigLoadError);
+      expect(loaded.error).toMatchObject({ message: expect.stringContaining("boom") });
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });
