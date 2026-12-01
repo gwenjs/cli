@@ -17,7 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: node scripts/check-governance.mjs
+      # `npm pack` runs the `prepare` script (husky), and this job installs nothing.
+      - name: Check governance
+        run: |
+          stub="$(mktemp -d)"
+          printf '#!/bin/sh\nexit 0\n' > "$stub/husky"
+          chmod +x "$stub/husky"
+          PATH="$stub:$PATH" node scripts/check-governance.mjs
 
   # The @gwenjs/* dependencies are pinned to a stack version that exists on no registry.
   # The job installs them from the stack tarballs of the latest green gwen run, through the
