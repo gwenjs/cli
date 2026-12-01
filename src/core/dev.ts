@@ -11,7 +11,7 @@ import { logger } from "../utils/logger.js";
 import { prepare } from "./prepare/index.js";
 import { buildViteConfig } from "../vite-config-builder.js";
 import { loadGwenConfig } from "./config.js";
-import type { GwenOptions } from "@gwenjs/schema";
+import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
 import { DEFAULT_PORT_DEV } from "../utils/constants.js";
 import { loadFrameworkContext } from "./app-context.js";
 import { parseError } from "./types/guards.js";
@@ -54,7 +54,7 @@ export async function dev(opts: DevOptions = {}): Promise<void> {
 
   // 1. Load config to ensure it exists and get path
   let configPath: string;
-  let config: GwenOptions;
+  let config: ResolvedGwenConfig;
   try {
     const loaded = await loadGwenConfig(projectDir);
     configPath = loaded.configPath;

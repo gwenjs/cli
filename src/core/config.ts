@@ -1,22 +1,15 @@
 /**
- * Configuration loader using @gwenjs/app/resolve and @gwenjs/schema.
+ * Configuration loader using @gwenjs/app/resolve.
  */
 
 import path from "node:path";
-import {
-  assertModuleFirstInput,
-  resolveConfig,
-  type GwenConfigInput,
-  type GwenOptions,
-} from "@gwenjs/schema";
-import { loadRawGwenConfig, GwenConfigLoadError } from "@gwenjs/app/resolve";
+import { loadRawGwenConfig, resolveGwenConfig, type ResolvedGwenConfig } from "@gwenjs/app/resolve";
 import { loadConfig } from "c12";
 import { logger } from "../utils/logger.js";
-import { CONFIG_FILE_NAMES } from "../utils/constants.js";
 import { parseError } from "./types/guards.js";
 
 export interface LoadConfigResult {
-  config: GwenOptions;
+  config: ResolvedGwenConfig;
   configPath: string;
 }
 
@@ -28,8 +21,8 @@ export interface LoadConfigOptions {
 /**
  * Load and resolve GWEN configuration.
  *
- * Uses {@link loadRawGwenConfig} from `@gwenjs/app/resolve` to correctly
- * handle CJS/ESM interop when the jiti-register hook is active (RFC-011).
+ * Uses {@link resolveGwenConfig} from `@gwenjs/app/resolve`: it loads, merges and
+ * validates the config once. {@link loadRawGwenConfig} gives the absolute file path.
  *
  * @param options - Loading options or cwd path.
  * @returns Resolved configuration and absolute config path.
@@ -41,29 +34,14 @@ export async function loadGwenConfig(
 
   logger.debug("Loading config from:", cwd);
 
-  let rawConfig: GwenConfigInput;
-  let configPath: string;
-
-  try {
-    const { config, configFile } = await loadRawGwenConfig(cwd);
-    rawConfig = config as GwenConfigInput;
-    configPath = path.isAbsolute(configFile) ? configFile : path.resolve(cwd, configFile);
-  } catch (error: unknown) {
-    if (error instanceof GwenConfigLoadError) {
-      throw new Error(`Config file not found. Expected one of: ${CONFIG_FILE_NAMES.join(", ")}`);
-    }
-    throw error;
-  }
+  const config = await resolveGwenConfig(cwd);
+  const { configFile } = await loadRawGwenConfig(cwd);
+  const configPath = path.isAbsolute(configFile) ? configFile : path.resolve(cwd, configFile);
 
   logger.debug(`[loadGwenConfig] Found config file: ${configPath}`);
 
-  assertModuleFirstInput(rawConfig);
-  const resolved = resolveConfig(rawConfig);
-  resolved.rootDir = cwd;
-  resolved.dev = process.env.NODE_ENV === "development";
-
   return {
-    config: resolved,
+    config,
     configPath,
   };
 }

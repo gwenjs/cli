@@ -23,7 +23,8 @@ export {
   type PackageManager,
   type RunInstallOptions,
 } from "./utils/package-manager.js";
-export type { GwenOptions as GwenConfig } from "@gwenjs/schema";
+/** @deprecated Use `ResolvedGwenConfig` from `@gwenjs/app/resolve`. */
+export type { ResolvedGwenConfig as GwenConfig } from "@gwenjs/app/resolve";
 
 // Core types
 export type { Result } from "./core/types/result.js";

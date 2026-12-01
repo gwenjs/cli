@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import { join } from "pathe";
 import { logger } from "../../utils/logger.js";
 import { VERSION } from "../../utils/constants.js";
-import type { GwenOptions } from "@gwenjs/schema";
+import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
 import type { BuildContext } from "./context.js";
 
 interface ManifestPluginInput {
@@ -22,7 +22,7 @@ interface ManifestPluginInput {
 interface Manifest {
   version: string;
   builtAt: string;
-  engine: GwenOptions["engine"];
+  engine: ResolvedGwenConfig["engine"];
   plugins: Array<{
     name: string;
     type: "wasm" | "js";
