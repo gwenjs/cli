@@ -3,7 +3,7 @@
  * Maintains state during the build pipeline
  */
 
-import type { GwenOptions } from "@gwenjs/schema";
+import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
 import type { CoreVariant } from "./variant-detector.js";
 
 export interface BuildContext {
@@ -12,7 +12,7 @@ export interface BuildContext {
   mode: "release" | "debug";
   variant: CoreVariant;
   dryRun: boolean;
-  config?: GwenOptions;
+  config?: ResolvedGwenConfig;
   configPath?: string;
   errors: string[];
   warnings: string[];
