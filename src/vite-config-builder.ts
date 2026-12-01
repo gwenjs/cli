@@ -34,12 +34,6 @@ export async function buildViteConfig(
     );
   }
 
-  // COOP/COEP headers required for SharedArrayBuffer (WASM threads)
-  const securityHeaders = {
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Cross-Origin-Embedder-Policy": "require-corp",
-  };
-
   const config: InlineConfig = {
     root: projectDir,
     configFile: false, // Passing the config inline — no vite.config.ts
@@ -66,12 +60,10 @@ export async function buildViteConfig(
     server: {
       port: options.port ?? 3000,
       open: options.open ?? false,
-      headers: securityHeaders,
     },
 
     preview: {
       port: options.port ?? 4173,
-      headers: securityHeaders,
     },
 
     build: {
