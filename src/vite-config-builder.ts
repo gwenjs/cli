@@ -9,7 +9,7 @@
 
 import * as path from "node:path";
 import type { InlineConfig, PluginOption } from "vite";
-import { VERSION } from "./utils/constants.js";
+import { GWEN_ENTRY_TAG, VERSION } from "./utils/constants.js";
 import { logger } from "./utils/logger.js";
 
 export interface ViteConfigOptions {
@@ -44,16 +44,19 @@ export async function buildViteConfig(
       __GWEN_DEV__: String(options.mode === "development"),
     },
 
-    plugins: gwenPlugin
-      ? [
-          gwenPlugin({
-            watch: options.mode === "development",
-            wasmMode: options.mode === "development" ? "debug" : "release",
-            // gwen-vite internal logs are shown only in CLI debug mode.
-            verbose: options.debug === true,
-          }),
-        ]
-      : [],
+    plugins: [
+      ...(gwenPlugin
+        ? [
+            gwenPlugin({
+              watch: options.mode === "development",
+              wasmMode: options.mode === "development" ? "debug" : "release",
+              // gwen-vite internal logs are shown only in CLI debug mode.
+              verbose: options.debug === true,
+            }),
+          ]
+        : []),
+      stripEntryTag(),
+    ],
 
     resolve: {},
 
@@ -85,6 +88,21 @@ export async function buildViteConfig(
   };
 
   return config;
+}
+
+/**
+ * The source HTML carries the entry script so that Vite emits the entry chunk, and injects the
+ * chunk in <head>. The source tag stays behind in the output and would 404: drop it.
+ */
+function stripEntryTag(): PluginOption {
+  return {
+    name: "gwen-cli:strip-entry-tag",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler: (html: string) => html.replace(GWEN_ENTRY_TAG, ""),
+    },
+  };
 }
 
 // ── Dynamic loading of the gwen vite-plugin ───────────────────────────────────
