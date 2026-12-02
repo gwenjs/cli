@@ -8,7 +8,7 @@
 /** All system file contents indexed by their relative path under `src/systems/`. */
 export interface SystemTemplates {
   "Movement.ts": string;
-  "Input.ts": string;
+  "Input.ts"?: string;
   "Collision.ts": string;
   "Spawn.ts": string;
   "Render.ts": string;
@@ -17,12 +17,13 @@ export interface SystemTemplates {
 /**
  * Returns the source code for every system in the landing game.
  *
+ * @param options.input - Whether the game has an input module. Without it `Input.ts` is left out.
  * @returns An object mapping `src/systems/<file>` → TypeScript source string.
  */
-export function systemsTemplate(): SystemTemplates {
+export function systemsTemplate({ input = true }: { input?: boolean } = {}): SystemTemplates {
   return {
     "Movement.ts": movementSystem(),
-    "Input.ts": inputSystem(),
+    ...(input ? { "Input.ts": inputSystem() } : {}),
     "Collision.ts": collisionSystem(),
     "Spawn.ts": spawnSystem(),
     "Render.ts": renderSystem(),

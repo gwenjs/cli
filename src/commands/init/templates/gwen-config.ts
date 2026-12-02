@@ -3,27 +3,24 @@
  *
  * Generates a minimal but functional engine configuration:
  * - `@gwenjs/core` is registered with the scene router so the FSM is active.
- * - `@gwenjs/input` is registered so the starter game can capture keyboard input.
- * - Any extra modules selected during `gwen init` are appended.
+ * - The modules of the chosen registry preset, plus any the user selected, are registered.
  */
 
 /**
  * Returns the `gwen.config.ts` content for a newly scaffolded GWEN project.
  *
- * @param extraModules - Additional `@gwenjs/*` module identifiers selected
- *   by the user (e.g. `['@gwenjs/physics2d', '@gwenjs/audio']`).
+ * @param modules - Module identifiers to register: the preset's modules and the
+ *   user's selection (e.g. `['@gwenjs/physics2d', '@gwenjs/audio']`).
  * @returns The TypeScript source string (with trailing newline).
  */
-export function gwenConfigTemplate(extraModules: string[] = []): string {
-  const extraModulesList = extraModules.map((m) => `    '${m}',`).join("\n");
-  const extraBlock = extraModules.length > 0 ? `\n${extraModulesList}` : "";
+export function gwenConfigTemplate(modules: string[] = []): string {
+  const modulesBlock = modules.map((m) => `\n    '${m}',`).join("");
 
   return `import { defineConfig } from '@gwenjs/app'
 
 export default defineConfig({
   engine: { maxEntities: 2_000, targetFPS: 60 },
-  modules: [
-    '@gwenjs/input',${extraBlock}
+  modules: [${modulesBlock}
   ],
 })
 `;
