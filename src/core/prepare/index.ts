@@ -11,10 +11,9 @@
 import fs from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import * as path from "node:path";
-import { pathToFileURL } from "node:url";
 import { logger, setLogLevel } from "../../utils/logger.js";
 import { GwenApp, resolveGwenConfig } from "@gwenjs/app/resolve";
-import type { GwenModule } from "@gwenjs/kit/module";
+import { GWEN_INDEX_HTML } from "../../utils/constants.js";
 import { parseError } from "../types/guards.js";
 
 export interface PrepareOptions {
@@ -59,25 +58,13 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
   logger.debug(`Output: ${gwenDir}`);
 
   // 2. Run module setup + write .gwen/
-  // Use jiti to load modules from the project directory. This avoids two problems:
-  //   a) jiti (in the CLI's bin.js monorepo mode) transpiles import() to require(),
-  //      which fails for packages that only have "import" in their exports conditions.
-  //   b) Without an explicit base, Node.js resolves specifiers from @gwenjs/app's
-  //      location, not the project's node_modules.
+  // Modules load through the default loader of @gwenjs/app: an npm package is read from its
+  // `./module` export under the project root (not the working directory).
   try {
-    const { createJiti } = await import("jiti");
-    const jiti = createJiti(pathToFileURL(path.join(projectDir, "__placeholder__")).href, {
-      interopDefault: true,
-    });
-    const moduleLoader = async (name: string): Promise<GwenModule> => {
-      const raw = (await jiti.import(name)) as { default?: unknown } & Record<string, unknown>;
-      const mod = (raw?.default ?? raw) as GwenModule;
-      return mod;
-    };
-
     const app = new GwenApp();
-    await app.setupModules(config, moduleLoader);
+    await app.setupModules(config, undefined, { root: projectDir });
     await app.prepare(projectDir);
+    await fs.writeFile(path.join(gwenDir, "index.html"), GWEN_INDEX_HTML, "utf-8");
   } catch (error) {
     result.errors.push(`Module setup error: ${parseError(error)}`);
     return result;
@@ -90,8 +77,10 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
       result.files.push(path.join(typesDir, f));
     }
   }
-  const gwenTsconfig = path.join(gwenDir, "tsconfig.json");
-  if (existsSync(gwenTsconfig)) result.files.push(gwenTsconfig);
+  for (const name of ["tsconfig.json", "index.html"]) {
+    const file = path.join(gwenDir, name);
+    if (existsSync(file)) result.files.push(file);
+  }
 
   // 4. Patch project tsconfig.json
   try {
