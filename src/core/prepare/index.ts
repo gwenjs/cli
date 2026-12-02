@@ -64,6 +64,7 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
     const app = new GwenApp();
     await app.setupModules(config, undefined, { root: projectDir });
     await app.prepare(projectDir);
+    await fs.writeFile(path.join(gwenDir, "index.html"), GWEN_INDEX_HTML, "utf-8");
   } catch (error) {
     result.errors.push(`Module setup error: ${parseError(error)}`);
     return result;
