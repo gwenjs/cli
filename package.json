@@ -40,10 +40,10 @@
     "docs:preview": "pnpm --filter @gwenjs/cli-docs preview"
   },
   "dependencies": {
-    "@gwenjs/app": "1.0.0-integration.20261201082923.gd69acf0",
-    "@gwenjs/kit": "1.0.0-integration.20261201082923.gd69acf0",
-    "@gwenjs/schema": "1.0.0-integration.20261201082923.gd69acf0",
-    "@gwenjs/vite": "1.0.0-integration.20261201082923.gd69acf0",
+    "@gwenjs/app": "1.0.0-integration.20261202001601.gd55e9f6",
+    "@gwenjs/kit": "1.0.0-integration.20261202001601.gd55e9f6",
+    "@gwenjs/schema": "1.0.0-integration.20261202001601.gd55e9f6",
+    "@gwenjs/vite": "1.0.0-integration.20261202001601.gd55e9f6",
     "c12": "4.0.0-rc.4",
     "citty": "^0.2.2",
     "consola": "^3.4.2",
