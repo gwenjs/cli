@@ -25,6 +25,7 @@ gwen prepare [options]
 
 ```
 .gwen/
+├── index.html
 ├── tsconfig.json
 └── types/
     └── (generated type definitions)
@@ -44,6 +45,8 @@ gwen prepare --verbose
 
 - Errors during generation are printed and the process exits with code 4.
 - Run `gwen prepare` after every change to `gwen.config.ts`.
+- Each module is loaded from the `./module` export of its package, found under the project directory.
+- `.gwen/index.html` is the Vite entry page of `gwen dev` and `gwen build`.
 
 ::: warning Deprecated option
 `--strict` is deprecated. Hard-fail on module errors is the default behavior since 0.1.0. The flag is accepted but ignored.
