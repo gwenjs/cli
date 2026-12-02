@@ -78,6 +78,20 @@ gwen prepare
 gwen dev
 ```
 
+## Programmatic API
+
+The package root exports what the `gwen` binary uses, for scripts and tests.
+
+| Area                        | Exports                                                                                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Commands                    | `build`, `prepare`, `dev`, `lint`, `format`                                                                                                                                               |
+| Command options and results | `BuildOptions`, `BuildResult`, `PrepareOptions`, `PrepareResult`, `DevOptions`, `LintOptions`, `LintResult`, `FormatOptions`, `FormatResult`                                              |
+| Configuration               | `loadGwenConfig`, `findConfigFile`, `LoadConfigResult`, `GwenConfig` (deprecated alias of `ResolvedGwenConfig` from `@gwenjs/app/resolve`), `appendModuleToConfig`, `ConfigWriterOptions` |
+| Logging and constants       | `logger`, `setLogLevel`, `LogLevelConfig`, `GLOBAL_ARGS`, `VERSION`, `PACKAGE_NAME`, `ExitCode`                                                                                           |
+| Package manager             | `detectPackageManager`, `runInstall`, `PackageManager`, `RunInstallOptions`                                                                                                               |
+| Results                     | `Result`, `ok`, `err`, `isOk`, `isErr`, `unwrap`, `map`, `mapErr`, `getOrElse`                                                                                                            |
+| Errors                      | `GwenCliError`, `ConfigError`, `BuildError`, `ValidationError`, `DevServerError`, `PrepareError`, `createError`                                                                           |
+
 ## Development
 
 ```bash
