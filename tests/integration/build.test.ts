@@ -158,4 +158,28 @@ describe("build integration", () => {
     expect(warnings).toEqual([]);
     expect(result.success).toBe(true);
   });
+
+  it("resolves a module package from the project directory, not the working directory", async () => {
+    const pkgDir = join(tmpDir, "node_modules", "fake-mod");
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(
+      join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "fake-mod",
+        version: "0.0.0",
+        type: "module",
+        exports: { "./module": "./module.js" },
+      }),
+    );
+    fs.writeFileSync(
+      join(pkgDir, "module.js"),
+      'export default { meta: { name: "fake-mod" }, setup() {} };\n',
+    );
+    writeConfig(tmpDir, "export default { modules: ['fake-mod'] };", "gwen.config.ts");
+
+    const result = await build({ projectDir: tmpDir, dryRun: true });
+
+    expect(result.errors).toEqual([]);
+    expect(result.success).toBe(true);
+  });
 });

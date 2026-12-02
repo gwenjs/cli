@@ -173,4 +173,42 @@ export const PlayerEvents = defineEvents({
     const content = fs.existsSync(eventsPath) ? fs.readFileSync(eventsPath, "utf-8") : "";
     expect(content).not.toContain("declare module '@gwenjs/core'");
   });
+
+  it("loads a module package from its ./module export when the package root has no default export", async () => {
+    writeModulePackage(tmpDir, "fake-mod");
+    writeConfig(tmpDir, MODULE_CONFIG, "gwen.config.ts");
+
+    const result = await prepare({ projectDir: tmpDir });
+
+    expect(result.errors).toEqual([]);
+    expect(result.success).toBe(true);
+    const autoImports = fs.readFileSync(
+      join(tmpDir, ".gwen", "types", "auto-imports.d.ts"),
+      "utf-8",
+    );
+    expect(autoImports).toContain("useFake");
+  });
+
+  it("names the package when it declares no ./module export", async () => {
+    writeModulePackage(tmpDir, "fake-mod", { moduleExport: false });
+    writeConfig(tmpDir, MODULE_CONFIG, "gwen.config.ts");
+
+    const result = await prepare({ projectDir: tmpDir });
+
+    expect(result.success).toBe(false);
+    expect(result.errors[0]).toContain("fake-mod declares no ./module export");
+  });
+
+  it("writes .gwen/index.html with the gwen entry script", async () => {
+    writeConfig(tmpDir, MODULES_CONFIG, "gwen.config.ts");
+
+    const result = await prepare({ projectDir: tmpDir });
+
+    expect(result.success).toBe(true);
+    const htmlPath = join(tmpDir, ".gwen", "index.html");
+    expect(fs.existsSync(htmlPath)).toBe(true);
+    const html = fs.readFileSync(htmlPath, "utf-8");
+    expect(html).toContain('<script type="module" src="/@gwenjs/gwen-entry"></script>');
+    expect(result.files).toContain(htmlPath);
+  });
 });
