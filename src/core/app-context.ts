@@ -27,7 +27,7 @@ export interface GwenFrameworkContext {
 export async function loadFrameworkContext(projectDir: string): Promise<GwenFrameworkContext> {
   const config = await resolveGwenConfig(projectDir);
   const app = new GwenApp();
-  await app.setupModules(config);
+  await app.setupModules(config, undefined, { root: projectDir });
 
   return {
     config,
