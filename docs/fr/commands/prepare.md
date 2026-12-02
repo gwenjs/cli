@@ -25,6 +25,7 @@ gwen prepare [options]
 
 ```
 .gwen/
+├── index.html
 ├── tsconfig.json
 └── types/
     └── (définitions de types générées)
@@ -44,6 +45,8 @@ gwen prepare --verbose
 
 - Les erreurs de génération sont affichées et le processus se termine avec le code 4.
 - Exécuter `gwen prepare` après chaque modification de `gwen.config.ts`.
+- Chaque module est chargé depuis l'export `./module` de son paquet, cherché dans le répertoire du projet.
+- `.gwen/index.html` est la page d'entrée Vite de `gwen dev` et `gwen build`.
 
 ::: warning Option dépréciée
 `--strict` est déprécié. Le comportement strict est activé par défaut depuis la version 0.1.0. L'option est acceptée mais ignorée.
