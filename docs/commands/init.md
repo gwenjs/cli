@@ -16,9 +16,10 @@ gwen init [name] [options]
 
 ## Options
 
-| Option      | Type   | Description                                         |
-| ----------- | ------ | --------------------------------------------------- |
-| `--modules` | string | Comma-separated list of optional modules to install |
+| Option      | Type   | Description                                                      |
+| ----------- | ------ | ---------------------------------------------------------------- |
+| `--modules` | string | Comma-separated list of optional modules to install              |
+| `--preset`  | string | Registry preset whose modules are installed (default: `default`) |
 
 ## Global Options
 
@@ -44,7 +45,7 @@ my-game/
     │   └── game.ts
     ├── systems/
     │   ├── movement.ts
-    │   ├── input.ts
+    │   ├── input.ts         # only when a module provides `input`
     │   ├── collision.ts
     │   ├── spawn.ts
     │   └── render.ts
@@ -75,6 +76,18 @@ Use `--modules` to skip the interactive prompt and pass a comma-separated list o
 gwen init my-game --modules @gwenjs/physics2d,@gwenjs/audio
 ```
 
+## Presets
+
+The modules every new project gets are not hard-coded in the CLI: they come from a preset of the module registry. `gwen init` installs the modules of the `default` preset, each with the version range the registry gives it. A module the registry gives no range for is written as `^<GWEN version>`.
+
+Use `--preset <name>` to choose another preset. An unknown name exits with code 4 and lists the available presets:
+
+```bash
+gwen init my-game --preset default
+```
+
+If the registry has no `default` preset, `gwen init` warns and installs no preset module. A module named both by the preset and by `--modules` is installed once.
+
 ::: info
-`@gwenjs/input` is always included in new projects.
+The starter game moves and fires through the `input` service. When no installed module provides `input`, `gwen init` leaves out `src/systems/Input.ts`, its entry in the scene and the controls of the README: the game then runs without player control.
 :::
