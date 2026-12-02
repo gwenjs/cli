@@ -35,6 +35,7 @@
     "format": "oxfmt src/",
     "format:check": "oxfmt --check src/",
     "prepare": "node scripts/install-hooks.mjs",
+    "sync-registry": "node scripts/sync-registry.mjs",
     "docs:dev": "pnpm --filter @gwenjs/cli-docs dev",
     "docs:build": "pnpm --filter @gwenjs/cli-docs build",
     "docs:preview": "pnpm --filter @gwenjs/cli-docs preview"
