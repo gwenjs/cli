@@ -34,7 +34,7 @@
     "lint": "oxlint src/",
     "format": "oxfmt src/",
     "format:check": "oxfmt --check src/",
-    "prepare": "husky",
+    "prepare": "node scripts/install-hooks.mjs",
     "docs:dev": "pnpm --filter @gwenjs/cli-docs dev",
     "docs:build": "pnpm --filter @gwenjs/cli-docs build",
     "docs:preview": "pnpm --filter @gwenjs/cli-docs preview"
