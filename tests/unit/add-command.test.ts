@@ -33,6 +33,7 @@ vi.mock("../../src/utils/package-manager.js", () => ({
 
 vi.mock("../../src/utils/config-writer.js", () => ({
   appendModuleToConfig: vi.fn().mockResolvedValue(undefined),
+  readConfiguredModules: vi.fn().mockResolvedValue([]),
 }));
 
 describe("addCommand — registry validation", () => {
