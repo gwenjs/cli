@@ -2,7 +2,8 @@
  * `gwen init` command
  *
  * Scaffolds a new GWEN game project in a new directory.
- * Prompts the user for a project name and optional starter modules.
+ * Prompts the user for a project name and optional starter modules. The modules every
+ * project gets come from a registry preset (`--preset`, default `default`).
  *
  * Generated files:
  *  - gwen.config.ts             (engine + router configuration)
@@ -33,6 +34,7 @@
  * gwen init
  * gwen init my-game
  * gwen init my-game --modules @gwenjs/physics2d,@gwenjs/audio
+ * gwen init my-game --preset default
  * ```
  */
 
@@ -43,7 +45,7 @@ import { consola } from "consola";
 import { defineCommand } from "citty";
 import { logger } from "../../utils/logger.js";
 import { isValidName, INVALID_NAME_MESSAGE } from "../../utils/validation.js";
-import { getModules } from "../../utils/module-registry.js";
+import { getRegistry } from "../../utils/module-registry.js";
 import { getLatestNpmVersion } from "../../utils/npm-version.js";
 import { detectPackageManager } from "../../utils/package-manager.js";
 import { DEFAULT_PORT_DEV, ExitCode } from "../../utils/constants.js";
@@ -114,6 +116,10 @@ export const initCommand = defineCommand({
       description: "Comma-separated list of optional modules to include (skips interactive prompt)",
       alias: "m",
     },
+    preset: {
+      type: "string",
+      description: 'Registry preset whose modules are installed (default: "default")',
+    },
   },
   async run({ args }) {
     // ── Project name ─────────────────────────────────────────────────────────
@@ -137,9 +143,31 @@ export const initCommand = defineCommand({
       process.exit(ExitCode.ERROR_VALIDATION);
     }
 
-    // ── Optional module selection ─────────────────────────────────────────────
-    const availableModules = await getModules();
-    const validModuleNames = new Set(availableModules.map((m) => m.npm));
+    // ── Preset and optional module selection ──────────────────────────────────
+    const { presets, modules: availableModules } = await getRegistry();
+    const byNpm = new Map(availableModules.map((m) => [m.npm, m]));
+    const presetArg = (args.preset as string | undefined)?.trim();
+    const presetName = presetArg || "default";
+    const preset = presets.find((p) => p.name === presetName);
+
+    if (!preset && presetArg) {
+      logger.error(
+        `[GWEN:init] Unknown preset "${presetArg}". Available: ${presets.map((p) => p.name).join(", ") || "none"}.`,
+      );
+      process.exit(ExitCode.ERROR_VALIDATION);
+    }
+    if (!preset) {
+      logger.warn(
+        `[GWEN:init] The registry has no "${presetName}" preset: no preset module is installed.`,
+      );
+    }
+    const presetModules = (preset?.modules ?? []).filter((npm) => {
+      if (!byNpm.has(npm)) {
+        logger.warn(`[GWEN:init] Preset module "${npm}" is not in the registry and is skipped.`);
+        return false;
+      }
+      return true;
+    });
 
     let extraModules: string[];
     const modulesArg = (args.modules as string | undefined)?.trim();
@@ -150,7 +178,7 @@ export const initCommand = defineCommand({
             .split(",")
             .map((m) => m.trim())
             .filter((m) => {
-              if (!validModuleNames.has(m)) {
+              if (!byNpm.has(m)) {
                 logger.warn(`[GWEN:init] Unknown module "${m}" ignored.`);
                 return false;
               }
@@ -160,13 +188,25 @@ export const initCommand = defineCommand({
     } else {
       extraModules = (await consola.prompt("Select optional modules:", {
         type: "multiselect",
-        options: availableModules.map((m) => ({
-          value: m.npm,
-          label: m.displayName,
-          hint: m.npm,
-        })),
+        options: availableModules
+          .filter((m) => !presetModules.includes(m.npm))
+          .map((m) => ({
+            value: m.npm,
+            label: m.displayName,
+            hint: m.npm,
+          })),
       })) as unknown as string[];
     }
+
+    const modules = [...new Set([...presetModules, ...extraModules])];
+    const ranges = Object.fromEntries(
+      modules.flatMap((npm) => {
+        const range = byNpm.get(npm)?.version;
+        return range ? [[npm, range]] : [];
+      }),
+    );
+    // The starter game's Input system needs the `input` service: leave it out without one.
+    const input = modules.some((npm) => byNpm.get(npm)?.provides?.includes("input"));
 
     const projectDir = path.join(process.cwd(), name);
 
@@ -178,25 +218,25 @@ export const initCommand = defineCommand({
     // Config files (project root)
     await write(
       path.join(projectDir, "package.json"),
-      packageJsonTemplate(name, gwenVersion, extraModules),
+      packageJsonTemplate(name, gwenVersion, modules, ranges),
     );
     await write(path.join(projectDir, "tsconfig.json"), tsconfigTemplate());
     await write(path.join(projectDir, "oxlint.json"), oxlintTemplate());
     await write(path.join(projectDir, ".oxfmtrc.json"), oxfmtTemplate());
-    await write(path.join(projectDir, "gwen.config.ts"), gwenConfigTemplate(extraModules));
-    await write(path.join(projectDir, "README.md"), readmeTemplate(name));
+    await write(path.join(projectDir, "gwen.config.ts"), gwenConfigTemplate(modules));
+    await write(path.join(projectDir, "README.md"), readmeTemplate(name, { input }));
 
     // Game source — components
     await write(path.join(projectDir, "src", "components", "Game.ts"), componentsTemplate());
 
     // Game source — systems
-    const systems = systemsTemplate();
+    const systems = systemsTemplate({ input });
     for (const [filename, content] of Object.entries(systems)) {
       await write(path.join(projectDir, "src", "systems", filename), content);
     }
 
     // Game source — scene
-    await write(path.join(projectDir, "src", "scenes", "GameScene.ts"), sceneTemplate());
+    await write(path.join(projectDir, "src", "scenes", "GameScene.ts"), sceneTemplate({ input }));
 
     // Game source — actors
     await write(path.join(projectDir, "src", "actors", "Player.ts"), playerActorTemplate());

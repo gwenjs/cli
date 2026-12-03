@@ -15,6 +15,17 @@ import {
 import { copyWasmArtifacts } from "../../src/core/builder/wasm.js";
 import type { BuildContext } from "../../src/core/builder/context.js";
 
+// These tests describe a machine where `@gwenjs/core` is not installed. The cli now has it as a
+// devDependency (the init game tests run on it), so hide that one package from the file lookups.
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    existsSync: (target: Parameters<typeof actual.existsSync>[0]) =>
+      !/[\\/]@gwenjs[\\/]core(?:[\\/]|$)/.test(String(target)) && actual.existsSync(target),
+  };
+});
+
 // ─── detectCoreVariant ────────────────────────────────────────────────────────
 
 describe("detectCoreVariant", () => {

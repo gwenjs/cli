@@ -10,15 +10,17 @@
  *
  * @param name - The project (npm package) name.
  * @param gwenVersion - The GWEN engine version to stamp into peer deps.
- * @param extraModules - Optional additional `@gwenjs/*` modules selected by user.
+ * @param modules - Modules to install: the registry preset's and the user's selection.
+ * @param ranges - Registry range per module; a module without one gets `^gwenVersion`.
  * @returns A formatted JSON string (with trailing newline).
  */
 export function packageJsonTemplate(
   name: string,
   gwenVersion: string,
-  extraModules: string[] = [],
+  modules: string[] = [],
+  ranges: Record<string, string> = {},
 ): string {
-  const moduleDeps = Object.fromEntries(extraModules.map((m) => [m, `^${gwenVersion}`]));
+  const moduleDeps = Object.fromEntries(modules.map((m) => [m, ranges[m] ?? `^${gwenVersion}`]));
 
   const pkg = {
     name,
@@ -38,7 +40,6 @@ export function packageJsonTemplate(
     dependencies: {
       "@gwenjs/core": `^${gwenVersion}`,
       "@gwenjs/app": `^${gwenVersion}`,
-      "@gwenjs/input": `^${gwenVersion}`,
       ...moduleDeps,
     },
     devDependencies: {

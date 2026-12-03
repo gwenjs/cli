@@ -31,20 +31,25 @@ Quand `gwen init` ou `gwen add` appelle `getModules()` :
 
 ## Fichiers clés
 
-| Fichier                        | Responsabilité                                      |
-| ------------------------------ | --------------------------------------------------- |
-| `src/utils/module-registry.ts` | `getModules()`, fetch, cache, logique de fallback   |
-| `src/data/modules-registry.ts` | Fallback embarqué — mis à jour à chaque release CLI |
+| Fichier                        | Responsabilité                                     |
+| ------------------------------ | -------------------------------------------------- |
+| `src/utils/module-registry.ts` | `getModules()`, fetch, cache, logique de fallback  |
+| `src/data/registry.ts`         | Fallback embarqué, généré par `pnpm sync-registry` |
 
 ---
 
 ## Mettre à jour le fallback embarqué
 
-Le fallback embarqué (`src/data/modules-registry.ts`) est utilisé quand le CLI est hors ligne ou que le fetch expire. Il doit rester synchronisé avec le registre distant. **Le mettre à jour avant chaque release CLI :**
+Le fallback embarqué (`src/data/registry.ts`) est utilisé quand le CLI est hors ligne ou que le fetch expire. C'est une copie **octet pour octet** de `registry.json` de `gwenjs/modules`, figée à un commit (`registryPin.sha`). Le fichier est généré : ne jamais l'éditer à la main.
 
-1. Copier le contenu de `registry.json` depuis le dépôt `gwenjs/modules`
-2. Mettre à jour `src/data/modules-registry.ts` avec la liste des modules à jour
-3. Mettre à jour `generatedAt` avec la date actuelle
+**Le mettre à jour avant chaque release CLI, et dès qu'une ligne du registre change ce que le CLI lit :**
+
+1. Relever le sha complet (40 caractères) de `main` dans `gwenjs/modules`
+2. Lancer `pnpm sync-registry <sha>` : le script télécharge `registry.json` à ce commit et réécrit `src/data/registry.ts`
+3. Vérifier avec `node scripts/sync-registry.mjs --check` (réseau requis) : le fichier doit être identique au commit épinglé
+4. Commiter `src/data/registry.ts` dans une PR `feat(cli)` ou `fix(cli)`
+
+Le script refuse une branche ou un tag : seul un sha complet est un épinglage. `src/data/registry.ts` est dans `.prettierignore` : `pnpm format` ne doit pas le réécrire.
 
 ---
 
@@ -76,6 +81,11 @@ interface GwenModule {
   type: "official" | "community";
   deprecated: boolean; // masque le module des prompts
   compatibility: { gwen: string }; // plage semver
+  provides?: string[]; // services fournis par le plugin
+  requires?: { plugins?: string[]; services?: string[]; optional?: string[] };
+  hookNamespace?: string;
+  starter?: boolean; // stocké seulement, non lu par le CLI
+  version?: string; // plage npm écrite par `gwen init`
 }
 ```
 

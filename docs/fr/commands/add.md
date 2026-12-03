@@ -16,9 +16,10 @@ gwen add <module> [options]
 
 ## Options
 
-| Option  | Type    | Défaut  | Description                     |
-| ------- | ------- | ------- | ------------------------------- |
-| `--dev` | boolean | `false` | Installer comme `devDependency` |
+| Option  | Type    | Défaut  | Description                                                                |
+| ------- | ------- | ------- | -------------------------------------------------------------------------- |
+| `--dev` | boolean | `false` | Installer comme `devDependency`                                            |
+| `--yes` | boolean | `false` | Installer sans question l'unique fournisseur officiel d'un service manquant |
 
 ## Exemples
 
@@ -28,7 +29,20 @@ gwen add @gwenjs/physics2d
 
 # Installer comme devDependency
 gwen add @gwenjs/debug --dev
+
+# Accepter le fournisseur proposé sans question
+gwen add @gwenjs/audio --yes
 ```
+
+## Fournisseurs des services requis
+
+Le registre des modules indique, pour chaque module, les services qu'il fournit et ceux qu'il requiert. Après `gwen add`, la commande lit les `requires` du module et les compare aux modules déjà présents dans `gwen.config.ts` :
+
+- **Service obligatoire, un seul fournisseur officiel.** `gwen add` propose ce fournisseur. Répondre oui (ou passer `--yes`) installe les deux paquets en une fois ; le fournisseur est placé avant le module dans `gwen.config.ts`. Hors terminal, sans `--yes`, rien de plus n'est installé et une ligne demande de relancer avec `--yes`.
+- **Service obligatoire, plusieurs fournisseurs ou un fournisseur communautaire.** Les candidats sont listés et aucun n'est installé. Lancer `gwen add <package>` pour en choisir un.
+- **Service optionnel.** Une ligne d'information nomme les services optionnels non fournis et les modules du registre qui les fournissent. Rien n'est installé.
+
+Un service qu'aucune entrée du registre ne fournit n'est pas signalé : le framework l'installe au build, et le build échoue avec sa propre erreur s'il reste sans fournisseur.
 
 ## Notes
 
