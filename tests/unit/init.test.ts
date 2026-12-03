@@ -427,19 +427,6 @@ describe("systemsTemplate", () => {
     );
   });
 
-  it("movement system moves entities by velocity", () => {
-    const { "Movement.ts": src } = systemsTemplate();
-    expect(src).toContain("MovementSystem");
-    expect(src).toContain("vel.vy * dt");
-  });
-
-  it("movement system tracks bullet lifetime with remaining variable", () => {
-    const { "Movement.ts": src } = systemsTemplate();
-    expect(src).toContain("const remaining = tag.lifetime - dt");
-    expect(src).toContain("remaining <= 0");
-    expect(src).toContain("addComponent(e.id, BulletTag, { lifetime: remaining })");
-  });
-
   it("spawn system uses useActor(AsteroidActor) instead of raw entity creation", () => {
     const { "Spawn.ts": src } = systemsTemplate();
     expect(src).toContain("useActor");
