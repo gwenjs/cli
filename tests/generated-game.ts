@@ -1,6 +1,10 @@
 /**
  * A game scaffolded by the real `gwen init`, written inside the cli tree so that `@gwenjs/*` resolves
  * from the cli `node_modules` (no alias, no mock). The directory is gitignored.
+ *
+ * `@gwenjs/input` is not in package.json: the CI Stack job publishes and adds it (see ci.yml). Locally,
+ * run the tests through the stack harness with `--publish https://github.com/gwenjs/input` and
+ * `--cmd "pnpm add -D @gwenjs/input"`.
  */
 
 import fs from "node:fs/promises";
