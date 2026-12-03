@@ -57,9 +57,6 @@ importers:
       '@gwenjs/core':
         specifier: 1.0.0-integration.20261202001601.gd55e9f6
         version: 1.0.0-integration.20261202001601.gd55e9f6
-      '@gwenjs/input':
-        specifier: ^0.1.2
-        version: 0.1.2(@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/schema@1.0.0-integration.20261202001601.gd55e9f6)
       '@gwenjs/plugin-conformance':
         specifier: 1.0.0-integration.20261202001601.gd55e9f6
         version: 1.0.0-integration.20261202001601.gd55e9f6(@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/schema@1.0.0-integration.20261202001601.gd55e9f6)(vitest@4.1.4)
@@ -479,13 +476,6 @@ packages:
 
   '@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6':
     resolution: {integrity: sha512-zSBgt7ZHnm+AMoVkUgZ1LeBVidG1Ho35Lkg46nTwCp6vXKMFTvy61VnMqAzN7rFv/7nUHdDYWJG6R24+Cr0d3A==}
-
-  '@gwenjs/input@0.1.2':
-    resolution: {integrity: sha512-55LIQXNcmxC3LtvkeM5J0m5rTM+qsGTASfCoCI6SXswJP25qgjQo/opvywwUqCtOclPui1a7u2QUnBTWGItoUg==}
-    peerDependencies:
-      '@gwenjs/core': ^1.0.0-alpha.0
-      '@gwenjs/kit': ^1.0.0-alpha.0
-      '@gwenjs/schema': ^0.1.1
 
   '@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6':
     resolution: {integrity: sha512-VhJoH/Ol2DJivJZhf3P2im3y8MjptA0xxQ2eo+7VUSzk3U4ufib+pkWQo91DrfE40jAqbmGVdOHABcNvhU4Qzw==}
@@ -3184,12 +3174,6 @@ snapshots:
       '@gwenjs/math': 1.0.0-integration.20261202001601.gd55e9f6
       '@gwenjs/schema': 1.0.0-integration.20261202001601.gd55e9f6
       hookable: 6.1.0
-
-  '@gwenjs/input@0.1.2(@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/schema@1.0.0-integration.20261202001601.gd55e9f6)':
-    dependencies:
-      '@gwenjs/core': 1.0.0-integration.20261202001601.gd55e9f6
-      '@gwenjs/kit': 1.0.0-integration.20261202001601.gd55e9f6
-      '@gwenjs/schema': 1.0.0-integration.20261202001601.gd55e9f6
 
   '@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6':
     dependencies:

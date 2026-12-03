@@ -76,11 +76,15 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install the stack, then lint, format, build, typecheck, test
         run: |
+          # @gwenjs/input is published into the throw-away registry and added here, not listed in
+          # package.json: the reusable conformance job below has no way to publish a satellite, and
+          # inside the harness the whole @gwenjs scope resolves from that registry only.
           # Not the checkout: a stale .npmrc in the working directory breaks npm publish.
           cd "$RUNNER_TEMP"
           node "$GITHUB_WORKSPACE/.gwen-stack/scripts/stack/registry.mjs" run \
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
             --publish https://github.com/gwenjs/input \
+            --cmd "pnpm add -D @gwenjs/input" \
             --cmd "pnpm lint" --cmd "pnpm format:check" --cmd "pnpm build" \
             --cmd "pnpm typecheck" --cmd "pnpm test"
 
