@@ -21,7 +21,7 @@ export const PlayerActor = defineActor(PlayerPrefab, (props: { x: number; y: num
   const transform = useTransform()
 
   onStart(() => {
-    transform.setPosition(props.x, props.y, 0)
+    transform.setPosition(props.x, props.y)
   })
 
   return {}
@@ -50,7 +50,7 @@ export const AsteroidActor = defineActor(
     const transform = useTransform()
 
     onStart(() => {
-      transform.setPosition(props.x, props.y, 0)
+      transform.setPosition(props.x, props.y)
     })
 
     return {}
