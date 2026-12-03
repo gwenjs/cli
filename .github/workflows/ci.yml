@@ -80,6 +80,7 @@ jobs:
           cd "$RUNNER_TEMP"
           node "$GITHUB_WORKSPACE/.gwen-stack/scripts/stack/registry.mjs" run \
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
+            --publish https://github.com/gwenjs/input \
             --cmd "pnpm lint" --cmd "pnpm format:check" --cmd "pnpm build" \
             --cmd "pnpm typecheck" --cmd "pnpm test"
 
