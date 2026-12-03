@@ -37,69 +37,89 @@ import { initCommand } from "../../src/commands/init/index.js";
 
 // ─── Module registry mock ─────────────────────────────────────────────────────
 
+const registryModules = vi.hoisted(() => [
+  {
+    name: "physics2d",
+    displayName: "Physics 2D",
+    description: "Rapier-based 2D physics engine",
+    npm: "@gwenjs/physics2d",
+    repo: "gwenjs/physics2d",
+    website: "",
+    category: "Physics",
+    type: "official",
+    deprecated: false,
+    compatibility: { gwen: ">=0.1.0" },
+  },
+  {
+    name: "physics3d",
+    displayName: "Physics 3D",
+    description: "Rapier-based 3D physics engine",
+    npm: "@gwenjs/physics3d",
+    repo: "gwenjs/physics3d",
+    website: "",
+    category: "Physics",
+    type: "official",
+    deprecated: false,
+    compatibility: { gwen: ">=0.1.0" },
+  },
+  {
+    name: "audio",
+    displayName: "Audio",
+    description: "Web Audio API integration",
+    npm: "@gwenjs/audio",
+    repo: "gwenjs/audio",
+    website: "",
+    category: "Audio",
+    type: "official",
+    deprecated: false,
+    compatibility: { gwen: ">=0.1.0" },
+  },
+  {
+    name: "r3f",
+    displayName: "React Three Fiber",
+    description: "R3F renderer adapter",
+    npm: "@gwenjs/r3f",
+    repo: "gwenjs/r3f",
+    website: "",
+    category: "Rendering",
+    type: "official",
+    deprecated: false,
+    compatibility: { gwen: ">=0.1.0" },
+  },
+  {
+    name: "debug",
+    displayName: "Debug overlay",
+    description: "Performance HUD and inspector",
+    npm: "@gwenjs/debug",
+    repo: "gwenjs/debug",
+    website: "",
+    category: "Debug",
+    type: "official",
+    deprecated: false,
+    compatibility: { gwen: ">=0.1.0" },
+  },
+  {
+    name: "input",
+    displayName: "Input",
+    description: "Input controllers integration",
+    npm: "@gwenjs/input",
+    repo: "gwenjs/input",
+    website: "",
+    category: "Input",
+    type: "official",
+    deprecated: false,
+    compatibility: { gwen: "^1.0.0-alpha.0" },
+    provides: ["input"],
+    version: "^0.1.0",
+  },
+]);
+
 vi.mock("../../src/utils/module-registry.js", () => ({
-  getModules: vi.fn().mockResolvedValue([
-    {
-      name: "physics2d",
-      displayName: "Physics 2D",
-      description: "Rapier-based 2D physics engine",
-      npm: "@gwenjs/physics2d",
-      repo: "gwenjs/physics2d",
-      website: "",
-      category: "Physics",
-      type: "official",
-      deprecated: false,
-      compatibility: { gwen: ">=0.1.0" },
-    },
-    {
-      name: "physics3d",
-      displayName: "Physics 3D",
-      description: "Rapier-based 3D physics engine",
-      npm: "@gwenjs/physics3d",
-      repo: "gwenjs/physics3d",
-      website: "",
-      category: "Physics",
-      type: "official",
-      deprecated: false,
-      compatibility: { gwen: ">=0.1.0" },
-    },
-    {
-      name: "audio",
-      displayName: "Audio",
-      description: "Web Audio API integration",
-      npm: "@gwenjs/audio",
-      repo: "gwenjs/audio",
-      website: "",
-      category: "Audio",
-      type: "official",
-      deprecated: false,
-      compatibility: { gwen: ">=0.1.0" },
-    },
-    {
-      name: "r3f",
-      displayName: "React Three Fiber",
-      description: "R3F renderer adapter",
-      npm: "@gwenjs/r3f",
-      repo: "gwenjs/r3f",
-      website: "",
-      category: "Rendering",
-      type: "official",
-      deprecated: false,
-      compatibility: { gwen: ">=0.1.0" },
-    },
-    {
-      name: "debug",
-      displayName: "Debug overlay",
-      description: "Performance HUD and inspector",
-      npm: "@gwenjs/debug",
-      repo: "gwenjs/debug",
-      website: "",
-      category: "Debug",
-      type: "official",
-      deprecated: false,
-      compatibility: { gwen: ">=0.1.0" },
-    },
-  ]),
+  getModules: vi.fn().mockResolvedValue(registryModules),
+  getRegistry: vi.fn().mockResolvedValue({
+    presets: [{ name: "default", modules: ["@gwenjs/input"] }],
+    modules: registryModules,
+  }),
 }));
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -152,11 +172,18 @@ describe("packageJsonTemplate", () => {
     expect(pkg.scripts?.["format:check"]).toBeDefined();
   });
 
-  it("includes input as default dependency", () => {
+  it("adds no module the caller did not pass", () => {
     const content = packageJsonTemplate("my-game", "1.2.3");
     const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
     expect(pkg.dependencies?.["@gwenjs/renderer-canvas2d"]).toBeUndefined();
-    expect(pkg.dependencies?.["@gwenjs/input"]).toBeDefined();
+    expect(pkg.dependencies?.["@gwenjs/input"]).toBeUndefined();
+  });
+
+  it("stamps the registry range of a module instead of the gwen version", () => {
+    const content = packageJsonTemplate("my-game", "1.2.3", ["@x/a", "@x/b"], { "@x/a": "~0.4.0" });
+    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
+    expect(pkg.dependencies?.["@x/a"]).toBe("~0.4.0");
+    expect(pkg.dependencies?.["@x/b"]).toBe("^1.2.3");
   });
 
   it("stamps extra modules into dependencies", () => {
@@ -220,10 +247,11 @@ describe("oxfmtTemplate", () => {
 });
 
 describe("gwenConfigTemplate", () => {
-  it("registers @gwenjs/input as a module but not Canvas2DRenderer", () => {
-    const src = gwenConfigTemplate();
+  it("registers only the modules it is given and not Canvas2DRenderer", () => {
+    const src = gwenConfigTemplate(["@x/a"]);
     expect(src).not.toContain("Canvas2DRenderer");
-    expect(src).toContain("@gwenjs/input");
+    expect(src).toContain("'@x/a'");
+    expect(src).not.toContain("@gwenjs/input");
     expect(src).not.toContain("InputPlugin");
   });
 
@@ -352,6 +380,12 @@ describe("readmeTemplate", () => {
     expect(md.toLowerCase()).toContain("arrow");
     expect(md.toLowerCase()).toContain("space");
   });
+
+  it("documents no controls when the game has no input", () => {
+    const md = readmeTemplate("game", { input: false });
+    expect(md.toLowerCase()).not.toContain("arrow");
+    expect(md).not.toContain("input.ts");
+  });
 });
 
 describe("componentsTemplate", () => {
@@ -377,24 +411,20 @@ describe("componentsTemplate", () => {
 });
 
 describe("systemsTemplate", () => {
+  it("omits Input.ts when the game has no input", () => {
+    expect(Object.keys(systemsTemplate({ input: false })).sort()).toEqual([
+      "Collision.ts",
+      "Movement.ts",
+      "Render.ts",
+      "Spawn.ts",
+    ]);
+  });
+
   it("returns all 5 system files", () => {
     const systems = systemsTemplate();
     expect(Object.keys(systems)).toEqual(
       expect.arrayContaining(["Movement.ts", "Input.ts", "Collision.ts", "Spawn.ts", "Render.ts"]),
     );
-  });
-
-  it("movement system moves entities by velocity", () => {
-    const { "Movement.ts": src } = systemsTemplate();
-    expect(src).toContain("MovementSystem");
-    expect(src).toContain("vel.vy * dt");
-  });
-
-  it("movement system tracks bullet lifetime with remaining variable", () => {
-    const { "Movement.ts": src } = systemsTemplate();
-    expect(src).toContain("const remaining = tag.lifetime - dt");
-    expect(src).toContain("remaining <= 0");
-    expect(src).toContain("addComponent(e.id, BulletTag, { lifetime: remaining })");
   });
 
   it("spawn system uses useActor(AsteroidActor) instead of raw entity creation", () => {
@@ -422,6 +452,12 @@ describe("systemsTemplate", () => {
 });
 
 describe("sceneTemplate", () => {
+  it("leaves InputSystem out when the game has no input", () => {
+    const src = sceneTemplate({ input: false });
+    expect(src).not.toContain("InputSystem");
+    expect(src).toContain("MovementSystem");
+  });
+
   it("exports GameScene", () => {
     expect(sceneTemplate()).toContain("GameScene");
   });

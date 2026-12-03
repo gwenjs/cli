@@ -11,7 +11,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fallbackRegistry } from "../data/modules-registry.js";
+import { registryText } from "../data/registry.js";
 import { logger } from "./logger.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -38,12 +38,39 @@ export interface GwenModule {
   deprecated: boolean;
   /** Compatible GWEN version range. */
   compatibility: { gwen: string };
+  /** Service keys the plugin provides. Absent means none. */
+  provides?: string[];
+  /**
+   * What the plugin needs. `plugins` are runtime plugin names (never registry entries),
+   * `services` are hard requirements, `optional` ones may stay unmet. Absent means none.
+   */
+  requires?: { plugins?: string[]; services?: string[]; optional?: string[] };
+  /** Hook namespace the plugin declares. */
+  hookNamespace?: string;
+  /** `gwen init` may offer this module pre-checked. Stored only. */
+  starter?: boolean;
+  /** npm range `gwen init` writes for this module. Absent: the GWEN version range. */
+  version?: string;
+}
+
+/** A named list of modules `gwen init` installs together. */
+export interface GwenPreset {
+  name: string;
+  /** `npm` names of registry entries. */
+  modules: string[];
+}
+
+/** The registry as the commands read it: presets and the active modules. */
+export interface GwenRegistry {
+  presets: GwenPreset[];
+  modules: GwenModule[];
 }
 
 /** Shape of the remote registry JSON. */
 interface RegistryFile {
   version: string;
   generatedAt: string;
+  presets?: GwenPreset[];
   modules: GwenModule[];
 }
 
@@ -167,13 +194,13 @@ function triggerBackgroundRefresh(): void {
  * 1. Fresh disk cache (< TTL) — returned immediately, background refresh if
  *    within the last 10 % of the TTL window.
  * 2. Remote fetch (GitHub raw) — result written to cache.
- * 3. Bundled fallback (`src/data/modules-registry.ts`) — used when offline.
+ * 3. Bundled fallback (`src/data/registry.ts`, generated) — used when offline.
  *
  * Deprecated modules are always excluded from the returned list.
  *
- * @returns A promise that resolves to the filtered list of active modules.
+ * @returns A promise that resolves to the presets and the filtered list of active modules.
  */
-export async function getModules(): Promise<GwenModule[]> {
+export async function getRegistry(): Promise<GwenRegistry> {
   const cache = await readCache();
   let registry: RegistryFile;
 
@@ -188,9 +215,21 @@ export async function getModules(): Promise<GwenModule[]> {
       await writeCache(registry);
     } catch {
       logger.warn("Could not reach the GWEN module registry. Using bundled offline list.");
-      registry = fallbackRegistry as unknown as RegistryFile;
+      registry = JSON.parse(registryText) as RegistryFile;
     }
   }
 
-  return registry.modules.filter((m) => !m.deprecated);
+  return {
+    presets: registry.presets ?? [],
+    modules: registry.modules.filter((m) => !m.deprecated),
+  };
+}
+
+/**
+ * Return the list of active GWEN modules from the registry.
+ *
+ * @returns A promise that resolves to the modules of {@link getRegistry}.
+ */
+export async function getModules(): Promise<GwenModule[]> {
+  return (await getRegistry()).modules;
 }

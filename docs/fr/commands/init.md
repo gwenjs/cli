@@ -16,9 +16,10 @@ gwen init [nom] [options]
 
 ## Options
 
-| Option      | Type   | Description                                          |
-| ----------- | ------ | ---------------------------------------------------- |
-| `--modules` | string | Liste de modules optionnels séparés par des virgules |
+| Option      | Type   | Description                                                             |
+| ----------- | ------ | ----------------------------------------------------------------------- |
+| `--modules` | string | Liste de modules optionnels séparés par des virgules                    |
+| `--preset`  | string | Preset du registre dont les modules sont installés (défaut : `default`) |
 
 ## Options globales
 
@@ -44,7 +45,7 @@ my-game/
     │   └── game.ts
     ├── systems/
     │   ├── movement.ts
-    │   ├── input.ts
+    │   ├── input.ts         # seulement si un module fournit `input`
     │   ├── collision.ts
     │   ├── spawn.ts
     │   └── render.ts
@@ -75,6 +76,18 @@ Utilisez `--modules` pour ignorer le prompt interactif et passer une liste sépa
 gwen init my-game --modules @gwenjs/physics2d,@gwenjs/audio
 ```
 
+## Presets
+
+Les modules de chaque nouveau projet ne sont pas écrits en dur dans la CLI : ils viennent d'un preset du registre de modules. `gwen init` installe les modules du preset `default`, chacun avec la plage de version que le registre lui donne. Un module sans plage dans le registre est écrit `^<version de GWEN>`.
+
+Utilisez `--preset <nom>` pour choisir un autre preset. Un nom inconnu quitte avec le code 4 et liste les presets disponibles :
+
+```bash
+gwen init my-game --preset default
+```
+
+Si le registre n'a pas de preset `default`, `gwen init` avertit et n'installe aucun module de preset. Un module nommé à la fois par le preset et par `--modules` n'est installé qu'une fois.
+
 ::: info
-`@gwenjs/input` est toujours inclus dans les nouveaux projets.
+Le jeu de départ se déplace et tire grâce au service `input`. Quand aucun module installé ne fournit `input`, `gwen init` omet `src/systems/Input.ts`, son entrée dans la scène et les contrôles du README : le jeu tourne alors sans contrôle du joueur.
 :::

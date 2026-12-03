@@ -82,3 +82,24 @@ export async function appendModuleToConfig(
   await fs.writeFile(tmpPath, newContent, "utf8");
   await fs.rename(tmpPath, configPath);
 }
+
+/**
+ * Lists the module names written in the `modules` array of gwen.config.ts.
+ *
+ * Reads quoted entries only (the shape `appendModuleToConfig` writes). Returns an empty list
+ * when the file or the array is absent.
+ *
+ * @param options - Optional overrides (e.g. custom configPath).
+ */
+export async function readConfiguredModules(options: ConfigWriterOptions = {}): Promise<string[]> {
+  const configPath = options.configPath ?? path.join(process.cwd(), "gwen.config.ts");
+  let content: string;
+  try {
+    content = await fs.readFile(configPath, "utf8");
+  } catch {
+    return [];
+  }
+  const block = /modules\s*:\s*\[([^\]]*)\]/.exec(content);
+  if (!block?.[1]) return [];
+  return [...block[1].matchAll(/(['"])([^'"]+)\1/g)].map((m) => m[2] ?? "");
+}

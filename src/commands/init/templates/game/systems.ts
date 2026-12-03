@@ -8,7 +8,7 @@
 /** All system file contents indexed by their relative path under `src/systems/`. */
 export interface SystemTemplates {
   "Movement.ts": string;
-  "Input.ts": string;
+  "Input.ts"?: string;
   "Collision.ts": string;
   "Spawn.ts": string;
   "Render.ts": string;
@@ -17,12 +17,13 @@ export interface SystemTemplates {
 /**
  * Returns the source code for every system in the landing game.
  *
+ * @param options.input - Whether the game has an input module. Without it `Input.ts` is left out.
  * @returns An object mapping `src/systems/<file>` → TypeScript source string.
  */
-export function systemsTemplate(): SystemTemplates {
+export function systemsTemplate({ input = true }: { input?: boolean } = {}): SystemTemplates {
   return {
     "Movement.ts": movementSystem(),
-    "Input.ts": inputSystem(),
+    ...(input ? { "Input.ts": inputSystem() } : {}),
     "Collision.ts": collisionSystem(),
     "Spawn.ts": spawnSystem(),
     "Render.ts": renderSystem(),
@@ -40,7 +41,6 @@ function movementSystem(): string {
  */
 import { defineSystem, onUpdate, useQuery } from '@gwenjs/core/system'
 import { useEngine } from '@gwenjs/core'
-import type { EntityId } from '@gwenjs/core'
 import { Position, Velocity, BulletTag, AsteroidTag } from '../components/Game'
 
 const CANVAS_W = 800
@@ -52,56 +52,51 @@ export const MovementSystem = defineSystem(function MovementSystem() {
   const asteroids = useQuery([Position, Velocity, AsteroidTag])
 
   onUpdate((dt) => {
-    const toDestroy: EntityId[] = []
+    // Update phases walk a query by chunk and write the columns in place.
+    // destroyEntity is queued by core and runs when the loop ends.
+    for (const chunk of bullets) {
+      const pos = chunk.get(Position)
+      const vel = chunk.get(Velocity)
+      const tag = chunk.get(BulletTag)
 
-    for (const e of bullets) {
-      const pos = e.get(Position)
-      const vel = e.get(Velocity)
-      const tag = e.get(BulletTag)
-      if (!pos || !vel || !tag) continue
+      for (let row = 0; row < chunk.count; row += 1) {
+        const ny = pos.y[row] + vel.vy[row] * dt
+        const remaining = tag.lifetime[row] - dt
 
-      const ny = pos.y + vel.vy * dt
-      const remaining = tag.lifetime - dt
+        if (ny < -20 || remaining <= 0) {
+          engine.destroyEntity(chunk.entityId(row))
+          continue
+        }
 
-      if (ny < -20 || remaining <= 0) {
-        toDestroy.push(e.id)
-        continue
+        pos.y[row] = ny
+        tag.lifetime[row] = remaining
       }
-
-      engine.addComponent(e.id, Position, { x: pos.x, y: ny })
-      engine.addComponent(e.id, BulletTag, { lifetime: remaining })
     }
 
-    for (const e of asteroids) {
-      const pos = e.get(Position)
-      const vel = e.get(Velocity)
-      const tag = e.get(AsteroidTag)
-      if (!pos || !vel || !tag) continue
+    for (const chunk of asteroids) {
+      const pos = chunk.get(Position)
+      const vel = chunk.get(Velocity)
+      const tag = chunk.get(AsteroidTag)
 
-      let nx = pos.x + vel.vx * dt
-      const ny = pos.y + vel.vy * dt
+      for (let row = 0; row < chunk.count; row += 1) {
+        const radius = tag.radius[row]
+        let nx = pos.x[row] + vel.vx[row] * dt
+        const ny = pos.y[row] + vel.vy[row] * dt
 
-      // Wrap horizontally
-      if (nx < -tag.radius) nx = CANVAS_W + tag.radius
-      else if (nx > CANVAS_W + tag.radius) nx = -tag.radius
+        // Wrap horizontally
+        if (nx < -radius) nx = CANVAS_W + radius
+        else if (nx > CANVAS_W + radius) nx = -radius
 
-      // Remove when below screen
-      if (ny > CANVAS_H + tag.radius + 10) {
-        toDestroy.push(e.id)
-        continue
+        // Remove when below screen
+        if (ny > CANVAS_H + radius + 10) {
+          engine.destroyEntity(chunk.entityId(row))
+          continue
+        }
+
+        pos.x[row] = nx
+        pos.y[row] = ny
+        tag.rotation[row] = (tag.rotation[row] + tag.rotSpeed[row] * dt) % (Math.PI * 2)
       }
-
-      const newRot = (tag.rotation + tag.rotSpeed * dt) % (Math.PI * 2)
-      engine.addComponent(e.id, Position, { x: nx, y: ny })
-      engine.addComponent(e.id, AsteroidTag, {
-        radius: tag.radius,
-        rotation: newRot,
-        rotSpeed: tag.rotSpeed,
-      })
-    }
-
-    for (const id of toDestroy) {
-      engine.destroyEntity(id)
     }
   })
 })
@@ -119,7 +114,6 @@ function inputSystem(): string {
  *   Space             — fire
  */
 import { defineSystem, onUpdate, useQuery } from '@gwenjs/core/system'
-import { useEngine } from '@gwenjs/core'
 import { useKeyboard, Keys } from '@gwenjs/input'
 import { usePrefab } from '@gwenjs/core/actor'
 import { BulletPrefab } from '../prefabs/Bullet'
@@ -130,56 +124,52 @@ const CANVAS_W = 800
 const CANVAS_H = 600
 
 export const InputSystem = defineSystem(function InputSystem() {
-  const engine = useEngine()
   const bullet = usePrefab(BulletPrefab)
   const kb = useKeyboard()
   const players = useQuery([Position, Velocity, Shooter, PlayerTag, Score, Size])
 
   onUpdate((dt) => {
-    for (const e of players) {
-      const pos = e.get(Position)
-      const shooter = e.get(Shooter)
-      const score = e.get(Score)
-      const size = e.get(Size)
-      if (!pos || !shooter || !score || !size) continue
+    for (const chunk of players) {
+      const pos = chunk.get(Position)
+      const vel = chunk.get(Velocity)
+      const shooter = chunk.get(Shooter)
+      const score = chunk.get(Score)
+      const size = chunk.get(Size)
 
-      // Movement direction
-      let vx = 0
-      let vy = 0
-      if (kb.isPressed(Keys.ArrowLeft) || kb.isPressed(Keys.A)) vx = -PLAYER_SPEED
-      if (kb.isPressed(Keys.ArrowRight) || kb.isPressed(Keys.D)) vx = PLAYER_SPEED
-      if (kb.isPressed(Keys.ArrowUp) || kb.isPressed(Keys.W)) vy = -PLAYER_SPEED
-      if (kb.isPressed(Keys.ArrowDown) || kb.isPressed(Keys.S)) vy = PLAYER_SPEED
+      for (let row = 0; row < chunk.count; row += 1) {
+        // Movement direction
+        let vx = 0
+        let vy = 0
+        if (kb.isPressed(Keys.ArrowLeft) || kb.isPressed(Keys.A)) vx = -PLAYER_SPEED
+        if (kb.isPressed(Keys.ArrowRight) || kb.isPressed(Keys.D)) vx = PLAYER_SPEED
+        if (kb.isPressed(Keys.ArrowUp) || kb.isPressed(Keys.W)) vy = -PLAYER_SPEED
+        if (kb.isPressed(Keys.ArrowDown) || kb.isPressed(Keys.S)) vy = PLAYER_SPEED
 
-      // Clamp to canvas
-      const hw = size.w / 2
-      const hh = size.h / 2
-      const nx = Math.max(hw, Math.min(CANVAS_W - hw, pos.x + vx * dt))
-      const ny = Math.max(hh, Math.min(CANVAS_H - hh, pos.y + vy * dt))
+        // Clamp to canvas
+        const hw = size.w[row] / 2
+        const hh = size.h[row] / 2
+        const nx = Math.max(hw, Math.min(CANVAS_W - hw, pos.x[row] + vx * dt))
+        const ny = Math.max(hh, Math.min(CANVAS_H - hh, pos.y[row] + vy * dt))
 
-      engine.addComponent(e.id, Position, { x: nx, y: ny })
-      engine.addComponent(e.id, Velocity, { vx, vy })
+        pos.x[row] = nx
+        pos.y[row] = ny
+        vel.vx[row] = vx
+        vel.vy[row] = vy
 
-      // Weapon cooldown
-      const newTimer = shooter.timer - dt
-      const canFire = kb.isPressed(Keys.Space) && newTimer <= 0
+        // Weapon cooldown
+        const newTimer = shooter.timer[row] - dt
+        const canFire = kb.isPressed(Keys.Space) && newTimer <= 0
+        shooter.timer[row] = canFire ? shooter.cooldown[row] : Math.max(newTimer, -1)
 
-      engine.addComponent(e.id, Shooter, {
-        cooldown: shooter.cooldown,
-        timer: canFire ? shooter.cooldown : Math.max(newTimer, -1),
-      })
+        // Invincibility countdown
+        if (score.invincible[row] > 0) {
+          score.invincible[row] = Math.max(0, score.invincible[row] - dt)
+        }
 
-      // Invincibility countdown
-      if (score.invincible > 0) {
-        engine.addComponent(e.id, Score, {
-          value: score.value,
-          lives: score.lives,
-          invincible: Math.max(0, score.invincible - dt),
-        })
-      }
-
-      if (canFire) {
-        bullet.spawn({ x: nx, y: ny - hh - 6 })
+        // spawn() is queued by core and runs when the loop ends.
+        if (canFire) {
+          bullet.spawn({ x: nx, y: ny - hh - 6 })
+        }
       }
     }
   })
@@ -219,69 +209,74 @@ export const CollisionSystem = defineSystem(function CollisionSystem() {
   const players = useQuery([Position, Size, PlayerTag, Score])
 
   onUpdate(() => {
+    // destroyEntity is queued by core: an entity stays in its query until the loop ends,
+    // so remember the ones already hit this frame.
     const destroyed = new Set<EntityId>()
 
     // Bullet × asteroid
-    for (const b of bullets) {
-      if (destroyed.has(b.id)) continue
-      const bp = b.get(Position)
-      const bs = b.get(Size)
-      if (!bp || !bs) continue
+    for (const bc of bullets) {
+      const bp = bc.get(Position)
+      const bs = bc.get(Size)
 
-      for (const a of asteroids) {
-        if (destroyed.has(a.id)) continue
-        const ap = a.get(Position)
-        const at = a.get(AsteroidTag)
-        if (!ap || !at) continue
+      for (let b = 0; b < bc.count; b += 1) {
+        const bulletId = bc.entityId(b)
+        if (destroyed.has(bulletId)) continue
 
-        const diameter = at.radius * 2
-        if (overlaps(bp.x, bp.y, bs.w, bs.h, ap.x, ap.y, diameter, diameter)) {
-          destroyed.add(b.id)
-          destroyed.add(a.id)
+        hit: for (const ac of asteroids) {
+          const ap = ac.get(Position)
+          const at = ac.get(AsteroidTag)
 
-          // Award points to the player
-          for (const p of players) {
-            const score = p.get(Score)
-            if (!score) continue
-            engine.addComponent(p.id, Score, {
-              value: score.value + 10,
-              lives: score.lives,
-              invincible: score.invincible,
-            })
+          for (let a = 0; a < ac.count; a += 1) {
+            const asteroidId = ac.entityId(a)
+            if (destroyed.has(asteroidId)) continue
+
+            const diameter = at.radius[a] * 2
+            if (overlaps(bp.x[b], bp.y[b], bs.w[b], bs.h[b], ap.x[a], ap.y[a], diameter, diameter)) {
+              destroyed.add(bulletId)
+              destroyed.add(asteroidId)
+              engine.destroyEntity(bulletId)
+              engine.destroyEntity(asteroidId)
+
+              // Award points to the player
+              for (const pc of players) {
+                const score = pc.get(Score)
+                for (let p = 0; p < pc.count; p += 1) score.value[p] += 10
+              }
+              break hit
+            }
           }
-          break
         }
       }
     }
 
     // Player × asteroid
-    for (const p of players) {
-      const pp = p.get(Position)
-      const ps = p.get(Size)
-      const score = p.get(Score)
-      if (!pp || !ps || !score || score.invincible > 0) continue
+    for (const pc of players) {
+      const pp = pc.get(Position)
+      const ps = pc.get(Size)
+      const score = pc.get(Score)
 
-      for (const a of asteroids) {
-        if (destroyed.has(a.id)) continue
-        const ap = a.get(Position)
-        const at = a.get(AsteroidTag)
-        if (!ap || !at) continue
+      for (let p = 0; p < pc.count; p += 1) {
+        if (score.invincible[p] > 0) continue
 
-        const diameter = at.radius * 2
-        if (overlaps(pp.x, pp.y, ps.w, ps.h, ap.x, ap.y, diameter, diameter)) {
-          destroyed.add(a.id)
-          engine.addComponent(p.id, Score, {
-            value: score.value,
-            lives: Math.max(0, score.lives - 1),
-            invincible: 2.5,
-          })
-          break
+        hit: for (const ac of asteroids) {
+          const ap = ac.get(Position)
+          const at = ac.get(AsteroidTag)
+
+          for (let a = 0; a < ac.count; a += 1) {
+            const asteroidId = ac.entityId(a)
+            if (destroyed.has(asteroidId)) continue
+
+            const diameter = at.radius[a] * 2
+            if (overlaps(pp.x[p], pp.y[p], ps.w[p], ps.h[p], ap.x[a], ap.y[a], diameter, diameter)) {
+              destroyed.add(asteroidId)
+              engine.destroyEntity(asteroidId)
+              score.lives[p] = Math.max(0, score.lives[p] - 1)
+              score.invincible[p] = 2.5
+              break hit
+            }
+          }
         }
       }
-    }
-
-    for (const id of destroyed) {
-      engine.destroyEntity(id)
     }
   })
 })
@@ -315,9 +310,9 @@ export const SpawnSystem = defineSystem(function SpawnSystem() {
   onUpdate((dt) => {
     // Derive current score for difficulty scaling
     let score = 0
-    for (const p of players) {
-      const s = p.get(Score)
-      if (s) score = s.value
+    for (const chunk of players) {
+      const value = chunk.get(Score).value
+      for (let row = 0; row < chunk.count; row += 1) score = value[row]
     }
 
     const interval = Math.max(MIN_INTERVAL, BASE_INTERVAL - score * 0.004)
@@ -392,7 +387,7 @@ export const RenderSystem = defineSystem(function RenderSystem() {
     root.innerHTML = ''
 
     // Bullets
-    for (const e of bulletEntities) {
+    for (const e of bulletEntities.each()) {
       const pos = e.get(Position)
       if (!pos) continue
       const el = document.createElement('div')
@@ -410,7 +405,7 @@ export const RenderSystem = defineSystem(function RenderSystem() {
     }
 
     // Asteroids
-    for (const e of asteroidEntities) {
+    for (const e of asteroidEntities.each()) {
       const pos = e.get(Position)
       const tag = e.get(AsteroidTag)
       if (!pos || !tag) continue
@@ -431,7 +426,7 @@ export const RenderSystem = defineSystem(function RenderSystem() {
     }
 
     // Player + HUD
-    for (const e of playerEntities) {
+    for (const e of playerEntities.each()) {
       const pos = e.get(Position)
       const score = e.get(Score)
       if (!pos || !score) continue

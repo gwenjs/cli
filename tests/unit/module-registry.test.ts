@@ -168,6 +168,17 @@ describe("getModules — fetch failure", () => {
     expect(modules.every((m) => !m.deprecated)).toBe(true);
   });
 
+  it("getModules falls back to the pinned registry entries when the network is down", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network error")));
+
+    const { getModules } = await import("../../src/utils/module-registry.js");
+    const modules = await getModules();
+
+    const input = modules.find((m) => m.npm === "@gwenjs/input");
+    expect(input?.provides ?? []).toContain("input");
+    expect(modules.find((m) => m.npm === "@gwenjs/physics2d")?.repo).toBe("gwenjs/gwen");
+  });
+
   it("returns fallback modules when fetch returns non-ok HTTP status", async () => {
     vi.stubGlobal("fetch", makeFetchStub(null, false, 404));
 

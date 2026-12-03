@@ -9,6 +9,7 @@
  *  2. gwen.config.ts   — must exist in cwd
  *  3. gwen.config.ts   — must parse with module-first rules
  *  4. WASM binary      — must exist in node_modules/@gwenjs/core
+ *  5. Contract requirements — every hard service of a configured module has a provider
  *
  * @example
  * ```bash
@@ -22,6 +23,9 @@ import { defineCommand } from "citty";
 import { logger } from "../utils/logger.js";
 import { loadGwenConfig } from "../core/config.js";
 import { parseError } from "../core/types/guards.js";
+import { readConfiguredModules } from "../utils/config-writer.js";
+import { getModules } from "../utils/module-registry.js";
+import { analyseRequirements } from "../utils/requirements.js";
 
 /**
  * Describes a single project health check.
@@ -101,6 +105,30 @@ export const CHECKS: HealthCheck[] = [
         ok: false,
         message: "@gwenjs/core WASM binary not found — run your package manager install",
       };
+    },
+  },
+  {
+    name: "contract requirements satisfied",
+    async run() {
+      const configured = await readConfiguredModules();
+      if (configured.length === 0) {
+        return { ok: true, message: "no module in gwen.config.ts to check" };
+      }
+      const registry = await getModules();
+      const lines: string[] = [];
+      for (const entry of registry.filter((m) => configured.includes(m.npm))) {
+        for (const { service, providers } of analyseRequirements(entry, configured, registry)
+          .unmet) {
+          lines.push(
+            `${entry.npm} requires service "${service}" (provided by ${providers
+              .map((p) => p.npm)
+              .join(", ")})`,
+          );
+        }
+      }
+      return lines.length === 0
+        ? { ok: true, message: `${configured.length} module(s) checked` }
+        : { ok: false, message: lines.join("\n    ") };
     },
   },
 ];

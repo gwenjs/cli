@@ -9,9 +9,21 @@
  * Returns the `README.md` content for a newly scaffolded GWEN project.
  *
  * @param name - The project name used as the README title.
+ * @param options.input - Whether the game has an input module. Without it the controls are left out.
  * @returns The Markdown string (with trailing newline).
  */
-export function readmeTemplate(name: string): string {
+export function readmeTemplate(name: string, { input = true }: { input?: boolean } = {}): string {
+  const controls = input
+    ? `## Controls
+
+| Key | Action |
+|-----|--------|
+| **Arrow keys** / **WASD** | Move ship |
+| **Space** | Fire |
+
+`
+    : "";
+  const inputLine = input ? "│   ├── input.ts         # Player input → velocity + shooting\n" : "";
   return `# ${name}
 
 A game built with the [GWEN Engine](https://github.com/gwenjs/gwen) — a hybrid Rust/WASM + TypeScript 2D/3D web game engine.
@@ -25,14 +37,7 @@ pnpm dev
 
 Open **http://localhost:5173** and you'll see the **Starfield Shooter** landing game running immediately.
 
-## Controls
-
-| Key | Action |
-|-----|--------|
-| **Arrow keys** / **WASD** | Move ship |
-| **Space** | Fire |
-
-## Commands
+${controls}## Commands
 
 | Command | Description |
 |---------|-------------|
@@ -52,8 +57,7 @@ src/
 │   └── game.ts          # ECS component definitions
 ├── systems/
 │   ├── movement.ts      # Entity movement (position += velocity × dt)
-│   ├── input.ts         # Player input → velocity + shooting
-│   ├── collision.ts     # Bullet × asteroid AABB hit detection
+${inputLine}│   ├── collision.ts     # Bullet × asteroid AABB hit detection
 │   └── spawn.ts         # Periodic asteroid spawner
 └── scenes/
     └── game.ts          # Scene wiring all systems together
