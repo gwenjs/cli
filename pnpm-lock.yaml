@@ -54,6 +54,12 @@ importers:
       '@commitlint/config-conventional':
         specifier: ^21.3.0
         version: 21.3.0
+      '@gwenjs/core':
+        specifier: 1.0.0-integration.20261202001601.gd55e9f6
+        version: 1.0.0-integration.20261202001601.gd55e9f6
+      '@gwenjs/input':
+        specifier: ^0.1.2
+        version: 0.1.2(@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/schema@1.0.0-integration.20261202001601.gd55e9f6)
       '@gwenjs/plugin-conformance':
         specifier: 1.0.0-integration.20261202001601.gd55e9f6
         version: 1.0.0-integration.20261202001601.gd55e9f6(@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/schema@1.0.0-integration.20261202001601.gd55e9f6)(vitest@4.1.4)
@@ -63,6 +69,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^4.1.4
         version: 4.1.4(vitest@4.1.4)
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -80,7 +89,7 @@ importers:
         version: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)
       vitest:
         specifier: ^4.1.4
-        version: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+        version: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
 
   docs:
     devDependencies:
@@ -470,6 +479,13 @@ packages:
 
   '@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6':
     resolution: {integrity: sha512-zSBgt7ZHnm+AMoVkUgZ1LeBVidG1Ho35Lkg46nTwCp6vXKMFTvy61VnMqAzN7rFv/7nUHdDYWJG6R24+Cr0d3A==}
+
+  '@gwenjs/input@0.1.2':
+    resolution: {integrity: sha512-55LIQXNcmxC3LtvkeM5J0m5rTM+qsGTASfCoCI6SXswJP25qgjQo/opvywwUqCtOclPui1a7u2QUnBTWGItoUg==}
+    peerDependencies:
+      '@gwenjs/core': ^1.0.0-alpha.0
+      '@gwenjs/kit': ^1.0.0-alpha.0
+      '@gwenjs/schema': ^0.1.1
 
   '@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6':
     resolution: {integrity: sha512-VhJoH/Ol2DJivJZhf3P2im3y8MjptA0xxQ2eo+7VUSzk3U4ufib+pkWQo91DrfE40jAqbmGVdOHABcNvhU4Qzw==}
@@ -1243,6 +1259,12 @@ packages:
   '@types/web-bluetooth@0.0.21':
     resolution: {integrity: sha512-oIQLCGWtcFZy2JW77j9k8nHzAOpqMHLQejDA48XXMWH6tjCQHz5RCFz1bzsmROyL6PUm+LLnUiI4BCn221inxA==}
 
+  '@types/whatwg-mimetype@3.0.2':
+    resolution: {integrity: sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
+
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
     engines: {node: '>=16.20.0'}
@@ -1559,6 +1581,10 @@ packages:
     resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
     engines: {node: 20 || >=22}
 
+  buffer-image-size@0.6.4:
+    resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
+    engines: {node: '>=4.0'}
+
   c12@4.0.0-beta.3:
     resolution: {integrity: sha512-15pHxeM4kKKnF1zPgvXq/ETPhf9DRLGg0Id3GAyQhQqYxt8WkUCbo0NipHjQUUNC5VPP8TQA32pGPDUZmAi/3g==}
     peerDependencies:
@@ -1834,6 +1860,10 @@ packages:
   global-directory@5.0.0:
     resolution: {integrity: sha512-1pgFdhK3J2LeM+dVf2Pd424yHx2ou338lC0ErNP2hPx4j8eW1Sp0XqSjNxtk6Tc4Kr5wlWtSvz8cn2yb7/SG/w==}
     engines: {node: '>=20'}
+
+  happy-dom@21.0.4:
+    resolution: {integrity: sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw==}
+    engines: {node: '>=20.0.0'}
 
   has-flag@4.0.0:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
@@ -2682,6 +2712,10 @@ packages:
   webpack-virtual-modules@0.6.2:
     resolution: {integrity: sha512-66/V2i5hQanC51vBQKPH4aI8NMAcBW59FVBs+rC7eGHupMyfn34q7rZIE+ETlJ+XTevqfUhVVBgSUNSW2flEUQ==}
 
+  whatwg-mimetype@3.0.0:
+    resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
+    engines: {node: '>=12'}
+
   which-command@0.1.0:
     resolution: {integrity: sha512-XZyoF5/5hZtXitIwzrU4NKK+Wtbb9aB9CezUEw2Q0wlYK8NUYQxC1rRXgNueYLtBAJwXIb+/tFVk4dozciNJMA==}
     engines: {node: '>=22'}
@@ -2699,6 +2733,18 @@ packages:
   wrap-ansi@9.0.2:
     resolution: {integrity: sha512-42AtmgqjV+X1VpdOfyTGOYRi0/zsoLqtXQckTmqTeybT+BDIbM/Guxo7x3pE2vtpr1ok6xRqM9OpBe+Jyoqyww==}
     engines: {node: '>=18'}
+
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
 
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
@@ -3139,6 +3185,12 @@ snapshots:
       '@gwenjs/schema': 1.0.0-integration.20261202001601.gd55e9f6
       hookable: 6.1.0
 
+  '@gwenjs/input@0.1.2(@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/schema@1.0.0-integration.20261202001601.gd55e9f6)':
+    dependencies:
+      '@gwenjs/core': 1.0.0-integration.20261202001601.gd55e9f6
+      '@gwenjs/kit': 1.0.0-integration.20261202001601.gd55e9f6
+      '@gwenjs/schema': 1.0.0-integration.20261202001601.gd55e9f6
+
   '@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6':
     dependencies:
       '@gwenjs/schema': 1.0.0-integration.20261202001601.gd55e9f6
@@ -3154,7 +3206,7 @@ snapshots:
       publint: 0.3.25
       semver: 7.7.4
       typescript: 6.0.3
-      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
 
   '@gwenjs/renderer-core@1.0.0-integration.20261202001601.gd55e9f6':
     dependencies:
@@ -3646,6 +3698,12 @@ snapshots:
 
   '@types/web-bluetooth@0.0.21': {}
 
+  '@types/whatwg-mimetype@3.0.2': {}
+
+  '@types/ws@8.18.2':
+    dependencies:
+      '@types/node': 26.6.11
+
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
 
@@ -3725,7 +3783,7 @@ snapshots:
       obug: 2.1.1
       std-env: 4.0.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
 
   '@vitest/expect@4.1.4':
     dependencies:
@@ -3928,6 +3986,10 @@ snapshots:
   brace-expansion@5.1.2:
     dependencies:
       balanced-match: 4.0.4
+
+  buffer-image-size@0.6.4:
+    dependencies:
+      '@types/node': 26.6.11
 
   c12@4.0.0-beta.3(jiti@2.6.1)(magicast@0.5.2):
     dependencies:
@@ -4179,6 +4241,19 @@ snapshots:
   global-directory@5.0.0:
     dependencies:
       ini: 6.0.0
+
+  happy-dom@21.0.4:
+    dependencies:
+      '@types/node': 26.6.11
+      '@types/whatwg-mimetype': 3.0.2
+      '@types/ws': 8.18.2
+      buffer-image-size: 0.6.4
+      entities: 7.0.1
+      whatwg-mimetype: 3.0.0
+      ws: 8.23.1
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   has-flag@4.0.0: {}
 
@@ -5014,7 +5089,7 @@ snapshots:
       - typescript
       - universal-cookie
 
-  vitest@4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)):
+  vitest@4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)):
     dependencies:
       '@vitest/expect': 4.1.4
       '@vitest/mocker': 4.1.4(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
@@ -5039,6 +5114,7 @@ snapshots:
     optionalDependencies:
       '@types/node': 26.6.11
       '@vitest/coverage-v8': 4.1.4(vitest@4.1.4)
+      happy-dom: 21.0.4
     transitivePeerDependencies:
       - msw
 
@@ -5053,6 +5129,8 @@ snapshots:
       typescript: 7.0.2
 
   webpack-virtual-modules@0.6.2: {}
+
+  whatwg-mimetype@3.0.0: {}
 
   which-command@0.1.0: {}
 
@@ -5072,6 +5150,8 @@ snapshots:
       ansi-styles: 6.2.3
       string-width: 7.2.0
       strip-ansi: 7.2.0
+
+  ws@8.23.1: {}
 
   y18n@5.0.8: {}
 
