@@ -3,7 +3,18 @@
  */
 
 import path from "node:path";
-import { loadRawGwenConfig, resolveGwenConfig, type ResolvedGwenConfig } from "@gwenjs/app/resolve";
+import { pathToFileURL } from "node:url";
+import {
+  AppErrorCodes,
+  GwenAppConfigError,
+  loadRawGwenConfig,
+  resolveCoreBuild,
+  resolveGwenConfig,
+  resolveModuleEntry,
+  type ResolvedGwenConfig,
+} from "@gwenjs/app/resolve";
+import { validateGwenModule } from "@gwenjs/kit/module";
+import { GwenError, type GwenModule } from "@gwenjs/schema";
 import { loadConfig } from "c12";
 import { logger } from "../utils/logger.js";
 import { parseError } from "./types/guards.js";
@@ -22,10 +33,17 @@ export interface LoadConfigOptions {
  * Load and resolve GWEN configuration.
  *
  * Uses {@link resolveGwenConfig} from `@gwenjs/app/resolve`: it loads, merges and
- * validates the config once. {@link loadRawGwenConfig} gives the absolute file path.
+ * validates the config once. {@link loadRawGwenConfig} gives the absolute file path
+ * and the `engine.variant` the user wrote. `engine.variant` is then the core build
+ * {@link resolveCoreBuild} picks from the `meta.coreBuild` of the declared modules.
+ * No module `setup` runs.
  *
  * @param options - Loading options or cwd path.
  * @returns Resolved configuration and absolute config path.
+ * @throws {GwenAppConfigError} `APP:CONFIG_CONFLICT` when the modules declare different
+ *   core builds, or the written `engine.variant` differs from the declared one.
+ * @throws {GwenError} `APP:MODULE_LOAD_FAILED` when a declared module cannot be loaded from
+ *   `<cwd>/node_modules`. `APP:MODULE_ENTRY_MISSING` when it has no `./module` export.
  */
 export async function loadGwenConfig(
   options: LoadConfigOptions | string,
@@ -35,8 +53,20 @@ export async function loadGwenConfig(
   logger.debug("Loading config from:", cwd);
 
   const config = await resolveGwenConfig(cwd);
-  const { configFile } = await loadRawGwenConfig(cwd);
-  const configPath = path.isAbsolute(configFile) ? configFile : path.resolve(cwd, configFile);
+  const raw = await loadRawGwenConfig(cwd);
+  const configPath = path.isAbsolute(raw.configFile)
+    ? raw.configFile
+    : path.resolve(cwd, raw.configFile);
+
+  const loaded: { mod: GwenModule }[] = [];
+  for (const name of config.modules) {
+    loaded.push({ mod: await loadModuleMeta(cwd, name) });
+  }
+  const picked = resolveCoreBuild(loaded, raw.config.engine?.variant);
+  if (picked.issues.length > 0) {
+    throw new GwenAppConfigError(configPath, picked.issues);
+  }
+  config.engine.variant = picked.resolution.build;
 
   logger.debug(`[loadGwenConfig] Found config file: ${configPath}`);
 
@@ -44,6 +74,32 @@ export async function loadGwenConfig(
     config,
     configPath,
   };
+}
+
+/**
+ * Imports the `./module` export of `<root>/node_modules/<name>`, the rule of
+ * `resolveModuleEntry`, and checks it is a GWEN module. Its `setup` does not run.
+ */
+async function loadModuleMeta(root: string, name: string): Promise<GwenModule> {
+  let value: unknown;
+  try {
+    value = await import(pathToFileURL(resolveModuleEntry(root, name)).href);
+  } catch (cause: unknown) {
+    if (cause instanceof GwenError) throw cause;
+    throw new GwenError(
+      AppErrorCodes.MODULE_LOAD_FAILED,
+      `Failed to load module "${name}". ` +
+        `Check that the package is installed and the name is spelled correctly. ` +
+        `Cause: ${parseError(cause)}`,
+      { cause },
+    );
+  }
+  const definition: unknown =
+    (typeof value === "object" && value !== null && "default" in value
+      ? value.default
+      : undefined) ?? value;
+  validateGwenModule(definition, name);
+  return definition;
 }
 
 /**
