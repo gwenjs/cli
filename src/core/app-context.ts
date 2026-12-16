@@ -2,11 +2,12 @@
  * Module-first framework context loader for CLI commands.
  *
  * This module resolves `gwen.config.ts` through `@gwenjs/app`, executes
- * declared module setup functions, and exposes the resulting runtime plugins.
+ * declared module setup functions, and exposes the plugin declarations the
+ * app installs itself.
  */
 
 import { GwenApp, resolveGwenConfig, type ResolvedGwenConfig } from "@gwenjs/app/resolve";
-import type { GwenPlugin } from "@gwenjs/kit/plugin";
+import type { PluginDeclaration } from "@gwenjs/schema";
 
 /**
  * Resolved module-first framework context.
@@ -14,8 +15,11 @@ import type { GwenPlugin } from "@gwenjs/kit/plugin";
 export interface GwenFrameworkContext {
   /** Fully resolved app-layer configuration. */
   config: ResolvedGwenConfig;
-  /** Runtime plugins contributed by module setup. */
-  plugins: GwenPlugin[];
+  /**
+   * Declarations the generated entry installs first (`gwen:viewports`, `gwen:screen`),
+   * from `GwenApp.bootstrapDeclarations`. Modules register declarations, not instances.
+   */
+  plugins: PluginDeclaration[];
 }
 
 /**
@@ -31,6 +35,6 @@ export async function loadFrameworkContext(projectDir: string): Promise<GwenFram
 
   return {
     config,
-    plugins: app.plugins,
+    plugins: app.bootstrapDeclarations,
   };
 }
