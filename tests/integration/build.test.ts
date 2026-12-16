@@ -96,7 +96,7 @@ describe("build integration", () => {
   it("should accept a config that lists plugins and no modules", async () => {
     writeConfig(
       tmpDir,
-      "export default { plugins: [{ name: 'legacy-plugin' }] };",
+      "export default { plugins: [{ src: 'legacy-plugin', name: 'legacy-plugin' }] };",
       "gwen.config.ts",
     );
 
@@ -134,7 +134,7 @@ describe("build integration", () => {
   it("should not warn about SharedArrayBuffer for a plugin that declares wasm.sharedMemory", async () => {
     writeConfig(
       tmpDir,
-      "export default { plugins: [{ name: 'Threads', wasm: { sharedMemory: true } }] };",
+      "export default { plugins: [{ src: 'threads-plugin', name: 'Threads', wasm: { sharedMemory: true } }] };",
       "gwen.config.ts",
     );
 

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ENGINE_DEFAULTS } from "@gwenjs/schema";
 import { loadGwenConfig } from "../../src/core/config.js";
-import { makeTmpDir, writeConfig } from "../utils.js";
+import { linkInstalledPackage, makeTmpDir, writeConfig } from "../utils.js";
 
 /** Runs the call and hands back what it threw, so a failure is an assertion about the outcome. */
 async function settle<T>(call: Promise<T>): Promise<{ value?: T; error?: unknown }> {
@@ -51,6 +51,7 @@ describe("loadGwenConfig resolves through @gwenjs/app", () => {
 
   it("derives engine.variant from the declared modules", async () => {
     writeConfig(dir, "export default { modules: ['@gwenjs/physics3d'] };", "gwen.config.ts");
+    linkInstalledPackage(dir, "@gwenjs/physics3d");
     const loaded = await settle(loadGwenConfig(dir));
     expect(loaded.error).toBeUndefined();
     expect(loaded.value?.config.engine.variant).toBe("physics3d");

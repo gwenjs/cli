@@ -36,7 +36,10 @@ export function detectCoreVariant(config: GwenConfig): CoreVariant {
     return "light";
   }
 
-  const pluginNames = config.plugins.map((p: { name: string }) => p.name);
+  // `name` is optional on a plugin declaration: one without a name names no variant.
+  const pluginNames = config.plugins.flatMap((plugin) =>
+    plugin.name === undefined ? [] : [plugin.name],
+  );
 
   if (pluginNames.includes("Physics3D")) {
     return "physics3d";

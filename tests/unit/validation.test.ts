@@ -9,7 +9,7 @@ import { GwenAppConfigError } from "@gwenjs/app/resolve";
 import { loadGwenConfig } from "../../src/core/config.js";
 import { isValidName } from "../../src/utils/validation.js";
 import { parsePort } from "../../src/utils/args.js";
-import { makeTmpDir, writeConfig } from "../utils.js";
+import { linkInstalledPackage, makeTmpDir, writeConfig } from "../utils.js";
 
 /** Runs the call and hands back what it threw, so a failure is an assertion about the outcome. */
 async function settle<T>(call: Promise<T>): Promise<{ value?: T; error?: unknown }> {
@@ -27,11 +27,15 @@ describe("CLI config validation through @gwenjs/app", () => {
     for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  /** One fresh directory per load: the config loader caches a module by its path. */
-  function load(source: string) {
+  /**
+   * One fresh directory per load: the config loader caches a module by its path.
+   * `installed` are packages the project has in its node_modules.
+   */
+  function load(source: string, installed: readonly string[] = []) {
     const dir = makeTmpDir();
     dirs.push(dir);
     writeConfig(dir, source, "gwen.config.ts");
+    for (const name of installed) linkInstalledPackage(dir, name);
     return settle(loadGwenConfig(dir));
   }
 
@@ -79,6 +83,7 @@ describe("CLI config validation through @gwenjs/app", () => {
   it("a variant that disagrees with the declared modules rejects with APP:CONFIG_CONFLICT", async () => {
     const loaded = await load(
       "export default { modules: ['@gwenjs/physics3d'], engine: { variant: 'light' } };",
+      ["@gwenjs/physics3d"],
     );
     expect(loaded.error).toMatchObject({
       code: "APP:CONFIG_CONFLICT",
