@@ -6,7 +6,7 @@
  * project gets come from a registry preset (`--preset`, default `default`).
  *
  * Generated files:
- *  - gwen.config.ts             (engine + router configuration)
+ *  - gwen.config.ts             (engine, modules, main scene)
  *  - package.json               (Vite 8, TypeScript 6, oxlint, oxfmt, all scripts)
  *  - tsconfig.json              (strict, bundler moduleResolution)
  *  - oxlint.json                (no-explicit-any: error)
@@ -14,17 +14,18 @@
  *  - README.md                  (quick-start guide with controls and commands)
  *  - src/components/Game.ts     (ECS component definitions)
  *  - src/systems/Movement.ts
- *  - src/systems/Input.ts
+ *  - src/systems/Input.ts       (with an input module)
  *  - src/systems/Collision.ts
  *  - src/systems/Spawn.ts
  *  - src/systems/Render.ts
- *  - src/scenes/GameScene.ts    (scene wiring all systems together)
+ *  - src/scenes/MenuScene.ts    (main scene — push("Game") from a start button)
+ *  - src/scenes/GameScene.ts    (scene declaring all systems with useSystem)
+ *  - src/scenes/PauseScene.ts   (modal overlay — push("Pause") / back() on Escape, with an input module)
  *  - src/actors/Player.ts       (player actor — defineActor)
  *  - src/actors/Asteroid.ts     (asteroid actor — defineActor)
  *  - src/prefabs/Bullet.ts      (bullet prefab — definePrefab)
  *  - src/prefabs/Player.ts      (player prefab — definePrefab)
  *  - src/prefabs/Asteroid.ts    (asteroid prefab — definePrefab)
- *  - src/router.ts              (scene FSM — defineSceneRouter)
  *  - src/plugins/.gitkeep       (placeholder for custom plugins)
  *  - src/assets/.gitkeep        (placeholder for game assets)
  *  - src/utils/.gitkeep         (placeholder for shared helpers)
@@ -57,14 +58,13 @@ import { gwenConfigTemplate } from "./templates/gwen-config.js";
 import { readmeTemplate } from "./templates/readme.js";
 import { componentsTemplate } from "./templates/game/components.js";
 import { systemsTemplate } from "./templates/game/systems.js";
-import { sceneTemplate } from "./templates/game/scene.js";
+import { menuSceneTemplate, pauseSceneTemplate, sceneTemplate } from "./templates/game/scene.js";
 import { asteroidActorTemplate, playerActorTemplate } from "./templates/game/actor.js";
 import {
   asteroidPrefabTemplate,
   bulletPrefabTemplate,
   playerPrefabTemplate,
 } from "./templates/game/prefabs.js";
-import { routerTemplate } from "./templates/router.js";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -235,8 +235,12 @@ export const initCommand = defineCommand({
       await write(path.join(projectDir, "src", "systems", filename), content);
     }
 
-    // Game source — scene
+    // Game source — scenes (the pause scene is opened by a key: only with an input module)
+    await write(path.join(projectDir, "src", "scenes", "MenuScene.ts"), menuSceneTemplate());
     await write(path.join(projectDir, "src", "scenes", "GameScene.ts"), sceneTemplate({ input }));
+    if (input) {
+      await write(path.join(projectDir, "src", "scenes", "PauseScene.ts"), pauseSceneTemplate());
+    }
 
     // Game source — actors
     await write(path.join(projectDir, "src", "actors", "Player.ts"), playerActorTemplate());
@@ -246,9 +250,6 @@ export const initCommand = defineCommand({
     await write(path.join(projectDir, "src", "prefabs", "Bullet.ts"), bulletPrefabTemplate());
     await write(path.join(projectDir, "src", "prefabs", "Player.ts"), playerPrefabTemplate());
     await write(path.join(projectDir, "src", "prefabs", "Asteroid.ts"), asteroidPrefabTemplate());
-
-    // Scene router
-    await write(path.join(projectDir, "src", "router.ts"), routerTemplate());
 
     // Empty placeholder directories
     for (const dir of ["plugins", "assets", "utils"]) {
