@@ -20,6 +20,7 @@ export function readmeTemplate(name: string, { input = true }: { input?: boolean
 |-----|--------|
 | **Arrow keys** / **WASD** | Move ship |
 | **Space** | Fire |
+| **Escape** | Pause / resume |
 
 `
     : "";
