@@ -32,8 +32,8 @@ import {
   playerActorTemplate,
   asteroidActorTemplate,
 } from "../../src/commands/init/templates/game/actor.js";
-import { routerTemplate } from "../../src/commands/init/templates/router.js";
 import { initCommand } from "../../src/commands/init/index.js";
+import { getRegistry } from "../../src/utils/module-registry.js";
 
 // ─── Module registry mock ─────────────────────────────────────────────────────
 
@@ -349,21 +349,6 @@ describe("asteroidActorTemplate", () => {
   });
 });
 
-describe("routerTemplate", () => {
-  it("uses defineSceneRouter from @gwenjs/core/scene", () => {
-    const src = routerTemplate();
-    expect(src).toContain("defineSceneRouter");
-    expect(src).toContain("@gwenjs/core/scene");
-    expect(src).toContain("AppRouter");
-  });
-
-  it("sets game as initial route", () => {
-    const src = routerTemplate();
-    expect(src).toContain("initial: 'game'");
-    expect(src).toContain("GameScene");
-  });
-});
-
 describe("readmeTemplate", () => {
   it("includes the project name as title", () => {
     const md = readmeTemplate("super-game");
@@ -599,11 +584,35 @@ describe("initCommand scaffold (integration)", () => {
     expect(src.length).toBeGreaterThan(100);
   });
 
-  it("creates src/router.ts with AppRouter", async () => {
+  /** Every generated file (relative path) whose content names a deleted router API. */
+  async function routerNames(): Promise<string[]> {
+    const files = await fs.readdir(projectDir, { recursive: true, withFileTypes: true });
+    const named: string[] = [];
+    for (const file of files.filter((f) => f.isFile())) {
+      const full = path.join(file.parentPath, file.name);
+      const src = await fs.readFile(full, "utf8");
+      if (/(define|use)SceneRouter|AppRouter/.test(src)) {
+        named.push(path.relative(projectDir, full));
+      }
+    }
+    return named;
+  }
+
+  it.each([
+    ["with", ["@gwenjs/input"]],
+    ["without", []],
+  ])("writes no src/router.ts and no router name %s the input preset", async (_, modules) => {
+    vi.mocked(getRegistry).mockResolvedValueOnce({
+      presets: [{ name: "default", modules }],
+      modules: registryModules,
+    });
     await scaffold();
-    const src = await fs.readFile(path.join(projectDir, "src", "router.ts"), "utf8");
-    expect(src).toContain("AppRouter");
-    expect(src).toContain("defineSceneRouter");
+    const written = await fileExists(path.join(projectDir, "src", "systems", "Input.ts"));
+    expect({
+      input: written,
+      router: await fileExists(path.join(projectDir, "src", "router.ts")),
+      named: await routerNames(),
+    }).toEqual({ input: modules.length > 0, router: false, named: [] });
   });
 
   it("creates src/actors/Player.ts with PlayerActor", async () => {
