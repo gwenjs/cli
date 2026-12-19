@@ -6,7 +6,9 @@
  * real engine with the real `@gwenjs/input`. Nothing from `@gwenjs/*` is mocked or aliased.
  */
 
+import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Project } from "ts-morph";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEngine } from "@gwenjs/core/node";
@@ -18,6 +20,7 @@ import type {
   GwenPlugin,
 } from "@gwenjs/core";
 import { InputPlugin } from "@gwenjs/input";
+import { build } from "../../src/index.js";
 import { generateGame, type GeneratedGame } from "../generated-game.js";
 
 type Def = ComponentDefinition<ComponentSchema>;
@@ -148,6 +151,26 @@ describe("the generated project", () => {
   it("typechecks without the input module with 0 diagnostics", { timeout: 120_000 }, async () => {
     expect(await diagnostics(false)).toEqual([]);
   });
+
+  it.each([true, false])(
+    "builds with the real build() (input: %s)",
+    { timeout: 120_000 },
+    async (input) => {
+      const game = await generateGame({ input });
+      games.push(game);
+      // An installed project: its node_modules are the cli ones, where the stack is installed.
+      await fs.symlink(
+        path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../node_modules"),
+        path.join(game.dir, "node_modules"),
+        "dir",
+      );
+      const result = await build({ projectDir: game.dir });
+      expect({ success: result.success, errors: result.errors }).toEqual({
+        success: true,
+        errors: [],
+      });
+    },
+  );
 });
 
 // ─── Movement ─────────────────────────────────────────────────────────────────
