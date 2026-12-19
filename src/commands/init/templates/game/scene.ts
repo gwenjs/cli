@@ -19,14 +19,12 @@ export function sceneTemplate({ input = true }: { input?: boolean } = {}): strin
  * Declares the systems that run while the scene is active and spawns the player ship on entry.${input ? "\n * Escape opens the pause scene on top of the game." : ""}
  */
 import { defineScene, onEnter${input ? ", useScenes" : ""}, useSystem } from '@gwenjs/core/scene'
-import { useEngine } from '@gwenjs/core'
 import { useActor } from '@gwenjs/core/actor'
 ${input ? "import { onUpdate } from '@gwenjs/core/system'\nimport { useKeyboard, Keys } from '@gwenjs/input'\n" : ""}import { MovementSystem } from '../systems/Movement'
 ${input ? "import { InputSystem } from '../systems/Input'\n" : ""}import { CollisionSystem } from '../systems/Collision'
 import { SpawnSystem } from '../systems/Spawn'
 import { RenderSystem } from '../systems/Render'
 import { PlayerActor } from '../actors/Player'
-import { AsteroidActor } from '../actors/Asteroid'
 
 const CANVAS_W = 800
 const CANVAS_H = 600
@@ -37,13 +35,9 @@ ${input ? "  useSystem(InputSystem())\n" : ""}  useSystem(MovementSystem())
   useSystem(SpawnSystem())
   useSystem(RenderSystem())
 
-  // Install the actors, then spawn the player ship once at the bottom-centre of the canvas.
-  // engine.use() skips an actor already installed, so entering the scene again is safe.
-  const engine = useEngine()
+  // Spawn the player ship once at the bottom-centre of the canvas.
   const player = useActor(PlayerActor)
-  onEnter(async () => {
-    await engine.use(PlayerActor.plugin)
-    await engine.use(AsteroidActor.plugin)
+  onEnter(() => {
     player.spawnOnce({ x: CANVAS_W / 2, y: CANVAS_H - 70 })
   })
 ${
