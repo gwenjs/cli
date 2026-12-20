@@ -8,6 +8,7 @@
 import { genExport, genImport, genInterface, genTypeImport } from "knitwork";
 import { toPascalCase, toCamelCase, toPackageName } from "./base.js";
 import { codeTemplate, type GeneratedTemplate } from "./render.js";
+import { moduleBindingName, moduleImportPath } from "../../../../utils/module-value.js";
 
 const knitworkOptions = { singleQuotes: true } as const;
 
@@ -236,6 +237,7 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
   const Pascal = toPascalCase(name);
   const camel = toCamelCase(name);
   const pkg = toPackageName(name, scope);
+  const binding = moduleBindingName(pkg);
 
   return codeTemplate(
     [
@@ -243,7 +245,8 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
       ` * Build-time GWEN module for ${pkg}.`,
       " *",
       " * Add to gwen.config.ts:",
-      ` *   modules: [['${pkg}', { layers: { main: { order: 0 } } }]]`,
+      ` *   import ${binding} from '${moduleImportPath(pkg)}'`,
+      ` *   modules: [${binding}({ layers: { main: { order: 0 } } })]`,
       " *",
       " * IMPORTANT: Never import from './index.js' here. This file only declares the plugin.",
       " */",
@@ -281,15 +284,14 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
 /**
  * Generates `src/augment.ts` for a renderer package.
  *
- * Declaration-merges `GwenProvides` so `engine.inject('renderer:<name>')` is typed, and
- * `GwenModuleOptions` so the config key of the module is typed in `defineConfig`.
+ * Declaration-merges `GwenProvides` so `engine.inject('renderer:<name>')` is typed. The options
+ * reach `defineConfig` through the call of the module, typed by `defineGwenModule<Options>`.
  *
  * @param name - The package name in kebab-case.
  * @param scope - Optional npm scope without `@`
  */
 export function rendererAugmentTemplate(name: string, scope?: string): GeneratedTemplate {
   const Pascal = toPascalCase(name);
-  const camel = toCamelCase(name);
   const pkg = toPackageName(name, scope);
   const providesInterface = renderStringKeyInterface(
     "GwenProvides",
@@ -300,20 +302,14 @@ export function rendererAugmentTemplate(name: string, scope?: string): Generated
   return codeTemplate(
     [
       "/**",
-      ` * Declaration merging — types engine.inject('renderer:${name}') and the '${camel}' config key.`,
+      ` * Declaration merging — types engine.inject('renderer:${name}').`,
       ` * Activated as a side-effect when importing from '${pkg}'.`,
       " */",
       "",
-      statement(
-        genTypeImport("./types.js", [`${Pascal}Options`, `${Pascal}Service`], knitworkOptions),
-      ),
+      statement(genTypeImport("./types.js", [`${Pascal}Service`], knitworkOptions)),
       "",
       "declare module '@gwenjs/schema' {",
       `  ${providesInterface}`,
-      "",
-      "  interface GwenModuleOptions {",
-      `    ${camel}?: Partial<${Pascal}Options>`,
-      "  }",
       "}",
       "",
       "export {}",
