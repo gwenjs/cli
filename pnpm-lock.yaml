@@ -54,6 +54,9 @@ importers:
       '@commitlint/config-conventional':
         specifier: ^21.3.0
         version: 21.3.0
+      '@gwenjs/core':
+        specifier: 1.0.0-integration.20261202001601.gd55e9f6
+        version: 1.0.0-integration.20261202001601.gd55e9f6
       '@gwenjs/plugin-conformance':
         specifier: 1.0.0-integration.20261202001601.gd55e9f6
         version: 1.0.0-integration.20261202001601.gd55e9f6(@gwenjs/core@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/kit@1.0.0-integration.20261202001601.gd55e9f6)(@gwenjs/schema@1.0.0-integration.20261202001601.gd55e9f6)(vitest@4.1.4)
@@ -83,7 +86,7 @@ importers:
         version: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)
       vitest:
         specifier: ^4.1.4
-        version: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+        version: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
 
   docs:
     devDependencies:
@@ -519,9 +522,6 @@ packages:
   '@jridgewell/resolve-uri@3.1.2':
     resolution: {integrity: sha512-bRISgCIjP20/tbWSPWMEi54QVPRZExkuD9lJL+UIxUKtwVJA8wW1Trb1jMs1RFXo1CBTNZ/5hpC9QvmKWdopKw==}
     engines: {node: '>=6.0.0'}
-
-  '@jridgewell/sourcemap-codec@1.6.0':
-    resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
@@ -1567,6 +1567,10 @@ packages:
   brace-expansion@5.1.2:
     resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
     engines: {node: 20 || >=22}
+
+  buffer-image-size@0.6.4:
+    resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
+    engines: {node: '>=4.0'}
 
   c12@4.0.0-beta.3:
     resolution: {integrity: sha512-15pHxeM4kKKnF1zPgvXq/ETPhf9DRLGg0Id3GAyQhQqYxt8WkUCbo0NipHjQUUNC5VPP8TQA32pGPDUZmAi/3g==}
@@ -3183,7 +3187,7 @@ snapshots:
       publint: 0.3.25
       semver: 7.7.4
       typescript: 6.0.3
-      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
 
   '@gwenjs/renderer-core@1.0.0-integration.20261202001601.gd55e9f6':
     dependencies:
@@ -3244,16 +3248,10 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
-  '@jridgewell/sourcemap-codec@1.6.0': {}
-
   '@jridgewell/trace-mapping@0.3.31':
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
-
-  '@loaderkit/resolve@1.0.6':
-    dependencies:
-      '@braidai/lang': 1.1.2
 
   '@loaderkit/resolve@1.0.6':
     dependencies:
@@ -3764,7 +3762,7 @@ snapshots:
       obug: 2.1.1
       std-env: 4.0.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+      vitest: 4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
 
   '@vitest/expect@4.1.4':
     dependencies:
@@ -3967,6 +3965,10 @@ snapshots:
   brace-expansion@5.1.2:
     dependencies:
       balanced-match: 4.0.4
+
+  buffer-image-size@0.6.4:
+    dependencies:
+      '@types/node': 26.6.11
 
   c12@4.0.0-beta.3(jiti@2.6.1)(magicast@0.5.2):
     dependencies:
@@ -4386,10 +4388,6 @@ snapshots:
       unplugin: 2.3.11
 
   magic-string@0.30.21:
-    dependencies:
-      '@jridgewell/sourcemap-codec': 1.6.0
-
-  magic-string@1.4.5:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -5070,7 +5068,7 @@ snapshots:
       - typescript
       - universal-cookie
 
-  vitest@4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)):
+  vitest@4.1.4(@types/node@26.6.11)(@vitest/coverage-v8@4.1.4)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0)):
     dependencies:
       '@vitest/expect': 4.1.4
       '@vitest/mocker': 4.1.4(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
