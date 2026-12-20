@@ -4,6 +4,7 @@
 
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { moduleValueName } from "@gwenjs/kit/module";
 import { ENGINE_DEFAULTS } from "@gwenjs/schema";
 import { loadGwenConfig } from "../../src/core/config.js";
 import { linkInstalledPackage, makeTmpDir, writeConfig } from "../utils.js";
@@ -49,13 +50,17 @@ describe("loadGwenConfig resolves through @gwenjs/app", () => {
     expect(loaded.value?.config.engine.maxDeltaSeconds).toBe(ENGINE_DEFAULTS.maxDeltaSeconds);
   });
 
-  it("derives engine.variant from the declared modules", async () => {
-    writeConfig(dir, "export default { modules: ['@gwenjs/physics3d'] };", "gwen.config.ts");
+  it("derives engine.variant from a module listed bare", async () => {
+    writeConfig(
+      dir,
+      "import physics3d from '@gwenjs/physics3d/module'\nexport default { modules: [physics3d] };",
+      "gwen.config.ts",
+    );
     linkInstalledPackage(dir, "@gwenjs/physics3d");
     const loaded = await settle(loadGwenConfig(dir));
     expect(loaded.error).toBeUndefined();
     expect(loaded.value?.config.engine.variant).toBe("physics3d");
-    expect(loaded.value?.config.modules).toEqual(["@gwenjs/physics3d"]);
+    expect(loaded.value?.config.modules.map(moduleValueName)).toEqual(["@gwenjs/physics3d"]);
   });
 
   it("derives engine.variant from a module imported as a value", async () => {

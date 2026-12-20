@@ -58,11 +58,10 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
   logger.debug(`Output: ${gwenDir}`);
 
   // 2. Run module setup + write .gwen/
-  // Modules load through the default loader of @gwenjs/app: an npm package is read from its
-  // `./module` export under the project root (not the working directory).
+  // Each module is the value the config imports: `resolveGwenConfig` refuses a module name.
   try {
     const app = new GwenApp();
-    await app.setupModules(config, undefined, { root: projectDir });
+    await app.setupModules(config, { root: projectDir });
     await app.prepare(projectDir);
     await fs.writeFile(path.join(gwenDir, "index.html"), GWEN_INDEX_HTML, "utf-8");
   } catch (error) {
