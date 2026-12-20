@@ -71,11 +71,12 @@ Extend the game by adding modules in \`gwen.config.ts\`:
 
 \`\`\`typescript
 // gwen.config.ts
+import { defineConfig } from '@gwenjs/app'
+import physics2d from '@gwenjs/physics2d/module'
+
 export default defineConfig({
   modules: [
-    '@gwenjs/physics2d',   // Rapier 2D physics
-    '@gwenjs/audio',       // Web Audio API
-    '@gwenjs/debug',       // Performance HUD
+    physics2d(),   // Rapier 2D physics
   ],
   // ...
 })
@@ -84,7 +85,7 @@ export default defineConfig({
 Then install:
 
 \`\`\`bash
-pnpm add @gwenjs/physics2d @gwenjs/audio @gwenjs/debug
+pnpm add @gwenjs/physics2d
 \`\`\`
 
 ## Learn more
