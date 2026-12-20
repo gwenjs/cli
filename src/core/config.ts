@@ -14,7 +14,7 @@ import {
   type ResolvedGwenConfig,
 } from "@gwenjs/app/resolve";
 import { isGwenModuleCall, validateGwenModule } from "@gwenjs/kit/module";
-import { GwenError, type GwenModule } from "@gwenjs/schema";
+import { type AnyGwenModule, GwenError } from "@gwenjs/schema";
 import { loadConfig } from "c12";
 import { logger } from "../utils/logger.js";
 import { parseError } from "./types/guards.js";
@@ -58,7 +58,7 @@ export async function loadGwenConfig(
     ? raw.configFile
     : path.resolve(cwd, raw.configFile);
 
-  const loaded: { mod: GwenModule }[] = [];
+  const loaded: { mod: AnyGwenModule }[] = [];
   for (const entry of config.modules) {
     // A module value carries its module: only a name is imported from node_modules.
     const mod =
@@ -87,7 +87,7 @@ export async function loadGwenConfig(
  * Imports the `./module` export of `<root>/node_modules/<name>`, the rule of
  * `resolveModuleEntry`, and checks it is a GWEN module. Its `setup` does not run.
  */
-async function loadModuleMeta(root: string, name: string): Promise<GwenModule> {
+async function loadModuleMeta(root: string, name: string): Promise<AnyGwenModule> {
   let value: unknown;
   try {
     value = await import(pathToFileURL(resolveModuleEntry(root, name)).href);
