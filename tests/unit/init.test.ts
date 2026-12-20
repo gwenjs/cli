@@ -372,6 +372,13 @@ describe("readmeTemplate", () => {
     expect(md.toLowerCase()).not.toContain("arrow");
     expect(md).not.toContain("input.ts");
   });
+
+  it("documents a module as an imported value, not its name", () => {
+    const md = readmeTemplate("game");
+    expect(md).toContain("import physics2d from '@gwenjs/physics2d/module'");
+    expect(md).toContain("physics2d(),");
+    expect(md).not.toContain("'@gwenjs/physics2d',");
+  });
 });
 
 describe("componentsTemplate", () => {
