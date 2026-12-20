@@ -1315,7 +1315,13 @@ describe("generateFiles integration — renderer mode", () => {
       tmpDir,
     );
     await generateFiles(
-      { name: "my-renderer", gwenVersion: "^1.2.3", type: "renderer", withCi: false, withDocs: true },
+      {
+        name: "my-renderer",
+        gwenVersion: "^1.2.3",
+        type: "renderer",
+        withCi: false,
+        withDocs: true,
+      },
       tmpDir,
     );
     expect(await read("audio", "README.md")).toContain(

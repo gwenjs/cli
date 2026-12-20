@@ -11,6 +11,7 @@ import path from "node:path";
 import { consola } from "consola";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCommand } from "../../src/commands/add.js";
+import { readConfiguredModules } from "../../src/utils/config-writer.js";
 import { logger } from "../../src/utils/logger.js";
 import { runInstall } from "../../src/utils/package-manager.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
@@ -64,9 +65,9 @@ async function add(module: string, yes = false): Promise<void> {
   });
 }
 
+/** The modules of gwen.config.ts in order: string entries and imported module values. */
 async function configuredModules(): Promise<string[]> {
-  const src = await fs.readFile(path.join(project, "gwen.config.ts"), "utf8");
-  return [...src.matchAll(/'(@fixture\/[a-z-]+)'/g)].map((m) => m[1] ?? "");
+  return readConfiguredModules({ configPath: path.join(project, "gwen.config.ts") });
 }
 
 const consumer = entry("consumer", { requires: { services: ["fixture:svc"] } });

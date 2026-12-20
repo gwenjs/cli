@@ -1,5 +1,6 @@
 import { toPascalCase, toPackageName } from "./base.js";
 import { codeTemplate, textTemplate, type GeneratedTemplate } from "./render.js";
+import { moduleBindingName, moduleImportPath } from "../../../../utils/module-value.js";
 
 /**
  * Generates the VitePress configuration file.
@@ -93,6 +94,7 @@ features:
 export function docsGettingStartedTemplate(name: string, scope?: string): GeneratedTemplate {
   const Pascal = toPascalCase(name);
   const pkg = toPackageName(name, scope);
+  const binding = moduleBindingName(pkg);
   return textTemplate(`# Getting Started
 
 ## Installation
@@ -103,13 +105,14 @@ pnpm add ${pkg}
 
 ## Setup
 
-Register the module in your \`gwen.config.ts\`:
+Import the module in your \`gwen.config.ts\` and call it in \`modules\`:
 
 \`\`\`typescript
 import { defineConfig } from '@gwenjs/app'
+import ${binding} from '${moduleImportPath(pkg)}'
 
 export default defineConfig({
-  modules: ['${pkg}'],
+  modules: [${binding}()],
 })
 \`\`\`
 
@@ -179,6 +182,7 @@ interface ${Pascal}Service {
 export function docsExamplesTemplate(name: string, scope?: string): GeneratedTemplate {
   const Pascal = toPascalCase(name);
   const pkg = toPackageName(name, scope);
+  const binding = moduleBindingName(pkg);
   return textTemplate(`# Examples
 
 ## Basic Usage
@@ -194,11 +198,14 @@ const ${name} = use${Pascal}()
 
 \`\`\`typescript
 // gwen.config.ts
+import { defineConfig } from '@gwenjs/app'
+import ${binding} from '${moduleImportPath(pkg)}'
+
 export default defineConfig({
   modules: [
-    ['${pkg}', {
+    ${binding}({
       // your options
-    }],
+    }),
   ],
 })
 \`\`\`
