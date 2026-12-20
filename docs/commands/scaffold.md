@@ -83,7 +83,7 @@ Generated when `--renderer` is passed or **Renderer package** is selected intera
     ├── renderer-service.ts   ← defineRendererService stub
     ├── plugin.ts             ← registers on the layer manager, flushes in engine:render
     ├── composables.ts        ← useMyRenderer() composable
-    ├── augment.ts            ← GwenProvides and GwenModuleOptions augmentation
+    ├── augment.ts            ← GwenProvides augmentation
     └── module.ts             ← defineGwenModule entry point
 ```
 
@@ -116,18 +116,16 @@ gwen scaffold package my-plugin --scope myorg
 
 ```ts
 import { defineConfig } from "@gwenjs/app";
+import renderer from "@<scope>/gwen-<name>/module";
 
 export default defineConfig({
   modules: [
-    [
-      "@<scope>/gwen-<name>",
-      {
-        layers: {
-          background: { order: 0 },
-          game: { order: 10 },
-        },
+    renderer({
+      layers: {
+        background: { order: 0 },
+        game: { order: 10 },
       },
-    ],
+    }),
   ],
 });
 ```

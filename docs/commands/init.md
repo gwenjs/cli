@@ -88,6 +88,18 @@ gwen init my-game --preset default
 
 If the registry has no `default` preset, `gwen init` warns and installs no preset module. A module named both by the preset and by `--modules` is installed once.
 
+`gwen.config.ts` imports each module from the `./module` export of its package and calls it in `modules`. The options of a module are the argument of its call:
+
+```ts
+import { defineConfig } from "@gwenjs/app";
+import input from "@gwenjs/input/module";
+import physics2d from "@gwenjs/physics2d/module";
+
+export default defineConfig({
+  modules: [input(), physics2d({ gravity: 0 })],
+});
+```
+
 ::: info
 The starter game moves and fires through the `input` service. When no installed module provides `input`, `gwen init` leaves out `src/systems/Input.ts`, its entry in the scene and the controls of the README: the game then runs without player control.
 :::

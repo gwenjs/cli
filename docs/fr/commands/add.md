@@ -47,5 +47,5 @@ Un service qu'aucune entrée du registre ne fournit n'est pas signalé : le fram
 ## Notes
 
 - Le gestionnaire de paquets est détecté automatiquement (npm / pnpm / yarn / bun).
-- Le module est ajouté au tableau `modules` dans `gwen.config.ts` automatiquement.
+- Le module est enregistré dans `gwen.config.ts` automatiquement, comme une valeur importée : `gwen add @gwenjs/physics2d` ajoute `import physics2d from '@gwenjs/physics2d/module'` et place `physics2d()` en tête du tableau `modules`. Les entrées déjà présentes restent telles quelles. Les options du module sont l'argument de l'appel : `physics2d({ gravity: 0 })`.
 - Exécuter `gwen prepare` après l'ajout d'un module pour régénérer les types `.gwen/`.
