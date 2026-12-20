@@ -1,6 +1,7 @@
 import { genExport, genImport, genObjectFromRaw, genTypeImport } from "knitwork";
 import type { PackageType } from "../options.js";
 import { codeTemplate, textTemplate, type GeneratedTemplate } from "./render.js";
+import { moduleBindingName, moduleImportPath } from "../../../../utils/module-value.js";
 
 // ─── Name helpers ─────────────────────────────────────────────────────────────
 
@@ -365,6 +366,7 @@ export function composablesTemplate(name: string, scope?: string): GeneratedTemp
 export function moduleTemplate(name: string, scope?: string): GeneratedTemplate {
   const Pascal = toPascalCase(name);
   const pkg = toPackageName(name, scope);
+  const binding = moduleBindingName(pkg);
   const autoImport = genObjectFromRaw(
     { name: `'use${Pascal}'`, from: `'${pkg}'` },
     "      ",
@@ -376,7 +378,8 @@ export function moduleTemplate(name: string, scope?: string): GeneratedTemplate 
       ` * Build-time module for ${pkg}.`,
       " *",
       " * Add to gwen.config.ts:",
-      ` *   modules: ['${pkg}']`,
+      ` *   import ${binding} from '${moduleImportPath(pkg)}'`,
+      ` *   modules: [${binding}()]`,
       " *",
       " * IMPORTANT: This file must never import from './index.js'.",
       " * It declares where the plugin lives; it never imports the plugin.",
@@ -534,8 +537,9 @@ export function readmeTemplate(
   const Pascal = toPascalCase(name);
   const pkg = toPackageName(name, scope);
   const { values, types } = exportedNames(name, type);
-  const config =
-    type === "renderer" ? `['${pkg}', { layers: { main: { order: 0 } } }]` : `'${pkg}'`;
+  const binding = moduleBindingName(pkg);
+  const call =
+    type === "renderer" ? `${binding}({ layers: { main: { order: 0 } } })` : `${binding}()`;
   return textTemplate(
     [
       `# ${pkg}`,
@@ -550,10 +554,15 @@ export function readmeTemplate(
       "",
       "## Usage",
       "",
-      "Add the module to `gwen.config.ts`:",
+      "Import the module in `gwen.config.ts` and call it in `modules`. Its options are the argument of the call:",
       "",
       "```ts",
-      `modules: [${config}]`,
+      "import { defineConfig } from '@gwenjs/app'",
+      `import ${binding} from '${moduleImportPath(pkg)}'`,
+      "",
+      "export default defineConfig({",
+      `  modules: [${call}],`,
+      "})",
       "```",
       "",
       "## API",

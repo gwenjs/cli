@@ -47,5 +47,5 @@ A service that no registry entry provides is not reported: the framework install
 ## Notes
 
 - The package manager is auto-detected (npm / pnpm / yarn / bun).
-- The module is appended to the `modules` array in `gwen.config.ts` automatically.
+- The module is registered in `gwen.config.ts` automatically, as an imported value: `gwen add @gwenjs/physics2d` adds `import physics2d from '@gwenjs/physics2d/module'` and puts `physics2d()` first in the `modules` array. The entries already there stay as they are. Pass the options of the module as the argument of the call: `physics2d({ gravity: 0 })`.
 - Run `gwen prepare` after adding a module to regenerate `.gwen/` type definitions.

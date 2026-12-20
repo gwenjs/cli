@@ -13,7 +13,7 @@ import {
   resolveModuleEntry,
   type ResolvedGwenConfig,
 } from "@gwenjs/app/resolve";
-import { validateGwenModule } from "@gwenjs/kit/module";
+import { isGwenModuleCall, validateGwenModule } from "@gwenjs/kit/module";
 import { GwenError, type GwenModule } from "@gwenjs/schema";
 import { loadConfig } from "c12";
 import { logger } from "../utils/logger.js";
@@ -42,7 +42,7 @@ export interface LoadConfigOptions {
  * @returns Resolved configuration and absolute config path.
  * @throws {GwenAppConfigError} `APP:CONFIG_CONFLICT` when the modules declare different
  *   core builds, or the written `engine.variant` differs from the declared one.
- * @throws {GwenError} `APP:MODULE_LOAD_FAILED` when a declared module cannot be loaded from
+ * @throws {GwenError} `APP:MODULE_LOAD_FAILED` when a module declared by name cannot be loaded from
  *   `<cwd>/node_modules`. `APP:MODULE_ENTRY_MISSING` when it has no `./module` export.
  */
 export async function loadGwenConfig(
@@ -59,8 +59,15 @@ export async function loadGwenConfig(
     : path.resolve(cwd, raw.configFile);
 
   const loaded: { mod: GwenModule }[] = [];
-  for (const name of config.modules) {
-    loaded.push({ mod: await loadModuleMeta(cwd, name) });
+  for (const entry of config.modules) {
+    // A module value carries its module: only a name is imported from node_modules.
+    const mod =
+      typeof entry === "string"
+        ? await loadModuleMeta(cwd, entry)
+        : isGwenModuleCall(entry)
+          ? entry.module
+          : entry;
+    loaded.push({ mod });
   }
   const picked = resolveCoreBuild(loaded, raw.config.engine?.variant);
   if (picked.issues.length > 0) {
