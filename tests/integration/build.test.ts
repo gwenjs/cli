@@ -8,7 +8,7 @@ import { join } from "pathe";
 import type { LogObject } from "consola";
 import { build } from "../../src";
 import { logger } from "../../src/utils/logger.js";
-import { makeTmpDir, writeConfig, MINIMAL_CONFIG } from "../utils.js";
+import { linkInstalledPackage, makeTmpDir, writeConfig, MINIMAL_CONFIG } from "../utils.js";
 
 describe("build integration", () => {
   let tmpDir: string;
@@ -173,9 +173,15 @@ describe("build integration", () => {
     );
     fs.writeFileSync(
       join(pkgDir, "module.js"),
-      'export default { meta: { name: "fake-mod" }, setup() {} };\n',
+      'import { defineGwenModule } from "@gwenjs/kit/module";\n' +
+        'export default defineGwenModule({ meta: { name: "fake-mod" }, setup() {} });\n',
     );
-    writeConfig(tmpDir, "export default { modules: ['fake-mod'] };", "gwen.config.ts");
+    linkInstalledPackage(tmpDir, "@gwenjs/kit");
+    writeConfig(
+      tmpDir,
+      "import fakeMod from 'fake-mod/module';\nexport default { modules: [fakeMod] };",
+      "gwen.config.ts",
+    );
 
     const result = await build({ projectDir: tmpDir, dryRun: true });
 

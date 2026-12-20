@@ -82,7 +82,8 @@ describe("CLI config validation through @gwenjs/app", () => {
 
   it("a variant that disagrees with the declared modules rejects with APP:CONFIG_CONFLICT", async () => {
     const loaded = await load(
-      "export default { modules: ['@gwenjs/physics3d'], engine: { variant: 'light' } };",
+      "import physics3d from '@gwenjs/physics3d/module'\n" +
+        "export default { modules: [physics3d], engine: { variant: 'light' } };",
       ["@gwenjs/physics3d"],
     );
     expect(loaded.error).toMatchObject({

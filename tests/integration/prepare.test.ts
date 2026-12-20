@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import { join } from "pathe";
 import { prepare } from "../../src";
-import { makeTmpDir, writeConfig } from "../utils.js";
+import { linkInstalledPackage, makeTmpDir, writeConfig } from "../utils.js";
 
 const MODULES_CONFIG = `
 export default {
@@ -12,15 +12,17 @@ export default {
 `;
 
 const MODULE_CONFIG = `
+import fakeMod from 'fake-mod/module';
 export default {
   engine: { maxEntities: 1000, targetFPS: 60 },
-  modules: ['fake-mod'],
+  modules: [fakeMod],
 };
 `;
 
 /**
  * Install a module package under `<dir>/node_modules/<name>`: the root exports no default,
- * `./module` exports the module definition (the shape of the official plugins).
+ * `./module` exports the module value of `defineGwenModule` (the shape of the official plugins).
+ * `@gwenjs/kit` is linked so that `./module` can import it from the project.
  */
 function writeModulePackage(dir: string, name: string, options: { moduleExport?: boolean } = {}) {
   const pkgDir = join(dir, "node_modules", name);
@@ -34,14 +36,16 @@ function writeModulePackage(dir: string, name: string, options: { moduleExport?:
   fs.writeFileSync(join(pkgDir, "index.js"), "export const useFake = () => 1;\n");
   fs.writeFileSync(
     join(pkgDir, "module.js"),
-    `export default {
+    `import { defineGwenModule } from "@gwenjs/kit/module";
+export default defineGwenModule({
   meta: { name: ${JSON.stringify(name)}, configKey: "fakeMod" },
   setup(_options, gwen) {
     gwen.addAutoImports([{ name: "useFake", from: ${JSON.stringify(name)} }]);
   },
-};
+});
 `,
   );
+  linkInstalledPackage(dir, "@gwenjs/kit");
 }
 
 describe("prepare integration", () => {
@@ -189,14 +193,16 @@ export const PlayerEvents = defineEvents({
     expect(autoImports).toContain("useFake");
   });
 
-  it("names the package when it declares no ./module export", async () => {
+  it("names the package when the config imports a ./module export it does not declare", async () => {
     writeModulePackage(tmpDir, "fake-mod", { moduleExport: false });
     writeConfig(tmpDir, MODULE_CONFIG, "gwen.config.ts");
 
     const result = await prepare({ projectDir: tmpDir });
 
     expect(result.success).toBe(false);
-    expect(result.errors[0]).toContain("fake-mod declares no ./module export");
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toMatch(/^Config error: .*Failed to load gwen config/);
+    expect(result.errors[0]).toContain("fake-mod");
   });
 
   it("writes .gwen/index.html with the gwen entry script", async () => {
