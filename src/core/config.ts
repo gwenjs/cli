@@ -3,18 +3,15 @@
  */
 
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import {
-  AppErrorCodes,
   GwenAppConfigError,
   loadRawGwenConfig,
   resolveCoreBuild,
   resolveGwenConfig,
-  resolveModuleEntry,
   type ResolvedGwenConfig,
 } from "@gwenjs/app/resolve";
-import { isGwenModuleCall, validateGwenModule } from "@gwenjs/kit/module";
-import { type AnyGwenModule, GwenError } from "@gwenjs/schema";
+import { isGwenModuleCall } from "@gwenjs/kit/module";
+import type { AnyGwenModule } from "@gwenjs/schema";
 import { loadConfig } from "c12";
 import { logger } from "../utils/logger.js";
 import { parseError } from "./types/guards.js";
@@ -42,8 +39,6 @@ export interface LoadConfigOptions {
  * @returns Resolved configuration and absolute config path.
  * @throws {GwenAppConfigError} `APP:CONFIG_CONFLICT` when the modules declare different
  *   core builds, or the written `engine.variant` differs from the declared one.
- * @throws {GwenError} `APP:MODULE_LOAD_FAILED` when a module declared by name cannot be loaded from
- *   `<cwd>/node_modules`. `APP:MODULE_ENTRY_MISSING` when it has no `./module` export.
  */
 export async function loadGwenConfig(
   options: LoadConfigOptions | string,
@@ -60,13 +55,8 @@ export async function loadGwenConfig(
 
   const loaded: { mod: AnyGwenModule }[] = [];
   for (const entry of config.modules) {
-    // A module value carries its module: only a name is imported from node_modules.
-    const mod =
-      typeof entry === "string"
-        ? await loadModuleMeta(cwd, entry)
-        : isGwenModuleCall(entry)
-          ? entry.module
-          : entry;
+    // A module value carries its module: `resolveGwenConfig` refuses a module name.
+    const mod = isGwenModuleCall(entry) ? entry.module : entry;
     loaded.push({ mod });
   }
   const picked = resolveCoreBuild(loaded, raw.config.engine?.variant);
@@ -81,32 +71,6 @@ export async function loadGwenConfig(
     config,
     configPath,
   };
-}
-
-/**
- * Imports the `./module` export of `<root>/node_modules/<name>`, the rule of
- * `resolveModuleEntry`, and checks it is a GWEN module. Its `setup` does not run.
- */
-async function loadModuleMeta(root: string, name: string): Promise<AnyGwenModule> {
-  let value: unknown;
-  try {
-    value = await import(pathToFileURL(resolveModuleEntry(root, name)).href);
-  } catch (cause: unknown) {
-    if (cause instanceof GwenError) throw cause;
-    throw new GwenError(
-      AppErrorCodes.MODULE_LOAD_FAILED,
-      `Failed to load module "${name}". ` +
-        `Check that the package is installed and the name is spelled correctly. ` +
-        `Cause: ${parseError(cause)}`,
-      { cause },
-    );
-  }
-  const definition: unknown =
-    (typeof value === "object" && value !== null && "default" in value
-      ? value.default
-      : undefined) ?? value;
-  validateGwenModule(definition, name);
-  return definition;
 }
 
 /**
