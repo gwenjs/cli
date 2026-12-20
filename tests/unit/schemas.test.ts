@@ -58,6 +58,18 @@ describe("loadGwenConfig resolves through @gwenjs/app", () => {
     expect(loaded.value?.config.modules).toEqual(["@gwenjs/physics3d"]);
   });
 
+  it("derives engine.variant from a module imported as a value", async () => {
+    writeConfig(
+      dir,
+      "import physics3d from '@gwenjs/physics3d/module'\nexport default { modules: [physics3d()] };",
+      "gwen.config.ts",
+    );
+    linkInstalledPackage(dir, "@gwenjs/physics3d");
+    const loaded = await settle(loadGwenConfig(dir));
+    expect(loaded.error).toBeUndefined();
+    expect(loaded.value?.config.engine.variant).toBe("physics3d");
+  });
+
   it("returns a config without the legacy rootDir and dev fields", async () => {
     writeConfig(dir, "export default {};", "gwen.config.ts");
     const loaded = await settle(loadGwenConfig(dir));

@@ -250,7 +250,8 @@ describe("gwenConfigTemplate", () => {
   it("registers only the modules it is given and not Canvas2DRenderer", () => {
     const src = gwenConfigTemplate(["@x/a"]);
     expect(src).not.toContain("Canvas2DRenderer");
-    expect(src).toContain("'@x/a'");
+    expect(src).toContain("import a from '@x/a/module'");
+    expect(src).toContain("    a(),");
     expect(src).not.toContain("@gwenjs/input");
     expect(src).not.toContain("InputPlugin");
   });
@@ -654,6 +655,24 @@ describe("initCommand scaffold (integration)", () => {
     await scaffold("test-game", "@gwenjs/physics2d");
     const src = await fs.readFile(path.join(projectDir, "gwen.config.ts"), "utf8");
     expect(src).toContain("@gwenjs/physics2d");
+  });
+
+  it("writes each module of gwen.config.ts as an import of its ./module export and a call", async () => {
+    await scaffold("test-game", "@gwenjs/physics2d");
+    const src = await fs.readFile(path.join(projectDir, "gwen.config.ts"), "utf8");
+    expect(src).toBe(`import { defineConfig } from '@gwenjs/app'
+import input from '@gwenjs/input/module'
+import physics2d from '@gwenjs/physics2d/module'
+
+export default defineConfig({
+  engine: { maxEntities: 2_000, targetFPS: 60 },
+  mainScene: 'Menu',
+  modules: [
+    input(),
+    physics2d(),
+  ],
+})
+`);
   });
 
   it("handles empty modules string without crash", async () => {
