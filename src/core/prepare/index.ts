@@ -62,7 +62,7 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
   // `./module` export under the project root (not the working directory).
   try {
     const app = new GwenApp();
-    await app.setupModules(config, undefined, { root: projectDir });
+    await app.setupModules(config, { root: projectDir });
     await app.prepare(projectDir);
     await fs.writeFile(path.join(gwenDir, "index.html"), GWEN_INDEX_HTML, "utf-8");
   } catch (error) {
