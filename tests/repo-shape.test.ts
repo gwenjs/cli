@@ -28,4 +28,36 @@ describe("repository shape", () => {
     expect(ci).toMatch(/needs: \[[^\]]*\bconformance\b[^\]]*\]/);
     expect(ci).toMatch(/needs\.conformance\.result/);
   });
+
+  // These tests read the workflow text. They do not prove the GitHub run.
+  const docs = read(".github/workflows/deploy-docs.yml");
+
+  it("the docs workflow installs without the @gwenjs stack pins", () => {
+    expect(docs).not.toContain("setup-node-pnpm");
+    expect(docs).not.toMatch(/pnpm install --frozen-lockfile/);
+    expect(docs).toContain(
+      '("dependencies","devDependencies","peerDependencies","peerDependenciesMeta")',
+    );
+    expect(docs).toContain('startswith("@gwenjs/")');
+    expect(docs).toContain("pnpm install --no-frozen-lockfile --ignore-scripts");
+    const strip = docs.indexOf('startswith("@gwenjs/")');
+    const install = docs.indexOf("pnpm install --no-frozen-lockfile --ignore-scripts");
+    const build = docs.indexOf("pnpm docs:build");
+    expect(strip).toBeGreaterThan(-1);
+    expect(strip).toBeLessThan(install);
+    expect(install).toBeLessThan(build);
+  });
+
+  it("the docs workflow builds on pull requests to main and deploys only off them", () => {
+    expect(docs).toMatch(/pull_request:\s*\n\s*branches:\s*\[main\]/);
+    expect(docs).toMatch(
+      /^ {2}deploy:\n(?: {4,}\S.*\n)*? {4}if: github\.event_name != 'pull_request'$/m,
+    );
+  });
+
+  it("the docs workflow keeps pull request runs out of the pages concurrency group", () => {
+    expect(docs).toContain(
+      "group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages' }}",
+    );
+  });
 });
