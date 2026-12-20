@@ -1125,11 +1125,9 @@ describe("rendererAugmentTemplate", () => {
     expect(src).not.toContain("@gwenjs/core");
   });
 
-  it("augments GwenModuleOptions with the config key of the module", () => {
+  it("does not augment GwenModuleOptions: the options reach the config through the module call", () => {
     const src = finalizeTemplate(rendererAugmentTemplate("my-renderer"));
-    expect(src).toContain("interface GwenModuleOptions");
-    expect(src).toContain("myRenderer");
-    expect(src).toContain("MyRendererOptions");
+    expect(src).not.toContain("GwenModuleOptions");
   });
 });
 
@@ -1308,6 +1306,31 @@ describe("generateFiles integration — renderer mode", () => {
     expect(await fileExists(testFile)).toBe(true);
     const src = await fs.readFile(testFile, "utf8");
     expect(src).toContain("RenderHostPlugin");
+  });
+
+  it("shows the module as an imported value in README.md and the docs", async () => {
+    const read = (name: string, file: string) => fs.readFile(path.join(tmpDir, name, file), "utf8");
+    await generateFiles(
+      { name: "audio", gwenVersion: "^1.2.3", withCi: false, withDocs: true },
+      tmpDir,
+    );
+    await generateFiles(
+      { name: "my-renderer", gwenVersion: "^1.2.3", type: "renderer", withCi: false, withDocs: true },
+      tmpDir,
+    );
+    expect(await read("audio", "README.md")).toContain(
+      "import audio from 'audio/module'\n\nexport default defineConfig({\n  modules: [audio()],\n})",
+    );
+    expect(await read("my-renderer", "README.md")).toContain(
+      "import myRenderer from 'my-renderer/module'\n\nexport default defineConfig({\n  modules: [myRenderer({ layers: { main: { order: 0 } } })],\n})",
+    );
+    expect(await read("audio", "docs/guide/getting-started.md")).toContain(
+      "import audio from 'audio/module'\n\nexport default defineConfig({\n  modules: [audio()],\n})",
+    );
+    expect(await read("audio", "docs/examples/index.md")).toContain(
+      "import audio from 'audio/module'\n\nexport default defineConfig({\n  modules: [\n    audio({\n      // your options\n    }),\n  ],\n})",
+    );
+    expect(await read("my-renderer", "src/augment.ts")).not.toContain("GwenModuleOptions");
   });
 
   it("writes README.md, LICENSE and public-api.snap.json that list every exported name", async () => {
