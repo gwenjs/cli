@@ -15,14 +15,17 @@ import { Position, Velocity, BulletTag, Size } from '../components/Game'
  * Reusable entity template for player bullets.
  *
  * Spawn with \`usePrefab(BulletPrefab).spawn({ x, y })\` from any system.
- * Velocity and lifetime use their defaults unless overridden.
+ * \`init\` writes Position from the spawn props. The other components keep their defaults.
  */
-export const BulletPrefab = definePrefab([
-  { def: Position, defaults: { x: 0, y: 0 } },
-  { def: Velocity, defaults: { vx: 0, vy: -500 } },
-  { def: BulletTag, defaults: { lifetime: 2.5 } },
-  { def: Size, defaults: { w: 4, h: 14 } },
-])
+export const BulletPrefab = definePrefab(
+  [
+    { def: Position, defaults: { x: 0, y: 0 } },
+    { def: Velocity, defaults: { vx: 0, vy: -500 } },
+    { def: BulletTag, defaults: { lifetime: 2.5 } },
+    { def: Size, defaults: { w: 4, h: 14 } },
+  ],
+  { init: (p: { x: number; y: number }, set) => set(Position, { x: p.x, y: p.y }) },
+)
 `;
 }
 
