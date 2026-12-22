@@ -10,6 +10,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Project } from "ts-morph";
 import { initCommand } from "../src/commands/init/index.js";
 import { entry, releaseRegistry, useRegistry } from "./registry-fixture.js";
 
@@ -52,4 +53,14 @@ export async function generateGame({ input }: { input: boolean }): Promise<Gener
       await fs.rm(parent, { recursive: true, force: true });
     },
   };
+}
+
+/** The `tsc` diagnostics of the project at `dir`, as `TS<code> <file>:<line>`, in program order. */
+export function diagnose(dir: string): string[] {
+  const project = new Project({ tsConfigFilePath: path.join(dir, "tsconfig.json") });
+  return project.getPreEmitDiagnostics().map((d) => {
+    const file = d.getSourceFile();
+    const where = file ? `${path.relative(dir, file.getFilePath())}:${d.getLineNumber()}` : "";
+    return `TS${d.getCode()} ${where}`.trim();
+  });
 }

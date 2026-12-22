@@ -218,3 +218,68 @@ export const PlayerEvents = defineEvents({
     expect(result.files).toContain(htmlPath);
   });
 });
+
+describe("prepare: the include of the project tsconfig", () => {
+  const TYPES = ".gwen/types/**/*.d.ts";
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = makeTmpDir();
+    writeConfig(tmpDir, MODULES_CONFIG, "gwen.config.ts");
+  });
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const tsconfigPath = () => join(tmpDir, "tsconfig.json");
+  const writeTsconfig = (value: object) => fs.writeFileSync(tsconfigPath(), JSON.stringify(value));
+  const readTsconfig = () => fs.readFileSync(tsconfigPath(), "utf-8");
+  const parsed = (): Record<string, unknown> => JSON.parse(readTsconfig());
+
+  it("appends the .gwen types to the include of an existing project, user entries untouched", async () => {
+    writeTsconfig({ include: ["src/**/*", "gwen.config.ts"], exclude: ["dist"] });
+    await prepare({ projectDir: tmpDir });
+    const tsconfig = parsed();
+    expect(tsconfig["include"]).toEqual(["src/**/*", "gwen.config.ts", TYPES]);
+    expect(tsconfig["exclude"]).toEqual(["dist"]);
+  });
+
+  it("does not add it twice on a second prepare", async () => {
+    writeTsconfig({ include: ["src"] });
+    await prepare({ projectDir: tmpDir });
+    const first = readTsconfig();
+    await prepare({ projectDir: tmpDir });
+    expect(readTsconfig()).toBe(first);
+    expect(parsed()["include"]).toEqual(["src", TYPES]);
+  });
+
+  it("keeps an include that already lists it, in its order", async () => {
+    writeTsconfig({ include: [TYPES, "src"], extends: "./.gwen/tsconfig.json" });
+    await prepare({ projectDir: tmpDir });
+    expect(parsed()["include"]).toEqual([TYPES, "src"]);
+  });
+
+  it("fills an empty include", async () => {
+    writeTsconfig({ include: [] });
+    await prepare({ projectDir: tmpDir });
+    expect(parsed()["include"]).toEqual([TYPES]);
+  });
+
+  it("adds no include to a project that has none: it inherits the one of .gwen/tsconfig.json", async () => {
+    writeTsconfig({ compilerOptions: { strict: true } });
+    await prepare({ projectDir: tmpDir });
+    expect(parsed()).not.toHaveProperty("include");
+  });
+
+  it("leaves an include that is not a list alone", async () => {
+    writeTsconfig({ include: "src" });
+    const result = await prepare({ projectDir: tmpDir });
+    expect(result.success).toBe(true);
+    expect(parsed()["include"]).toBe("src");
+  });
+
+  it("writes it in the tsconfig it creates", async () => {
+    await prepare({ projectDir: tmpDir });
+    expect(parsed()["include"]).toContain(TYPES);
+  });
+});
