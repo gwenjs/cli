@@ -100,6 +100,12 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
   return result;
 }
 
+/**
+ * A project `include` replaces the one of `.gwen/tsconfig.json` (TypeScript does not merge it), so
+ * the generated types (auto-import globals) are in the program only if the project lists them.
+ */
+const TYPES_GLOB = ".gwen/types/**/*.d.ts";
+
 async function ensureProjectTsconfig(projectDir: string): Promise<void> {
   const tsconfigPath = path.join(projectDir, "tsconfig.json");
   const relExtends = "./.gwen/tsconfig.json";
@@ -107,7 +113,7 @@ async function ensureProjectTsconfig(projectDir: string): Promise<void> {
   if (!existsSync(tsconfigPath)) {
     await fs.writeFile(
       tsconfigPath,
-      JSON.stringify({ extends: relExtends, include: ["src", "*.ts"] }, null, 2) + "\n",
+      JSON.stringify({ extends: relExtends, include: ["src", "*.ts", TYPES_GLOB] }, null, 2) + "\n",
       "utf-8",
     );
     logger.debug("✅ tsconfig.json created");
@@ -123,10 +129,20 @@ async function ensureProjectTsconfig(projectDir: string): Promise<void> {
     return;
   }
 
+  let patched = false;
   if (tsconfig["extends"] !== relExtends) {
     tsconfig["extends"] = relExtends;
+    patched = true;
+  }
+  // No `include` key: the project inherits the one of .gwen/tsconfig.json, which lists the types.
+  const include: unknown = tsconfig["include"];
+  if (Array.isArray(include) && !include.includes(TYPES_GLOB)) {
+    tsconfig["include"] = [...include, TYPES_GLOB];
+    patched = true;
+  }
+  if (patched) {
     await fs.writeFile(tsconfigPath, JSON.stringify(tsconfig, null, 2) + "\n", "utf-8");
-    logger.debug("✅ tsconfig.json patched to extend .gwen/tsconfig.json");
+    logger.debug("✅ tsconfig.json patched to extend .gwen/tsconfig.json and include its types");
   }
 }
 

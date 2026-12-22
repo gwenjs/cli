@@ -47,6 +47,7 @@ gwen prepare --verbose
 - Exécuter `gwen prepare` après chaque modification de `gwen.config.ts`.
 - Chaque module est chargé depuis l'export `./module` de son paquet, cherché dans le répertoire du projet.
 - `.gwen/index.html` est la page d'entrée Vite de `gwen dev` et `gwen build`.
+- Le `tsconfig.json` du projet est patché pour étendre `.gwen/tsconfig.json`. Une liste `include` du projet reçoit `.gwen/types/**/*.d.ts`, pour que les globaux d'auto-import passent le typecheck.
 
 ::: warning Option dépréciée
 `--strict` est déprécié. Le comportement strict est activé par défaut depuis la version 0.1.0. L'option est acceptée mais ignorée.
