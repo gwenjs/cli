@@ -9,7 +9,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Project } from "ts-morph";
 import { afterEach, describe, expect, it } from "vitest";
 import { createEngine } from "@gwenjs/core/node";
 import type {
@@ -21,7 +20,7 @@ import type {
 } from "@gwenjs/core";
 import { InputPlugin } from "@gwenjs/input";
 import { build } from "../../src/index.js";
-import { generateGame, type GeneratedGame } from "../generated-game.js";
+import { diagnose, generateGame, type GeneratedGame } from "../generated-game.js";
 
 type Def = ComponentDefinition<ComponentSchema>;
 type Components = Record<
@@ -134,14 +133,7 @@ describe("the generated project", () => {
   async function diagnostics(input: boolean): Promise<string[]> {
     const game = await generateGame({ input });
     games.push(game);
-    const project = new Project({ tsConfigFilePath: path.join(game.dir, "tsconfig.json") });
-    return project.getPreEmitDiagnostics().map((d) => {
-      const file = d.getSourceFile();
-      const where = file
-        ? `${path.relative(game.dir, file.getFilePath())}:${d.getLineNumber()}`
-        : "";
-      return `TS${d.getCode()} ${where}`.trim();
-    });
+    return diagnose(game.dir);
   }
 
   it("typechecks against the stack core with 0 diagnostics", { timeout: 120_000 }, async () => {
