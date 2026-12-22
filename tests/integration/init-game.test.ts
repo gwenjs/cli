@@ -278,6 +278,22 @@ describe("generated InputSystem", () => {
     expect(r.read(p, r.c.Shooter).timer).toBeCloseTo(0.25 - DT, 5);
   });
 
+  it("starts the fired bullet at the ship nose with the prefab defaults", async () => {
+    const r = await boot(["Input"]);
+    player(r, 400, 500);
+    press("Space");
+    await r.engine.advance(DT);
+    const ids: EntityId[] = [];
+    for (const e of r.engine.createQuery([r.c.BulletTag]).each()) ids.push(e.id);
+    expect(ids).toHaveLength(1);
+    const [id] = ids;
+    if (id === undefined) throw new Error("no bullet was fired");
+    expect(r.read(id, r.c.Position)).toEqual({ x: 400, y: 480 });
+    expect(r.read(id, r.c.Velocity)).toEqual({ vx: 0, vy: -500 });
+    expect(r.read(id, r.c.BulletTag)).toEqual({ lifetime: 2.5 });
+    expect(r.read(id, r.c.Size)).toEqual({ w: 4, h: 14 });
+  });
+
   it("fires only from a ship whose weapon timer is spent", async () => {
     const r = await boot(["Input"]);
     const busy = player(r, 200, 500, { timer: 1 });
