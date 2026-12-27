@@ -8,7 +8,7 @@
  *  1. Node.js version  — must be >= 18
  *  2. gwen.config.ts   — must exist in cwd
  *  3. gwen.config.ts   — must parse with module-first rules
- *  4. WASM binary      — must exist in node_modules/@gwenjs/core
+ *  4. WASM binary      — every WASM file the installed @gwenjs/core exports must exist
  *  5. Contract requirements — every hard service of a configured module has a provider
  *
  * @example
@@ -18,6 +18,7 @@
  */
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { defineCommand } from "citty";
 import { logger } from "../utils/logger.js";
@@ -40,6 +41,16 @@ export interface HealthCheck {
    *          failure where `message` describes the finding.
    */
   run(): Promise<{ ok: boolean; message: string }>;
+}
+
+/** The `.wasm` targets of the `exports` of a package.json, as written there. */
+function wasmTargets(manifest: unknown): string[] {
+  if (typeof manifest !== "object" || manifest === null || !("exports" in manifest)) return [];
+  const { exports } = manifest;
+  if (typeof exports !== "object" || exports === null) return [];
+  return Object.entries(exports).flatMap(([key, target]) =>
+    key.endsWith(".wasm") && typeof target === "string" ? [target] : [],
+  );
 }
 
 /**
@@ -92,19 +103,53 @@ export const CHECKS: HealthCheck[] = [
   {
     name: "WASM binary",
     async run() {
-      // Look for the WASM file shipped with @gwenjs/core.
-      const candidates = [
-        path.join(process.cwd(), "node_modules", "@gwenjs", "core", "dist", "gwen.wasm"),
-        path.join(process.cwd(), "node_modules", "@gwenjs", "core", "gwen.wasm"),
-      ];
-      const found = candidates.find((candidate) => fs.existsSync(candidate));
-      if (found) {
-        return { ok: true, message: found };
+      // The package says where its WASM files are, through its `exports`: ask the copy the
+      // project installed, not the one of the cli.
+      const cwd = process.cwd();
+      let manifestPath: string;
+      try {
+        manifestPath = createRequire(path.join(cwd, "package.json")).resolve(
+          "@gwenjs/core/package.json",
+        );
+      } catch (error: unknown) {
+        const code = error instanceof Error && "code" in error ? error.code : undefined;
+        if (code === "MODULE_NOT_FOUND") {
+          return {
+            ok: false,
+            message: `@gwenjs/core is not installed in ${cwd} — run your package manager install`,
+          };
+        }
+        if (code === "ERR_PACKAGE_PATH_NOT_EXPORTED") {
+          return {
+            ok: false,
+            message:
+              "this version of @gwenjs/core does not say where its WASM is — update @gwenjs/core",
+          };
+        }
+        const detail =
+          code === undefined ? parseError(error) : `${String(code)}: ${parseError(error)}`;
+        return { ok: false, message: `cannot resolve @gwenjs/core from ${cwd} — ${detail}` };
       }
-      return {
-        ok: false,
-        message: "@gwenjs/core WASM binary not found — run your package manager install",
-      };
+      const targets = wasmTargets(JSON.parse(fs.readFileSync(manifestPath, "utf8")));
+      if (targets.length === 0) {
+        return {
+          ok: false,
+          message: `the @gwenjs/core installed in ${cwd} exports no WASM file — update @gwenjs/core`,
+        };
+      }
+      const root = path.dirname(manifestPath);
+      // An empty file is as good as none: the engine cannot load it.
+      const missing = targets.filter((target) => {
+        const file = path.join(root, target);
+        return !fs.existsSync(file) || fs.statSync(file).size === 0;
+      });
+      if (missing.length > 0) {
+        return {
+          ok: false,
+          message: `@gwenjs/core WASM files missing or empty: ${missing.join(", ")} — reinstall @gwenjs/core (run your package manager install)`,
+        };
+      }
+      return { ok: true, message: targets.join(", ") };
     },
   },
   {

@@ -35,13 +35,15 @@ export function systemsTemplate({ input = true }: { input?: boolean } = {}): Sys
 function movementSystem(): string {
   return `/**
  * Movement system — advances all entities with Position + Velocity by dt.
+ * It also counts the invincibility of the player down: this system is in every game,
+ * with or without an input module.
  *
  * Bullets are destroyed when they leave the canvas.
  * Asteroids wrap around the left/right edges and are removed at the bottom.
  */
 import { defineSystem, onUpdate, useQuery } from '@gwenjs/core/system'
 import { useEngine } from '@gwenjs/core'
-import { Position, Velocity, BulletTag, AsteroidTag } from '../components/Game'
+import { Position, Velocity, BulletTag, AsteroidTag, Score } from '../components/Game'
 
 const CANVAS_W = 800
 const CANVAS_H = 600
@@ -50,8 +52,16 @@ export const MovementSystem = defineSystem(function MovementSystem() {
   const engine = useEngine()
   const bullets = useQuery([Position, Velocity, BulletTag])
   const asteroids = useQuery([Position, Velocity, AsteroidTag])
+  const players = useQuery([Score])
 
   onUpdate((dt) => {
+    for (const chunk of players) {
+      const score = chunk.get(Score)
+      for (let row = 0; row < chunk.count; row += 1) {
+        score.invincible[row] = Math.max(0, score.invincible[row] - dt)
+      }
+    }
+
     // Update phases walk a query by chunk and write the columns in place.
     // destroyEntity is queued by core and runs when the loop ends.
     for (const chunk of bullets) {
@@ -117,7 +127,7 @@ import { defineSystem, onUpdate, useQuery } from '@gwenjs/core/system'
 import { useKeyboard, Keys } from '@gwenjs/input'
 import { usePrefab } from '@gwenjs/core/actor'
 import { BulletPrefab } from '../prefabs/Bullet'
-import { Position, Velocity, Shooter, PlayerTag, Score, Size } from '../components/Game'
+import { Position, Velocity, Shooter, PlayerTag, Size } from '../components/Game'
 
 const PLAYER_SPEED = 280
 const CANVAS_W = 800
@@ -126,14 +136,13 @@ const CANVAS_H = 600
 export const InputSystem = defineSystem(function InputSystem() {
   const bullet = usePrefab(BulletPrefab)
   const kb = useKeyboard()
-  const players = useQuery([Position, Velocity, Shooter, PlayerTag, Score, Size])
+  const players = useQuery([Position, Velocity, Shooter, PlayerTag, Size])
 
   onUpdate((dt) => {
     for (const chunk of players) {
       const pos = chunk.get(Position)
       const vel = chunk.get(Velocity)
       const shooter = chunk.get(Shooter)
-      const score = chunk.get(Score)
       const size = chunk.get(Size)
 
       for (let row = 0; row < chunk.count; row += 1) {
@@ -160,11 +169,6 @@ export const InputSystem = defineSystem(function InputSystem() {
         const newTimer = shooter.timer[row] - dt
         const canFire = kb.isPressed(Keys.Space) && newTimer <= 0
         shooter.timer[row] = canFire ? shooter.cooldown[row] : Math.max(newTimer, -1)
-
-        // Invincibility countdown
-        if (score.invincible[row] > 0) {
-          score.invincible[row] = Math.max(0, score.invincible[row] - dt)
-        }
 
         // spawn() is queued by core and runs when the loop ends.
         if (canFire) {
