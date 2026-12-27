@@ -31,7 +31,7 @@ export function gwenConfigTemplate(modules: string[] = []): string {
   return `import { defineConfig } from '@gwenjs/app'${imports}
 
 export default defineConfig({
-  engine: { maxEntities: 2_000, targetFPS: 60 },
+  engine: { maxEntities: 2_000 },
   mainScene: 'Menu',
   modules: [${modulesBlock}
   ],

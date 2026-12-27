@@ -167,7 +167,9 @@ export const InputSystem = defineSystem(function InputSystem() {
 
         // Weapon cooldown
         const newTimer = shooter.timer[row] - dt
-        const canFire = kb.isPressed(Keys.Space) && newTimer <= 0
+        // A press shorter than a step is never \`isPressed\`: \`isJustPressed\` sees it.
+        const trigger = kb.isPressed(Keys.Space) || kb.isJustPressed(Keys.Space)
+        const canFire = trigger && newTimer <= 0
         shooter.timer[row] = canFire ? shooter.cooldown[row] : Math.max(newTimer, -1)
 
         // spawn() is queued by core and runs when the loop ends.
