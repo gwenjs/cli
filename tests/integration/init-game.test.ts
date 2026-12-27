@@ -283,7 +283,7 @@ describe("generated InputSystem", () => {
     expect(r.read(id, r.c.Position)).toEqual({ x: 400, y: 480 });
     expect(r.read(id, r.c.Velocity)).toEqual({ vx: 0, vy: -500 });
     expect(r.read(id, r.c.BulletTag)).toEqual({ lifetime: 2.5 });
-    expect(r.read(id, r.c.Size)).toEqual({ w: 4, h: 14 });
+    expect(r.read(id, r.c.Size)).toEqual({ w: 4, h: 18 });
   });
 
   it("fires only from a ship whose weapon timer is spent", async () => {

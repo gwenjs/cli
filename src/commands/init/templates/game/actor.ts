@@ -8,24 +8,16 @@
  * @returns The TypeScript source string (with trailing newline).
  */
 export function playerActorTemplate(): string {
-  return `import { defineActor, onStart, useTransform } from '@gwenjs/core/actor'
+  return `import { defineActor } from '@gwenjs/core/actor'
 import { PlayerPrefab } from '../prefabs/Player'
 
 /**
  * The player ship actor — a singleton instance managed by the engine.
  *
  * Spawn once per scene with \`useActor(PlayerActor).spawnOnce({ x, y })\`.
- * The actor sets its initial world position via the transform handle.
+ * The prefab writes Position from the spawn props, so the factory has nothing to set up.
  */
-export const PlayerActor = defineActor(PlayerPrefab, (props: { x: number; y: number }) => {
-  const transform = useTransform()
-
-  onStart(() => {
-    transform.setPosition(props.x, props.y)
-  })
-
-  return {}
-})
+export const PlayerActor = defineActor(PlayerPrefab, () => ({}))
 `;
 }
 
@@ -35,7 +27,7 @@ export const PlayerActor = defineActor(PlayerPrefab, (props: { x: number; y: num
  * @returns The TypeScript source string (with trailing newline).
  */
 export function asteroidActorTemplate(): string {
-  return `import { defineActor, onStart, useTransform } from '@gwenjs/core/actor'
+  return `import { defineActor } from '@gwenjs/core/actor'
 import { AsteroidPrefab } from '../prefabs/Asteroid'
 
 /**
@@ -43,18 +35,8 @@ import { AsteroidPrefab } from '../prefabs/Asteroid'
  *
  * Spawn with \`useActor(AsteroidActor).spawn({ x, y, radius, speedX, speedY, rotSpeed })\`.
  * Each call creates an independent entity that falls down the screen.
+ * The prefab writes the spawn props into its components.
  */
-export const AsteroidActor = defineActor(
-  AsteroidPrefab,
-  (props: { x: number; y: number; radius: number; speedX: number; speedY: number; rotSpeed: number }) => {
-    const transform = useTransform()
-
-    onStart(() => {
-      transform.setPosition(props.x, props.y)
-    })
-
-    return {}
-  }
-)
+export const AsteroidActor = defineActor(AsteroidPrefab, () => ({}))
 `;
 }

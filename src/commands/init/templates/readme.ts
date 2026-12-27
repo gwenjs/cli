@@ -1,3 +1,5 @@
+import { DEFAULT_PORT_DEV } from "../../../utils/constants.js";
+
 /**
  * Template factory for the scaffolded project's `README.md`.
  *
@@ -24,7 +26,7 @@ export function readmeTemplate(name: string, { input = true }: { input?: boolean
 
 `
     : "";
-  const inputLine = input ? "│   ├── input.ts         # Player input → velocity + shooting\n" : "";
+  const inputLine = input ? "│   ├── Input.ts         # Player input → velocity + shooting\n" : "";
   return `# ${name}
 
 A game built with the [GWEN Engine](https://github.com/gwenjs/gwen) — a hybrid Rust/WASM + TypeScript 2D/3D web game engine.
@@ -36,7 +38,7 @@ pnpm install
 pnpm dev
 \`\`\`
 
-Open **http://localhost:5173** and you'll see the **Starfield Shooter** landing game running immediately.
+Open **http://localhost:${DEFAULT_PORT_DEV}**. A menu with a START button comes first: press it to play the **Starfield Shooter** landing game.
 
 ${controls}## Commands
 
@@ -55,13 +57,15 @@ ${controls}## Commands
 \`\`\`
 src/
 ├── components/
-│   └── game.ts          # ECS component definitions
+│   └── Game.ts          # ECS component definitions
+├── prefabs/             # Component layouts; init writes Position from the spawn props
+├── actors/              # The player ship and the asteroids
 ├── systems/
-│   ├── movement.ts      # Entity movement (position += velocity × dt)
-${inputLine}│   ├── collision.ts     # Bullet × asteroid AABB hit detection
-│   └── spawn.ts         # Periodic asteroid spawner
-└── scenes/
-    └── game.ts          # Scene wiring all systems together
+│   ├── Movement.ts      # Entity movement (Position += Velocity × dt)
+${inputLine}│   ├── Collision.ts     # Bullet × asteroid AABB hit detection
+│   ├── Spawn.ts         # Periodic asteroid spawner
+│   └── Render.ts        # Draws every entity from its Position
+└── scenes/              # ${input ? "Menu, Game and the pause overlay" : "Menu and Game"}
 gwen.config.ts           # Engine configuration (renderer, plugins, modules)
 \`\`\`
 

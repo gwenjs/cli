@@ -308,6 +308,11 @@ describe("asteroidPrefabTemplate", () => {
     expect(src).toContain("Velocity");
     expect(src).toContain("AsteroidTag");
   });
+
+  it("accepts spawn props for position and velocity", () => {
+    const src = asteroidPrefabTemplate();
+    for (const prop of ["radius", "speedX", "speedY", "rotSpeed"]) expect(src).toContain(prop);
+  });
 });
 
 describe("playerActorTemplate", () => {
@@ -333,21 +338,10 @@ describe("asteroidActorTemplate", () => {
     expect(src).toContain("../prefabs/Asteroid");
   });
 
-  it("accepts spawn props for position and velocity", () => {
+  it("leaves the position to the prefab init: one place, no transform write", () => {
     const src = asteroidActorTemplate();
-    expect(src).toContain("radius");
-    expect(src).toContain("speedX");
-    expect(src).toContain("speedY");
-    expect(src).toContain("rotSpeed");
-  });
-
-  it("uses useTransform and onStart to set initial position from props", () => {
-    const src = asteroidActorTemplate();
-    expect(src).toContain("useTransform");
-    expect(src).toContain("onStart");
-    expect(src).toContain("setPosition");
-    expect(src).toContain("props.x");
-    expect(src).toContain("props.y");
+    expect(src).not.toContain("useTransform");
+    expect(src).not.toContain("setPosition");
   });
 });
 
@@ -371,7 +365,7 @@ describe("readmeTemplate", () => {
   it("documents no controls when the game has no input", () => {
     const md = readmeTemplate("game", { input: false });
     expect(md.toLowerCase()).not.toContain("arrow");
-    expect(md).not.toContain("input.ts");
+    expect(md).not.toContain("Input.ts");
   });
 
   it("gives the port of gwen dev and says the START menu comes first", () => {
