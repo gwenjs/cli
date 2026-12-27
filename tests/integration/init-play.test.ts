@@ -30,6 +30,7 @@ declare global {
   interface Window {
     __pending: () => number;
     __frame: (ms: number) => Promise<void>;
+    __wait: (ms: number) => void;
   }
 }
 
@@ -140,6 +141,10 @@ async function play(entry: Served, seed = 12345) {
         channel.port2.postMessage(0);
       });
     window.__pending = () => callbacks.size;
+    // Time that passes with no picture: a key can land anywhere between two pictures.
+    window.__wait = (ms) => {
+      now += ms;
+    };
     window.__frame = async (ms: number) => {
       now += ms;
       const all = [...callbacks.values()];
@@ -373,6 +378,99 @@ describe("the played starter with its input module", () => {
       }, FRAME_MS);
       expect(outcome.seenTouching).toBe(0);
       expect(outcome.score).toBeGreaterThanOrEqual(100);
+    },
+  );
+});
+
+describe("the played starter at the rate of the screen", () => {
+  let entry: Served;
+  beforeAll(async () => {
+    entry = await serve(true);
+  }, 240_000);
+
+  it.each([60, 75, 144, 240])(
+    "draws one picture per picture of a %i Hz screen and runs 60 steps in one second, nothing set",
+    { timeout: 60_000 },
+    async (screen) => {
+      const { page } = await play(entry);
+      const outcome = await page.evaluate(async (hz) => {
+        // The render system makes a new ship element at each picture it draws. With the right key
+        // held, the ship moves by 280 / 60 px at each step.
+        const ship = () =>
+          [...(document.getElementById("gwen-game-root")?.children ?? [])].find(
+            (c): c is HTMLElement =>
+              c instanceof HTMLElement && c.style.background === "rgb(79, 255, 176)",
+          );
+        const left = (el: HTMLElement | undefined) => parseFloat(el?.style.left ?? "");
+        // Start half a step after a step: the second then holds 60 whole steps, and a rounding of the
+        // clock cannot move one across its ends.
+        await window.__frame(1000 / 120);
+        window.dispatchEvent(new KeyboardEvent("keydown", { code: "ArrowRight" }));
+        let pictures = 0;
+        let steps = 0;
+        const moves = new Set<string>();
+        let last = ship();
+        for (let i = 0; i < hz; i += 1) {
+          await window.__frame(1000 / hz);
+          const next = ship();
+          if (next !== last) pictures += 1;
+          const move = left(next) - left(last);
+          if (move !== 0) {
+            steps += 1;
+            moves.add(move.toFixed(1));
+          }
+          last = next;
+        }
+        return { pictures, steps, moves: [...moves] };
+      }, screen);
+      expect(outcome).toEqual({ pictures: screen, steps: 60, moves: ["4.7"] });
+    },
+  );
+
+  it.each([60, 144])(
+    "fires exactly one bullet for a Space shorter than a step, wherever it lands (%i Hz)",
+    { timeout: 120_000 },
+    async (screen) => {
+      const { page } = await play(entry);
+      const outcome = await page.evaluate(async (hz) => {
+        const period = 1000 / hz;
+        const key = (type: string) =>
+          window.dispatchEvent(new KeyboardEvent(type, { code: "Space" }));
+        const bullets = () =>
+          [...(document.getElementById("gwen-game-root")?.children ?? [])].filter(
+            (c) => c instanceof HTMLElement && c.style.background === "rgb(255, 230, 0)",
+          ).length;
+        // The asteroids fall on the sides, away from the ship: none can take a bullet at the muzzle.
+        Math.random = () => 0;
+        const fired: number[] = [];
+        const delays: number[] = [];
+        // At 144 Hz twelve pictures hold five steps, then the pattern starts again.
+        for (const at of [0.1, 0.5, 0.9]) {
+          for (let phase = 0; phase < 12; phase += 1) {
+            window.__wait(period * at);
+            key("keydown");
+            window.__wait(period * 0.05);
+            key("keyup");
+            await window.__frame(period * (0.95 - at));
+            // Half a second: a second shot (cooldown 0.22 s) would be drawn with the first one.
+            let most = bullets();
+            let delay = most > 0 ? 0 : -1;
+            for (let i = 1; i < hz / 2; i += 1) {
+              await window.__frame(period);
+              most = Math.max(most, bullets());
+              if (delay < 0 && most > 0) delay = i;
+            }
+            fired.push(most);
+            delays.push(delay);
+            // The bullet leaves the screen. 12 n + 1 pictures a round: the next one is a phase later.
+            for (let i = hz / 2; i < hz * 2 + 1; i += 1) await window.__frame(period);
+          }
+        }
+        return { fired, delays: [...new Set(delays)].sort() };
+      }, screen);
+      expect(outcome.fired).toEqual(Array.from({ length: 36 }, () => 1));
+      // At 144 Hz a step comes every 2 or 3 pictures: a press waits for 0, 1 or 2 pictures with no step.
+      expect(outcome.delays).toEqual(screen === 60 ? [0] : [0, 1, 2]);
     },
   );
 });
