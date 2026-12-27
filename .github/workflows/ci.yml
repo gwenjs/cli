@@ -85,6 +85,7 @@ jobs:
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
             --publish https://github.com/gwenjs/input \
             --cmd "pnpm add -D @gwenjs/input" \
+            --cmd "pnpm exec playwright install --with-deps chromium" \
             --cmd "pnpm lint" --cmd "pnpm format:check" --cmd "pnpm build" \
             --cmd "pnpm typecheck" --cmd "pnpm test"
 
