@@ -8,6 +8,7 @@
  *      and assert the generated file tree.
  */
 
+import { DEFAULT_PORT_DEV } from "../../src/utils/constants.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -371,6 +372,18 @@ describe("readmeTemplate", () => {
     const md = readmeTemplate("game", { input: false });
     expect(md.toLowerCase()).not.toContain("arrow");
     expect(md).not.toContain("input.ts");
+  });
+
+  it("gives the port of gwen dev and says the START menu comes first", () => {
+    const md = readmeTemplate("game");
+    expect(md).toContain(`http://localhost:${DEFAULT_PORT_DEV}`);
+    expect(md).not.toContain("5173");
+    expect(md).toContain("START");
+  });
+
+  it("names no pause overlay when the game has no input", () => {
+    expect(readmeTemplate("game", { input: false }).toLowerCase()).not.toContain("pause");
+    expect(readmeTemplate("game").toLowerCase()).toContain("pause");
   });
 
   it("documents a module as an imported value, not its name", () => {
