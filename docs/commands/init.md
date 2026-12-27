@@ -42,16 +42,27 @@ my-game/
 ├── README.md
 └── src/
     ├── components/
-    │   └── game.ts
+    │   └── Game.ts
+    ├── actors/
+    │   ├── Player.ts
+    │   └── Asteroid.ts
+    ├── prefabs/
+    │   ├── Player.ts
+    │   ├── Asteroid.ts
+    │   └── Bullet.ts
     ├── systems/
-    │   ├── movement.ts
-    │   ├── input.ts         # only when a module provides `input`
-    │   ├── collision.ts
-    │   ├── spawn.ts
-    │   └── render.ts
+    │   ├── Movement.ts
+    │   ├── Input.ts         # only when a module provides `input`
+    │   ├── Collision.ts
+    │   ├── Spawn.ts
+    │   └── Render.ts
     └── scenes/
-        └── game.ts
+        ├── MenuScene.ts
+        ├── GameScene.ts
+        └── PauseScene.ts    # only when a module provides `input`
 ```
+
+The game keeps one position per entity: the `Position` component. The prefab `init` writes it from the spawn props, the systems move it and `Render.ts` draws from it.
 
 ## Examples
 
