@@ -67,9 +67,19 @@ describe("CLI config validation through @gwenjs/app", () => {
     expect(loaded.error).toMatchObject({
       code: "APP:CONFIG_INVALID",
       message: expect.stringContaining(
-        '"engine.targetFPS" expected a number in [1, 300], received 500',
+        '"engine.targetFPS" expected 0 or a number in [1, 300], received 500',
       ),
     });
+  });
+
+  it("targetFPS 0 loads as no limit, and 0.5 and -1 reject", async () => {
+    const none = await load("export default { engine: { targetFPS: 0 } };");
+    expect(none.error).toBeUndefined();
+    expect(none.value?.config.engine.targetFPS).toBe(0);
+    for (const value of [0.5, -1]) {
+      const below = await load(`export default { engine: { targetFPS: ${value} } };`);
+      expect(below.error).toMatchObject({ code: "APP:CONFIG_INVALID" });
+    }
   });
 
   it("targetFPS 300 loads and 301 rejects", async () => {
