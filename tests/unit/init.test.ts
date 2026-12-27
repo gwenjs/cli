@@ -269,6 +269,10 @@ describe("gwenConfigTemplate", () => {
     expect(src).toContain("@gwenjs/physics2d");
   });
 
+  it("writes no rate: a new game draws at the rate of the screen", () => {
+    expect(gwenConfigTemplate()).not.toMatch(/targetFPS|physicsHz|maxCatchupSteps/);
+  });
+
   it("generates valid TypeScript (no unmatched braces)", () => {
     const src = gwenConfigTemplate();
     const opens = (src.match(/\{/g) ?? []).length;
@@ -679,7 +683,7 @@ import input from '@gwenjs/input/module'
 import physics2d from '@gwenjs/physics2d/module'
 
 export default defineConfig({
-  engine: { maxEntities: 2_000, targetFPS: 60 },
+  engine: { maxEntities: 2_000 },
   mainScene: 'Menu',
   modules: [
     input(),
