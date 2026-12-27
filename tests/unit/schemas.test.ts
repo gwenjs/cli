@@ -33,7 +33,13 @@ describe("loadGwenConfig resolves through @gwenjs/app", () => {
     writeConfig(dir, "export default {};", "gwen.config.ts");
     const loaded = await settle(loadGwenConfig(dir));
     expect(loaded.error).toBeUndefined();
-    expect(loaded.value?.config.engine).toEqual({ ...ENGINE_DEFAULTS, variant: "light" });
+    expect(loaded.value?.config.engine).toEqual({
+      ...ENGINE_DEFAULTS,
+      targetFPS: 0,
+      physicsHz: 60,
+      maxCatchupSteps: 4,
+      variant: "light",
+    });
     expect(loaded.value?.config.modules).toEqual([]);
   });
 
