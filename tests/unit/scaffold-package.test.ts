@@ -210,7 +210,7 @@ describe("packageJsonTemplate", () => {
       "@gwenjs/core": "1.0.0-alpha.0",
       "@gwenjs/kit": "1.0.0-alpha.0",
       "@gwenjs/plugin-conformance": "1.0.0-alpha.0",
-      "@gwenjs/schema": "0.1.1",
+      "@gwenjs/schema": "1.0.0-alpha.0",
     });
   });
 

@@ -46,11 +46,11 @@ export const FRAMEWORK_DEV_PINS = {
   "@gwenjs/kit": "1.0.0-alpha.0",
   "@gwenjs/plugin-conformance": "1.0.0-alpha.0",
   "@gwenjs/renderer-core": "1.0.0-alpha.0",
-  "@gwenjs/schema": "0.1.1",
+  "@gwenjs/schema": "1.0.0-alpha.0",
 } as const;
 
-/** Peer range of `@gwenjs/schema`: it is versioned apart from core, kit and renderer-core. */
-export const SCHEMA_PEER_RANGE = "^0.1.1";
+/** Peer range of `@gwenjs/schema`: it is versioned with core. */
+export const SCHEMA_PEER_RANGE = "^1.0.0-alpha.0";
 
 function statement(line: string): string {
   return line.replace(/;$/, "");

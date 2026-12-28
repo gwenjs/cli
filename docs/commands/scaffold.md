@@ -14,7 +14,7 @@ Scaffold a community plugin package for the GWEN ecosystem.
 
 Generate a complete community plugin package in a new `<name>/` directory. Includes TypeScript config, Vite build setup, plugin factory, composable, type augmentation, build-time module, a conformance test, `README.md`, `LICENSE` (MIT) and `public-api.snap.json`.
 
-The package declares `@gwenjs/core`, `@gwenjs/kit` and `@gwenjs/schema` as peer dependencies (renderer: also `@gwenjs/renderer-core`), never as dependencies. Each is pinned to an exact version in `devDependencies`. `@gwenjs/schema` keeps its own range (`^0.1.1`): `--gwen-version` applies to the other peers. The conformance check compares the declared peer ranges by strict string equality, so a custom `--gwen-version` fails its `PEER_RANGE` check unless it is the range the check expects.
+The package declares `@gwenjs/core`, `@gwenjs/kit` and `@gwenjs/schema` as peer dependencies (renderer: also `@gwenjs/renderer-core`), never as dependencies. Each is pinned to an exact version in `devDependencies`. `@gwenjs/schema` is versioned with core, and its range is always `^1.0.0-alpha.0`: `--gwen-version` applies to the other peers. The conformance check compares the declared peer ranges by strict string equality, so a custom `--gwen-version` fails its `PEER_RANGE` check unless it is the range the check expects.
 
 A kit can bring the package: `sideEffects` is `false`, so a game that does not use it holds none of its code, and `./module` exports the type of its options (`<Name>Config`, renderer: `<Name>Options`).
 
