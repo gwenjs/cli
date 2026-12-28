@@ -1211,9 +1211,9 @@ describe("generateFiles integration — renderer mode", () => {
     }
     const read = (name: string, file: string) => fs.readFile(path.join(tmpDir, name, file), "utf8");
     const rendererPkg = JSON.parse(await read("pkg-renderer", "package.json"));
-    expect(await read("pkg-renderer", "vitest.config.ts")).toContain("environment: 'happy-dom'");
+    expect(await read("pkg-renderer", "vitest.config.ts")).toContain('environment: "happy-dom"');
     expect(rendererPkg.devDependencies["happy-dom"]).toBeDefined();
-    expect(await read("pkg-standard", "vitest.config.ts")).toContain("environment: 'node'");
+    expect(await read("pkg-standard", "vitest.config.ts")).toContain('environment: "node"');
   });
 
   it("the renderer template peers on @gwenjs/renderer-core and never lists it under dependencies", async () => {
@@ -1245,6 +1245,20 @@ describe("generateFiles integration — renderer mode", () => {
     const pins = Object.entries(pkg.devDependencies).filter(([key]) => key.startsWith("@gwenjs/"));
     const packages = ["core", "kit", "plugin-conformance", "schema", "renderer-core", "vite"];
     expect(pins).toEqual(packages.map((name) => [`@gwenjs/${name}`, "1.0.0-alpha.0"]));
+  });
+
+  it("asks for the oxfmt of the CLI, which formats the files", async () => {
+    const cli = JSON.parse(await fs.readFile("package.json", "utf8"));
+    const pkg = JSON.parse(finalizeTemplate(packageJsonTemplate("audio", "^1.2.3")));
+    expect(pkg.devDependencies.oxfmt).toBe(cli.dependencies.oxfmt);
+  });
+
+  it("writes nothing when the formatter cannot read a file", async () => {
+    const options = { gwenVersion: "^1.2.3", type: "standard", withCi: true, withDocs: true } as const;
+    await expect(generateFiles({ name: "it's", ...options }, tmpDir)).rejects.toThrow(
+      /^the code for this name is not valid, in .*\.ts: /,
+    );
+    expect(await fs.readdir(tmpDir)).toEqual([]);
   });
 
   it("standard mode does not generate renderer-service.ts or conformance test", async () => {
