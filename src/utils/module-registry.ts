@@ -53,11 +53,21 @@ export interface GwenModule {
   version?: string;
 }
 
-/** A named list of modules `gwen init` installs together. */
+/** An npm package whose `template/` folder is the project `gwen init` writes. */
+export interface PresetTemplate {
+  /** npm name. It need not be a registry entry. */
+  npm: string;
+  /** npm range. */
+  version: string;
+}
+
+/** A named list of modules `gwen init` installs together, or a template. */
 export interface GwenPreset {
   name: string;
-  /** `npm` names of registry entries. */
+  /** `npm` names of registry entries. With a template, the modules to add to it: may be empty. */
   modules: string[];
+  /** The project to write instead of the starter game. */
+  template?: PresetTemplate;
 }
 
 /** The registry as the commands read it: presets and the active modules. */
