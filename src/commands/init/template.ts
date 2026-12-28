@@ -102,7 +102,7 @@ async function fetchTemplate(
   return source;
 }
 
-/** Gives the template its name, and the modules it does not have yet. */
+/** Gives the template its name, its `.gitignore`, and the modules it does not have yet. */
 async function adaptTemplate(source: string, { name, modules }: TemplateProject): Promise<void> {
   const pkg = await readPackageJSON(source);
   const present = { ...pkg.dependencies, ...pkg.devDependencies };
@@ -113,6 +113,9 @@ async function adaptTemplate(source: string, { name, modules }: TemplateProject)
   }
   const text = `${JSON.stringify(adapted, null, 2)}\n`;
   await fs.writeFile(path.join(source, "package.json"), text, "utf8");
+  // npm never packs a `.gitignore`: a template carries it under another name.
+  const gitignore = path.join(source, "_gitignore");
+  if (fsSync.existsSync(gitignore)) await fs.rename(gitignore, path.join(source, ".gitignore"));
   for (const npm of Object.keys(modules)) {
     try {
       await appendModuleToConfig(npm, { configPath: path.join(source, "gwen.config.ts") });
