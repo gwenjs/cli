@@ -3,8 +3,9 @@
  * npm package. The `npm` is real, and installs a fixture package from a registry on this machine.
  */
 
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -43,6 +44,16 @@ const TEMPLATE = {
   "template/src/scenes/Level1.ts": "export const level = 1;\n",
   "template/src/assets/hero.png": PICTURE,
 };
+/** Enough files for a signal to arrive while they are written. */
+const BIG_TEMPLATE = {
+  ...TEMPLATE,
+  ...Object.fromEntries(
+    Array.from({ length: 3000 }, (_, i) => [
+      `template/src/levels/${i}.ts`,
+      `export default ${i};\n`,
+    ]),
+  ),
+};
 const kit = (files: FixturePackage["files"]): FixturePackage => ({
   name: "@acme/kit",
   version: "0.1.3",
@@ -64,6 +75,7 @@ let tmp: string;
 let registryDir: string;
 let npm: NpmRegistry | undefined;
 let errors: string[];
+let command: ChildProcess | undefined;
 let prompt: MockInstance<typeof consola.prompt>;
 let originalCwd: string;
 
@@ -82,6 +94,27 @@ const init = (args: { modules?: string; preset?: string } = {}) =>
     cmd: initCommand,
     rawArgs: [],
   });
+
+/** The temporary folders of `init`: another tool can write its own in `tmp`. */
+const ours = async () =>
+  (await fs.readdir(tmp)).filter((file) => file.startsWith("gwen-template-"));
+
+/** How many files `dir` holds. Files can come and go meanwhile. */
+const count = async (dir: string) => (await walk(dir).catch(() => [])).length;
+
+async function until(ready: () => Promise<boolean>): Promise<void> {
+  while (!(await ready())) await new Promise((resolve) => setTimeout(resolve, 2));
+}
+
+/** Starts the real command in its own process. Gives its end. */
+function startInit(): Promise<unknown> {
+  const bin = path.join(originalCwd, "bin.js");
+  command = spawn(process.execPath, [bin, "init", "game", "--preset", "platformer"], {
+    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1" },
+    stdio: "ignore",
+  });
+  return once(command, "exit");
+}
 
 /** Runs `init` and gives the exit code of the process it asks for. */
 const exitCodeOf = (run: Promise<void>) =>
@@ -138,6 +171,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  command?.kill("SIGKILL");
+  command = undefined;
   process.chdir(originalCwd);
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -274,31 +309,47 @@ describe("gwen init with a template", () => {
     expect(await fs.readdir(tmp)).toEqual([]);
   });
 
-  it("removes the temporary folder when the user stops the command", async () => {
+  it("removes the temporary folder when the user stops the command while npm waits", async () => {
     const silent = await serveSilence();
     npm = silent;
     route(silent.url);
-    const bin = path.join(originalCwd, "bin.js");
-    const child = spawn(process.execPath, [bin, "init", "game", "--preset", "platformer"], {
-      env: { ...process.env, GWEN_CLI_FORCE_JITI: "1" },
-      stdio: "ignore",
-    });
-    const ended = once(child, "exit");
+    const ended = startInit();
     await silent.asked;
-    const ours = async () =>
-      (await fs.readdir(tmp)).filter((file) => file.startsWith("gwen-template-"));
     expect(await ours()).toHaveLength(1);
-    child.kill("SIGINT");
+    command?.kill("SIGINT");
     await ended;
     expect(await ours()).toEqual([]);
     expect(await fs.readdir(work)).toEqual([]);
   }, 30_000);
 
+  it("removes the temporary folder when the user stops the command while npm writes", async () => {
+    await serve(BIG_TEMPLATE);
+    const ended = startInit();
+    await until(async () => {
+      const [folder] = await ours();
+      return folder !== undefined && (await count(path.join(tmp, folder))) > 100;
+    });
+    command?.kill("SIGINT"); // Only this process gets it: npm goes on by itself.
+    await ended;
+    expect(await ours()).toEqual([]);
+    expect(await fs.readdir(work)).toEqual([]);
+  }, 30_000);
+
+  it("writes the whole project when the user stops the command during the copy", async () => {
+    await serve(BIG_TEMPLATE);
+    const ended = startInit();
+    await until(async () => (await fs.readdir(work)).length > 0);
+    command?.kill("SIGINT");
+    await ended;
+    expect(await count(path.join(work, "game"))).toBe(Object.keys(BIG_TEMPLATE).length);
+    expect(await ours()).toEqual([]);
+  }, 30_000);
+
   it("removes a project that it could only write in part", async () => {
     await serve(TEMPLATE);
-    vi.spyOn(fs, "cp").mockImplementation(async (_source, target) => {
-      await fs.mkdir(String(target));
-      await fs.writeFile(path.join(String(target), "package.json"), "{}");
+    vi.spyOn(fsSync, "cpSync").mockImplementation((_source, target) => {
+      fsSync.mkdirSync(target);
+      fsSync.writeFileSync(path.join(String(target), "package.json"), "{}");
       throw new Error("ENOSPC: no space left on device");
     });
     expect(await exitCodeOf(init())).toBe(`exit ${ExitCode.ERROR_UNKNOWN}`);
