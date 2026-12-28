@@ -91,7 +91,7 @@ async function fetchTemplate(
   const result = await child;
   if (result.failed) {
     if (result.code === "ENOENT") throw new Error("npm did not start (is it installed?)");
-    const code = /npm error code (\w+)/.exec(result.stderr)?.[1];
+    const code = /npm error code (\w+)/.exec(result.stderr)?.[1] ?? result.code;
     throw new Error(`npm install ${spec} failed (${code ?? result.stderr.split("\n")[0]})`);
   }
   const source = path.join(tmp, "node_modules", npm, "template");
