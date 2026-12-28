@@ -3,7 +3,8 @@
  * npm package. The `npm` is real, and installs a fixture package from a registry on this machine.
  */
 
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +16,7 @@ import { ExitCode } from "../../src/utils/constants.js";
 import { logger } from "../../src/utils/logger.js";
 import {
   serveNpmPackage,
+  serveSilence,
   writePackage,
   type FixturePackage,
   type NpmRegistry,
@@ -44,7 +46,16 @@ const TEMPLATE = {
 const kit = (files: FixturePackage["files"]): FixturePackage => ({
   name: "@acme/kit",
   version: "0.1.3",
-  files: { "index.js": "export {};\n", ...files },
+  manifest: {
+    // Nothing of the package runs, and a peer that no registry has is not asked for.
+    scripts: { install: "node mark.cjs" },
+    hasInstallScript: true,
+    peerDependencies: { "@acme/not-published": "^1.0.0" },
+  },
+  files: {
+    "mark.cjs": "require('node:fs').writeFileSync(process.env.INIT_TEMPLATE_MARK, '')",
+    ...files,
+  },
 });
 
 let root: string;
@@ -99,6 +110,11 @@ beforeEach(async () => {
     presets: [
       { name: "default", modules: ["@gwenjs/input"] },
       { name: "platformer", modules: [], template: { npm: "@acme/kit", version: "^0.1.0" } },
+      {
+        name: "with-alpha",
+        modules: ["@fixture/alpha"],
+        template: { npm: "@acme/kit", version: "^0.1.0" },
+      },
     ],
     modules: [
       entry("input", { npm: "@gwenjs/input", provides: ["input"], version: "^0.1.0" }),
@@ -110,6 +126,7 @@ beforeEach(async () => {
   vi.stubEnv("TMPDIR", tmp);
   vi.stubEnv("NODE_DISABLE_COMPILE_CACHE", "1"); // npm would write its own cache there.
   vi.stubEnv("npm_config_cache", path.join(root, "npm-cache"));
+  vi.stubEnv("INIT_TEMPLATE_MARK", path.join(root, "install-script-ran"));
   errors = [];
   vi.spyOn(logger, "error").mockImplementation((...a: unknown[]) => {
     errors.push(a.map(String).join(" "));
@@ -150,6 +167,7 @@ describe("gwen init with a template", () => {
       PICTURE,
     );
     expect(prompt).not.toHaveBeenCalled();
+    expect(await fs.readdir(root)).not.toContain("install-script-ran");
     expect(await fs.readdir(tmp)).toEqual([]);
   });
 
@@ -168,6 +186,20 @@ describe("gwen init with a template", () => {
     expect(config).toContain("modules: [beta(), alpha(), input()]");
   });
 
+  it("adds the modules of the preset to the template", async () => {
+    await serve(TEMPLATE);
+    await init({ preset: "with-alpha" });
+    const game = path.join(work, "game");
+    const pkg: unknown = JSON.parse(await fs.readFile(path.join(game, "package.json"), "utf8"));
+    expect(pkg).toHaveProperty("dependencies", {
+      "@gwenjs/input": "~0.1.7",
+      "@fixture/alpha": "^0.4.0",
+    });
+    expect(await fs.readFile(path.join(game, "gwen.config.ts"), "utf8")).toContain(
+      "modules: [alpha(), input()]",
+    );
+  });
+
   it("writes in a folder that exists and is empty", async () => {
     await serve(TEMPLATE);
     await fs.mkdir(path.join(work, "game"));
@@ -181,15 +213,34 @@ describe("gwen init with a template", () => {
     await fs.writeFile(path.join(work, "game", "notes.txt"), "mine");
     expect(await exitCodeOf(init())).toBe(`exit ${ExitCode.ERROR_VALIDATION}`);
     expect(errors).toEqual([
-      '[GWEN:init] The folder "game" is not empty. Choose another name, or empty it first.',
+      '[GWEN:init] "game" exists and is not an empty folder. Choose another name, or empty it first.',
     ]);
     expect(await walk(work)).toEqual(["game/notes.txt"]);
     expect(requests).toEqual([]);
   });
 
+  it("refuses a file that has the name of the project", async () => {
+    await serve(TEMPLATE);
+    await fs.writeFile(path.join(work, "game"), "mine");
+    expect(await exitCodeOf(init())).toBe(`exit ${ExitCode.ERROR_VALIDATION}`);
+    expect(errors).toEqual([
+      '[GWEN:init] "game" exists and is not an empty folder. Choose another name, or empty it first.',
+    ]);
+    expect(await fs.readFile(path.join(work, "game"), "utf8")).toBe("mine");
+  });
+
+  it("says that npm did not start when it is not installed", async () => {
+    vi.stubEnv("PATH", tmp);
+    expect(await exitCodeOf(init())).toBe(`exit ${ExitCode.ERROR_UNKNOWN}`);
+    expect(errors).toEqual([
+      '[GWEN:init] Could not use the template of the preset "platformer": npm did not start (is it installed?). Nothing was written.',
+    ]);
+  });
+
   it("says which package it could not read when the network is cut, and writes nothing", async () => {
     const server = await serve(TEMPLATE);
     await server.close();
+    vi.stubEnv("npm_config_loglevel", "silent"); // npm still has to say why.
     expect(await exitCodeOf(init())).toBe(`exit ${ExitCode.ERROR_UNKNOWN}`);
     expect(errors).toEqual([
       '[GWEN:init] Could not use the template of the preset "platformer": npm install @acme/kit@^0.1.0 failed (ECONNREFUSED). Nothing was written.',
@@ -198,11 +249,14 @@ describe("gwen init with a template", () => {
     expect(await fs.readdir(tmp)).toEqual([]);
   }, 30_000);
 
-  it("refuses a package that has no template, and writes nothing", async () => {
-    await serve({});
+  it.each([
+    ["package.json", {}],
+    ["gwen.config.ts", { "template/package.json": "{}" }],
+  ])("refuses a package that has no template/%s, and writes nothing", async (missing, files) => {
+    await serve(files);
     expect(await exitCodeOf(init())).toBe(`exit ${ExitCode.ERROR_UNKNOWN}`);
     expect(errors).toEqual([
-      '[GWEN:init] Could not use the template of the preset "platformer": @acme/kit@^0.1.0 has no template/package.json. Nothing was written.',
+      `[GWEN:init] Could not use the template of the preset "platformer": @acme/kit@^0.1.0 has no template/${missing}. Nothing was written.`,
     ]);
     expect(await fs.readdir(work)).toEqual([]);
     expect(await fs.readdir(tmp)).toEqual([]);
@@ -213,10 +267,32 @@ describe("gwen init with a template", () => {
     expect(await exitCodeOf(init({ modules: "@fixture/alpha" }))).toBe(
       `exit ${ExitCode.ERROR_UNKNOWN}`,
     );
-    expect(errors.join("\n")).toContain("Could not find 'modules: ['");
+    expect(errors).toEqual([
+      '[GWEN:init] Could not use the template of the preset "platformer": @fixture/alpha cannot be added, template/gwen.config.ts has no "modules: []" array. Nothing was written.',
+    ]);
     expect(await fs.readdir(work)).toEqual([]);
     expect(await fs.readdir(tmp)).toEqual([]);
   });
+
+  it("removes the temporary folder when the user stops the command", async () => {
+    const silent = await serveSilence();
+    npm = silent;
+    route(silent.url);
+    const bin = path.join(originalCwd, "bin.js");
+    const child = spawn(process.execPath, [bin, "init", "game", "--preset", "platformer"], {
+      env: { ...process.env, GWEN_CLI_FORCE_JITI: "1" },
+      stdio: "ignore",
+    });
+    const ended = once(child, "exit");
+    await silent.asked;
+    const ours = async () =>
+      (await fs.readdir(tmp)).filter((file) => file.startsWith("gwen-template-"));
+    expect(await ours()).toHaveLength(1);
+    child.kill("SIGINT");
+    await ended;
+    expect(await ours()).toEqual([]);
+    expect(await fs.readdir(work)).toEqual([]);
+  }, 30_000);
 
   it("removes a project that it could only write in part", async () => {
     await serve(TEMPLATE);
@@ -248,8 +324,16 @@ describe("gwen init with a template", () => {
 const stack = execFileSync("npm", ["config", "get", "@gwenjs:registry"], {
   encoding: "utf8",
 }).trim();
+/** On a machine, the `.npmrc` can outlive the harness. In the CI, a registry that is down must fail. */
+const inStack =
+  stack.startsWith("http://127.0.0.1:") &&
+  (process.env["CI"] !== undefined ||
+    (await fetch(`${stack}-/ping`).then(
+      (response) => response.ok,
+      () => false,
+    )));
 
-describe.runIf(stack.startsWith("http://127.0.0.1:"))("on the registry of the stack", () => {
+describe.runIf(inStack)("on the registry of the stack", () => {
   it("writes the template of a package published there", async () => {
     const name = "@gwenjs/init-template-fixture";
     const version = `0.1.${Date.now()}`;

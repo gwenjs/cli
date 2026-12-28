@@ -8,7 +8,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -17,13 +17,15 @@ const run = promisify(execFile);
 export interface FixturePackage {
   name: string;
   version: string;
-  /** Path in the package -> content. `package.json` is written from `name` and `version`. */
+  /** More fields of `package.json`, that the registry serves too. */
+  manifest?: Record<string, unknown>;
+  /** Path in the package -> content, without `package.json`. */
   files: Record<string, string | Uint8Array>;
 }
 
 /** Writes the files of `pkg` in `dir`. */
 export async function writePackage(dir: string, pkg: FixturePackage): Promise<void> {
-  const manifest = JSON.stringify({ name: pkg.name, version: pkg.version });
+  const manifest = JSON.stringify({ ...pkg.manifest, name: pkg.name, version: pkg.version });
   for (const [file, content] of Object.entries({ "package.json": manifest, ...pkg.files })) {
     await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
     await fs.writeFile(path.join(dir, file), content);
@@ -54,7 +56,7 @@ export async function serveNpmPackage(workDir: string, pkg: FixturePackage): Pro
     requests.push(asked);
     if (asked === `/${pkg.name}`) {
       const dist = { tarball: `${url}tarball.tgz`, integrity };
-      const version = { name: pkg.name, version: pkg.version, dist };
+      const version = { ...pkg.manifest, name: pkg.name, version: pkg.version, dist };
       const packument = {
         name: pkg.name,
         "dist-tags": { latest: pkg.version },
@@ -67,17 +69,31 @@ export async function serveNpmPackage(workDir: string, pkg: FixturePackage): Pro
       res.writeHead(404, { "content-type": "application/json" }).end('{"error":"not found"}');
     }
   });
+  url = await listen(server);
+  return { url, requests, close: closer(server) };
+}
+
+/** A registry that takes the request and never answers. `asked` ends with the first request. */
+export async function serveSilence(): Promise<NpmRegistry & { asked: Promise<void> }> {
+  const requests: string[] = [];
+  let onRequest = (): void => undefined;
+  const asked = new Promise<void>((resolve) => (onRequest = resolve));
+  const server = createServer((req) => {
+    requests.push(req.url ?? "");
+    onRequest();
+  });
+  return { url: await listen(server), requests, asked, close: closer(server) };
+}
+
+async function listen(server: Server): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the registry has no port");
-  url = `http://127.0.0.1:${address.port}/`;
-  return {
-    url,
-    requests,
-    close: () =>
-      new Promise((resolve) => {
-        server.closeAllConnections();
-        server.close(() => resolve());
-      }),
-  };
+  return `http://127.0.0.1:${address.port}/`;
 }
+
+const closer = (server: Server) => (): Promise<void> =>
+  new Promise((resolve) => {
+    server.closeAllConnections();
+    server.close(() => resolve());
+  });
