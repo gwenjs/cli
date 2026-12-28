@@ -50,6 +50,9 @@ export const FRAMEWORK_DEV_PINS = {
   "@gwenjs/vite": "1.0.0-alpha.0",
 } as const;
 
+/** The range of the CLI itself, which formats the files: another version can want another format. */
+export const OXFMT_RANGE = "^0.80.0";
+
 /** Peer range of `@gwenjs/schema`: it is versioned with core. */
 export const SCHEMA_PEER_RANGE = "^1.0.0-alpha.0";
 
@@ -117,7 +120,7 @@ export function packageJsonTemplate(
           "vite-plugin-dts": "^4.0.0",
           vitest: "^4.0.0",
           oxlint: "latest",
-          oxfmt: "latest",
+          oxfmt: OXFMT_RANGE,
         },
       },
       null,
@@ -308,8 +311,6 @@ export function augmentTemplate(name: string, scope?: string): GeneratedTemplate
       `    '${name}': ${Pascal}Service`,
       "  }",
       "}",
-      "",
-      "export {}",
     ].join("\n"),
   );
 }
