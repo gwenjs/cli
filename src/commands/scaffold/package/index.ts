@@ -100,6 +100,7 @@ function buildPackageJson(
   if (type === "renderer") {
     base.peerDependencies["@gwenjs/renderer-core"] = gwenVersion;
     base.devDependencies["@gwenjs/renderer-core"] = FRAMEWORK_DEV_PINS["@gwenjs/renderer-core"];
+    base.devDependencies["@gwenjs/vite"] = FRAMEWORK_DEV_PINS["@gwenjs/vite"];
     base.devDependencies["happy-dom"] = "^21.0.4";
     base.gwen.provides = [`renderer:${name}`];
     base.gwen.requires = { services: ["layerManager"] };
@@ -135,10 +136,7 @@ export async function generateFiles(
     [path.join(outputDir, "tsconfig.json"), tsconfigTemplate()],
     [path.join(outputDir, "tsconfig.test.json"), tsconfigTestTemplate()],
     [path.join(outputDir, "vite.config.ts"), viteConfigTemplate()],
-    [
-      path.join(outputDir, "vitest.config.ts"),
-      vitestConfigTemplate(type === "renderer" ? "happy-dom" : "node"),
-    ],
+    [path.join(outputDir, "vitest.config.ts"), vitestConfigTemplate(type)],
     [path.join(outputDir, "README.md"), readmeTemplate(name, scope, type)],
     [path.join(outputDir, "LICENSE"), licenseTemplate(name, scope)],
     [path.join(outputDir, "public-api.snap.json"), publicApiSnapshotTemplate(name, type)],
@@ -272,6 +270,7 @@ export const scaffoldPackageCommand = defineCommand({
     logger.info(`  cd ${opts.name}`);
     logger.info("  pnpm install");
     if (opts.type === "renderer") {
+      logger.info("  pnpm build");
       logger.info("  pnpm test         — run the conformance suite");
     } else {
       logger.info("  pnpm dev");

@@ -16,6 +16,8 @@ Generate a complete community plugin package in a new `<name>/` directory. Inclu
 
 The package declares `@gwenjs/core`, `@gwenjs/kit` and `@gwenjs/schema` as peer dependencies (renderer: also `@gwenjs/renderer-core`), never as dependencies. Each is pinned to an exact version in `devDependencies`. `@gwenjs/schema` is versioned with core, and its range is always `^1.0.0-alpha.0`: `--gwen-version` applies to the other peers. The conformance check compares the declared peer ranges by strict string equality, so a custom `--gwen-version` fails its `PEER_RANGE` check unless it is the range the check expects.
 
+A renderer package also has `@gwenjs/vite` in `devDependencies`. Its `vitest.config.ts` uses `engineEntryAliases()`, and lets Vite load `@gwenjs/renderer-core`, which imports the engine as `#gwen/*`. Keep both when you edit this file: without them, `pnpm test` stops at `"#gwen/core" is not defined`.
+
 A kit can bring the package: `sideEffects` is `false`, so a game that does not use it holds none of its code, and `./module` exports the type of its options (`<Name>Config`, renderer: `<Name>Options`).
 
 Use `--renderer` (or select **Renderer package** interactively) to generate renderer-specific templates that implement the `RendererService` contract from `@gwenjs/renderer-core`.

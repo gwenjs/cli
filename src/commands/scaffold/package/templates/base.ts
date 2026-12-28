@@ -47,6 +47,7 @@ export const FRAMEWORK_DEV_PINS = {
   "@gwenjs/plugin-conformance": "1.0.0-alpha.0",
   "@gwenjs/renderer-core": "1.0.0-alpha.0",
   "@gwenjs/schema": "1.0.0-alpha.0",
+  "@gwenjs/vite": "1.0.0-alpha.0",
 } as const;
 
 /** Peer range of `@gwenjs/schema`: it is versioned with core. */
@@ -214,22 +215,34 @@ export function viteConfigTemplate(): GeneratedTemplate {
 }
 
 /**
- * Generates a basic vitest configuration file.
+ * Generates the vitest configuration file.
  *
- * @param environment - The vitest environment (`happy-dom` for a package that needs a DOM).
+ * A renderer needs a DOM, and Vite to load `@gwenjs/renderer-core`: its built files import the
+ * engine as `#gwen/<entry>`, an id that Node refuses and that `engineEntryAliases` resolves.
+ *
+ * @param type - The package type: `"standard"` or `"renderer"`.
  * @returns The content of `vitest.config.ts`.
  */
-export function vitestConfigTemplate(
-  environment: "node" | "happy-dom" = "node",
-): GeneratedTemplate {
+export function vitestConfigTemplate(type: PackageType = "standard"): GeneratedTemplate {
+  const renderer = type === "renderer";
   return codeTemplate(
     [
       statement(genImport("vitest/config", ["defineConfig"], knitworkOptions)),
+      ...(renderer
+        ? [statement(genImport("@gwenjs/vite", ["engineEntryAliases"], knitworkOptions))]
+        : []),
       "",
       "export default defineConfig({",
+      ...(renderer ? ["  resolve: { alias: engineEntryAliases() },"] : []),
       "  test: {",
-      `    environment: '${environment}',`,
+      `    environment: '${renderer ? "happy-dom" : "node"}',`,
       "    include: ['tests/**/*.test.ts'],",
+      ...(renderer
+        ? [
+            "    // Vite loads them, not Node: the aliases apply, and the tests share one copy of each package.",
+            "    server: { deps: { inline: ['@gwenjs/renderer-core', '@gwenjs/plugin-conformance'] } },",
+          ]
+        : []),
       "    typecheck: {",
       "      tsconfig: './tsconfig.test.json',",
       "    },",
