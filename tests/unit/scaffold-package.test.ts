@@ -1236,6 +1236,17 @@ describe("generateFiles integration — renderer mode", () => {
     expect(pkg.gwen.requires).toEqual({ services: ["layerManager"] });
   });
 
+  it("the renderer package pins every framework package at one exact version", async () => {
+    await generateFiles(
+      { name: "r", gwenVersion: "^1.2.3", type: "renderer", withCi: false, withDocs: false },
+      tmpDir,
+    );
+    const pkg = JSON.parse(await fs.readFile(path.join(tmpDir, "r", "package.json"), "utf8"));
+    const pins = Object.entries(pkg.devDependencies).filter(([key]) => key.startsWith("@gwenjs/"));
+    const packages = ["core", "kit", "plugin-conformance", "schema", "renderer-core", "vite"];
+    expect(pins).toEqual(packages.map((name) => [`@gwenjs/${name}`, "1.0.0-alpha.0"]));
+  });
+
   it("standard mode does not generate renderer-service.ts or conformance test", async () => {
     const { generateFiles } = await import("../../src/commands/scaffold/package/index.js");
     await generateFiles(
