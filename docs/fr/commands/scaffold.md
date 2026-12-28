@@ -14,7 +14,7 @@ Génère un package de plugin communautaire pour l'écosystème GWEN.
 
 Génère un package de plugin communautaire complet dans un nouveau répertoire `<nom>/`. Inclut la config TypeScript, le build Vite, le plugin, le composable, l'augmentation de types, le module de build, un test de conformance, `README.md`, `LICENSE` (MIT) et `public-api.snap.json`.
 
-Le package déclare `@gwenjs/core`, `@gwenjs/kit` et `@gwenjs/schema` en peer dependencies (renderer : aussi `@gwenjs/renderer-core`), jamais en dependencies. Chacun est épinglé à une version exacte dans `devDependencies`. `@gwenjs/schema` garde sa propre plage (`^0.1.1`) : `--gwen-version` s'applique aux autres peers. La conformance compare les plages de peers déclarées par égalité stricte de chaîne : un `--gwen-version` personnalisé échoue donc au contrôle `PEER_RANGE`, sauf s'il vaut la plage attendue par ce contrôle.
+Le package déclare `@gwenjs/core`, `@gwenjs/kit` et `@gwenjs/schema` en peer dependencies (renderer : aussi `@gwenjs/renderer-core`), jamais en dependencies. Chacun est épinglé à une version exacte dans `devDependencies`. `@gwenjs/schema` a la même version que core, et sa plage est toujours `^1.0.0-alpha.0` : `--gwen-version` s'applique aux autres peers. La conformance compare les plages de peers déclarées par égalité stricte de chaîne : un `--gwen-version` personnalisé échoue donc au contrôle `PEER_RANGE`, sauf s'il vaut la plage attendue par ce contrôle.
 
 Un kit peut apporter le package : `sideEffects` vaut `false`, donc un jeu qui ne l'utilise pas ne contient rien de son code, et `./module` exporte le type de ses options (`<Name>Config`, renderer : `<Name>Options`).
 
