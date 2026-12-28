@@ -102,8 +102,12 @@ const ours = async () =>
 /** How many files `dir` holds. Files can come and go meanwhile. */
 const count = async (dir: string) => (await walk(dir).catch(() => [])).length;
 
+/** Waits for `ready` while the command runs. */
 async function until(ready: () => Promise<boolean>): Promise<void> {
-  while (!(await ready())) await new Promise((resolve) => setTimeout(resolve, 2));
+  while (!(await ready())) {
+    if (command?.exitCode !== null) throw new Error("the command ended too early");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
 }
 
 /** Starts the real command in its own process. Gives its end. */

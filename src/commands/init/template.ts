@@ -5,14 +5,14 @@
  * the scopes and the token of the user apply. Nothing goes to the project before all is ready.
  */
 
-import { rmSync } from "node:fs";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { execa } from "execa";
 import { readPackageJSON } from "pkg-types";
 import { appendModuleToConfig } from "../../utils/config-writer.js";
 import type { PresetTemplate } from "../../utils/module-registry.js";
-import { execSafe } from "../../utils/processes.js";
 
 /** What `npm install` needs to fetch one package and run nothing of it. */
 const NPM_FLAGS = [
@@ -53,20 +53,25 @@ export async function isFreeFolder(dir: string): Promise<boolean> {
  * Writes the project of `template` in `project.projectDir`.
  *
  * @throws If the package or its template cannot be read, or a module cannot be added. Nothing is
- * left in the project folder then. The temporary folder is removed in every case: `exit` covers
- * Ctrl+C, that the CLI turns into `process.exit`.
+ * left in the project folder then. The temporary folder is removed in every case.
  */
 export async function writeTemplateProject(
   template: PresetTemplate,
   project: TemplateProject,
 ): Promise<void> {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-template-"));
-  const clean = (): void => rmSync(tmp, { recursive: true, force: true });
+  // Ctrl+C is a `process.exit` in this CLI: only synchronous work is done then. npm is killed
+  // first, and its last write can still land: the removal tries again.
+  const stopNpm = new AbortController();
+  const clean = (): void => {
+    stopNpm.abort();
+    fsSync.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  };
   process.once("exit", clean);
   try {
-    const source = await fetchTemplate(template, tmp);
+    const source = await fetchTemplate(template, tmp, stopNpm.signal);
     await adaptTemplate(source, project);
-    await copyProject(source, project.projectDir);
+    copyProject(source, project.projectDir);
   } finally {
     clean();
     process.off("exit", clean);
@@ -74,11 +79,18 @@ export async function writeTemplateProject(
 }
 
 /** Installs the package alone in `tmp`, and gives the path of its `template/` folder. */
-async function fetchTemplate({ npm, version }: PresetTemplate, tmp: string): Promise<string> {
+async function fetchTemplate(
+  { npm, version }: PresetTemplate,
+  tmp: string,
+  stop: AbortSignal,
+): Promise<string> {
   const spec = `${npm}@${version}`;
-  const result = await execSafe("npm", ["install", "--prefix", tmp, ...NPM_FLAGS, "--", spec]);
-  if (!result.success) {
-    if (result.stderr === "") throw new Error("npm did not start (is it installed?)");
+  const args = ["install", "--prefix", tmp, ...NPM_FLAGS, "--", spec];
+  const child = execa("npm", args, { reject: false });
+  stop.addEventListener("abort", () => child.kill("SIGKILL"), { once: true });
+  const result = await child;
+  if (result.failed) {
+    if (result.code === "ENOENT") throw new Error("npm did not start (is it installed?)");
     const code = /npm error code (\w+)/.exec(result.stderr)?.[1];
     throw new Error(`npm install ${spec} failed (${code ?? result.stderr.split("\n")[0]})`);
   }
@@ -111,12 +123,15 @@ async function adaptTemplate(source: string, { name, modules }: TemplateProject)
   }
 }
 
-/** The folder was absent or empty: a copy that stops half way is removed as a whole. */
-async function copyProject(source: string, projectDir: string): Promise<void> {
+/**
+ * The folder was absent or empty: a copy that stops half way is removed as a whole. The copy is
+ * synchronous, so that Ctrl+C waits for its end and never leaves a part of a project.
+ */
+function copyProject(source: string, projectDir: string): void {
   try {
-    await fs.cp(source, projectDir, { recursive: true });
+    fsSync.cpSync(source, projectDir, { recursive: true });
   } catch (error: unknown) {
-    await fs.rm(projectDir, { recursive: true, force: true });
+    fsSync.rmSync(projectDir, { recursive: true, force: true });
     throw error;
   }
 }
