@@ -50,6 +50,7 @@ import { isValidName, INVALID_NAME_MESSAGE } from "../../utils/validation.js";
 import { getRegistry } from "../../utils/module-registry.js";
 import { getLatestNpmVersion } from "../../utils/npm-version.js";
 import { detectPackageManager } from "../../utils/package-manager.js";
+import { stopWithoutTerminal } from "../../utils/prompt.js";
 import { DEFAULT_PORT_DEV, ExitCode } from "../../utils/constants.js";
 import { parseError } from "../../core/types/guards.js";
 import { isFreeFolder, writeTemplateProject } from "./template.js";
@@ -139,21 +140,21 @@ export const initCommand = defineCommand({
   async run({ args }) {
     // ── Project name ─────────────────────────────────────────────────────────
     let name = (args.name as string | undefined)?.trim() ?? "";
+    const modulesArg = args.modules?.trim();
 
-    if (!name) {
+    if (!name && process.stdin.isTTY) {
       name = (await consola.prompt("Project name:", {
         type: "text",
         default: "my-game",
       })) as string;
       name = name.trim();
+      if (!name) {
+        logger.error("[GWEN:init] Project name cannot be empty.");
+        process.exit(ExitCode.ERROR_VALIDATION);
+      }
     }
 
-    if (!name) {
-      logger.error("[GWEN:init] Project name cannot be empty.");
-      process.exit(ExitCode.ERROR_VALIDATION);
-    }
-
-    if (!isValidName(name)) {
+    if (name && !isValidName(name)) {
       logger.error(`[GWEN:init] Invalid project name: ${INVALID_NAME_MESSAGE}`);
       process.exit(ExitCode.ERROR_VALIDATION);
     }
@@ -176,6 +177,18 @@ export const initCommand = defineCommand({
         `[GWEN:init] The registry has no "${presetName}" preset: no preset module is installed.`,
       );
     }
+    // The template of a preset is a whole project: it needs no choice of modules.
+    const asksModules = modulesArg === undefined && !preset?.template;
+    stopWithoutTerminal(
+      "init",
+      [...(name ? [] : ["<name>"]), ...(asksModules ? ["--modules <list>"] : [])],
+      [
+        "gwen init my-game",
+        ...(presetArg ? [`--preset ${presetArg}`] : []),
+        ...(preset?.template ? [] : ['--modules "@gwenjs/input"']),
+      ].join(" "),
+    );
+
     const presetModules = (preset?.modules ?? []).filter((npm) => {
       if (!byNpm.has(npm)) {
         logger.warn(`[GWEN:init] Preset module "${npm}" is not in the registry and is skipped.`);
@@ -193,8 +206,6 @@ export const initCommand = defineCommand({
     }
 
     let extraModules: string[];
-    const modulesArg = (args.modules as string | undefined)?.trim();
-
     if (modulesArg !== undefined) {
       extraModules = modulesArg
         ? modulesArg
@@ -208,8 +219,8 @@ export const initCommand = defineCommand({
               return true;
             })
         : [];
-    } else if (preset?.template) {
-      extraModules = []; // The template is a whole project: it needs no choice.
+    } else if (!asksModules) {
+      extraModules = [];
     } else {
       extraModules = (await consola.prompt("Select optional modules:", {
         type: "multiselect",
