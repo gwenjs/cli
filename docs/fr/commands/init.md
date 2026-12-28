@@ -16,10 +16,10 @@ gwen init [nom] [options]
 
 ## Options
 
-| Option      | Type   | Description                                                             |
-| ----------- | ------ | ----------------------------------------------------------------------- |
-| `--modules` | string | Liste de modules optionnels séparés par des virgules                    |
-| `--preset`  | string | Preset du registre dont les modules sont installés (défaut : `default`) |
+| Option      | Type   | Description                                                                          |
+| ----------- | ------ | ------------------------------------------------------------------------------------ |
+| `--modules` | string | Liste de modules optionnels séparés par des virgules                                 |
+| `--preset`  | string | Preset du registre : ses modules, ou son [template](#templates) (défaut : `default`) |
 
 ## Options globales
 
@@ -117,10 +117,10 @@ Le jeu de départ se déplace et tire grâce au service `input`. Quand aucun mod
 
 ## Templates
 
-Un preset peut nommer un **template** à la place du jeu de départ : un petit projet entier, rangé dans le paquet npm d'un kit. `gwen init` télécharge le paquet dans un dossier temporaire, copie son dossier `template/` dans votre projet, puis supprime le dossier temporaire. Il ne change que le `name` de `package.json`, et ne pose aucune question.
+Un preset peut nommer un **template** à la place du jeu de départ : un petit projet entier, rangé dans le paquet npm d'un kit. `gwen init` télécharge le paquet dans un dossier temporaire, copie son dossier `template/` dans votre projet, puis supprime le dossier temporaire. Il ne change que le `name` de `package.json`, et ne demande pas quels modules vous voulez.
 
-- `--modules` ajoute des modules au template : dans `gwen.config.ts`, et dans les dépendances quand le template ne les a pas.
+- `--modules` ajoute des modules au template : dans `gwen.config.ts`, et dans les dépendances quand le template ne les a pas. La config du template doit pour cela avoir un tableau `modules: []`.
 - Le dossier du projet doit être absent ou vide. Sinon, `gwen init` s'arrête avec le code 4.
 - Il faut `npm` et le réseau. Si le paquet ne peut pas être lu, `gwen init` le nomme, s'arrête avec le code 1 et n'écrit rien.
 
-Pour faire un template, mettez un projet qui tourne dans `template/` à la racine de votre paquet, avec son `package.json` et son `gwen.config.ts`, et ajoutez `template` au champ `files` du paquet. npm n'embarque ni `.gitignore` ni `.npmrc` : un template ne peut pas en fournir. Le [guide de contribution du registre](https://github.com/gwenjs/modules/blob/main/docs/contributing.md) décrit le preset.
+Pour faire un template, mettez un projet qui tourne dans `template/` à la racine de votre paquet, avec son `package.json` et son `gwen.config.ts`, et ajoutez `template` au champ `files` du paquet. npm n'embarque ni `.gitignore` ni `.npmrc` : un template ne peut pas en fournir. Dans le registre, le preset nomme le paquet : `"template": { "npm": "@acme/my-kit", "version": "^0.1.0" }`.
