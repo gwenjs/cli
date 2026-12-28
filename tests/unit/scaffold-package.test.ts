@@ -629,6 +629,7 @@ describe("resolveOptions", () => {
     const opts = await resolveOptions({
       name: "my-plugin",
       "gwen-version": "^0.2.0",
+      renderer: false,
       "with-ci": true,
       "with-docs": true,
     });
@@ -640,12 +641,12 @@ describe("resolveOptions", () => {
   });
 
   it("defaults gwenVersion to the framework range when not provided", async () => {
-    const opts = await resolveOptions({ name: "audio", "with-ci": false, "with-docs": false });
+    const opts = await resolveOptions({ name: "audio", renderer: false, "with-ci": false, "with-docs": false });
     expect(opts.gwenVersion).toBe("^1.0.0-alpha.0");
   });
 
   it("defaults withCi and withDocs to false when flags are false", async () => {
-    const opts = await resolveOptions({ name: "audio", "with-ci": false, "with-docs": false });
+    const opts = await resolveOptions({ name: "audio", renderer: false, "with-ci": false, "with-docs": false });
     expect(opts.withCi).toBe(false);
     expect(opts.withDocs).toBe(false);
   });
@@ -670,15 +671,6 @@ describe("resolveOptions", () => {
     expect(opts.type).toBe("standard");
   });
 
-  it("sets type to 'standard' when renderer flag is absent (non-TTY defaults to first choice)", async () => {
-    const opts = await resolveOptions({
-      name: "my-plugin",
-      "with-ci": false,
-      "with-docs": false,
-    });
-    expect(opts.type).toBe("standard");
-  });
-
   describe("scope resolution", () => {
     it("normalizes scope from --scope flag (strips @)", async () => {
       const mockStdout = { isTTY: false, write: vi.fn() };
@@ -686,6 +678,7 @@ describe("resolveOptions", () => {
       const opts = await resolveOptions({
         name: "my-plugin",
         scope: "@monorg",
+        renderer: false,
         "with-ci": false,
         "with-docs": false,
       });
@@ -699,6 +692,7 @@ describe("resolveOptions", () => {
       const opts = await resolveOptions({
         name: "my-plugin",
         scope: "MYORG",
+        renderer: false,
         "with-ci": false,
         "with-docs": false,
       });
@@ -711,6 +705,7 @@ describe("resolveOptions", () => {
       vi.spyOn(process, "stdout", "get").mockReturnValue(mockStdout as any);
       const opts = await resolveOptions({
         name: "my-plugin",
+        renderer: false,
         "with-ci": false,
         "with-docs": false,
       });
@@ -725,6 +720,7 @@ describe("resolveOptions", () => {
         resolveOptions({
           name: "my-plugin",
           scope: "--invalid",
+          renderer: false,
           "with-ci": false,
           "with-docs": false,
         }),
@@ -918,41 +914,41 @@ describe("resolveOptions — interactive prompt branches", () => {
   });
 
   afterEach(() => {
+    Reflect.deleteProperty(process.stdin, "isTTY");
+    Reflect.deleteProperty(process.stdin, "setRawMode");
     vi.restoreAllMocks();
   });
 
-  it("prompts for withCi and withDocs when flags are omitted", async () => {
-    // vi.mock hoists, so readline mock is active; "y" means true
-    const opts = await resolveOptions({ name: "prompted-pkg" });
-    expect(opts.name).toBe("prompted-pkg");
-    expect(typeof opts.withCi).toBe("boolean");
-    expect(typeof opts.withDocs).toBe("boolean");
+  it("asks for the name, the kind, CI, docs and the scope in a terminal", async () => {
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    Object.defineProperty(process.stdin, "setRawMode", { value: vi.fn(), configurable: true });
+    vi.spyOn(process.stdin, "resume").mockReturnValue(process.stdin);
+    vi.spyOn(process.stdin, "pause").mockReturnValue(process.stdin);
+    vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    // vi.mock hoists, so readline mock is active: it answers "y" to each question.
+    const answered = resolveOptions({});
+    await vi.waitFor(() => expect(process.stdin.listenerCount("data")).toBe(1));
+    process.stdin.emit("data", "\u001b[B"); // arrow down: "Renderer package"
+    process.stdin.emit("data", "\r");
+    expect(await answered).toEqual({
+      name: "y",
+      gwenVersion: "^1.0.0-alpha.0",
+      type: "renderer",
+      withCi: true,
+      withDocs: true,
+      scope: "y",
+    });
   });
 
   it("trims whitespace from gwen-version", async () => {
     const opts = await resolveOptions({
       name: "pkg",
       "gwen-version": "  ^1.0.0  ",
+      renderer: false,
       "with-ci": false,
       "with-docs": false,
     });
     expect(opts.gwenVersion).toBe("^1.0.0");
-  });
-});
-
-describe("promptSelect", () => {
-  it("returns the first choice immediately when stdin is not a TTY", async () => {
-    const originalIsTTY = process.stdin.isTTY;
-    (process.stdin as NodeJS.ReadStream & { isTTY: boolean }).isTTY = false;
-    try {
-      const result = await promptSelect("Pick one", [
-        { label: "Option A", value: "a" },
-        { label: "Option B", value: "b" },
-      ]);
-      expect(result).toBe("a");
-    } finally {
-      (process.stdin as NodeJS.ReadStream & { isTTY: boolean }).isTTY = originalIsTTY;
-    }
   });
 });
 
@@ -1421,6 +1417,7 @@ describe("scaffoldPackageCommand run() handler", () => {
   });
 
   afterEach(async () => {
+    Reflect.deleteProperty(process.stdin, "isTTY");
     vi.restoreAllMocks();
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
@@ -1479,7 +1476,15 @@ describe("scaffoldPackageCommand run() handler", () => {
           close: vi.fn(),
         }) as any,
     );
-    await expect((scaffoldPackageCommand as any).run({ args: {} })).rejects.toThrow("process.exit");
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+    const args = { _: [], renderer: false, "with-ci": false, "with-docs": false, scope: "acme" };
+    await expect(
+      scaffoldPackageCommand.run?.({
+        args: { name: "", "gwen-version": "", ...args },
+        cmd: scaffoldPackageCommand,
+        rawArgs: [],
+      }),
+    ).rejects.toThrow("process.exit");
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Package name cannot be empty"));
   });
 });

@@ -709,12 +709,21 @@ describe("initCommand interactive prompts", () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-init-interactive-"));
     originalCwd = process.cwd();
     process.chdir(tmpDir);
+    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
   });
 
   afterEach(async () => {
+    Reflect.deleteProperty(process.stdin, "isTTY");
     vi.restoreAllMocks();
     process.chdir(originalCwd);
     await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it("asks for the name of the project in a terminal", async () => {
+    const { consola } = await import("consola");
+    vi.spyOn(consola, "prompt").mockResolvedValueOnce("asked-game");
+    await initCommand.run({ args: { modules: "" }, cmd: initCommand, rawArgs: [] });
+    expect(await fs.readdir(tmpDir)).toEqual(["asked-game"]);
   });
 
   it("uses module selection prompt when --modules flag is omitted", async () => {
