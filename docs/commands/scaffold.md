@@ -16,6 +16,8 @@ Generate a complete community plugin package in a new `<name>/` directory. Inclu
 
 The package declares `@gwenjs/core`, `@gwenjs/kit` and `@gwenjs/schema` as peer dependencies (renderer: also `@gwenjs/renderer-core`), never as dependencies. Each is pinned to an exact version in `devDependencies`. `@gwenjs/schema` keeps its own range (`^0.1.1`): `--gwen-version` applies to the other peers. The conformance check compares the declared peer ranges by strict string equality, so a custom `--gwen-version` fails its `PEER_RANGE` check unless it is the range the check expects.
 
+A kit can bring the package: `sideEffects` is `false`, so a game that does not use it holds none of its code, and `./module` exports the type of its options (`<Name>Config`, renderer: `<Name>Options`).
+
 Use `--renderer` (or select **Renderer package** interactively) to generate renderer-specific templates that implement the `RendererService` contract from `@gwenjs/renderer-core`.
 
 ### Usage

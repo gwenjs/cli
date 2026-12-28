@@ -254,6 +254,8 @@ export function rendererModuleTemplate(name: string, scope?: string): GeneratedT
       statement(genImport("@gwenjs/kit/module", ["defineGwenModule"], knitworkOptions)),
       statement(genTypeImport("./types.js", [`${Pascal}Options`], knitworkOptions)),
       "",
+      `export type { ${Pascal}Options } from './types.js'`,
+      "",
       `export default defineGwenModule<${Pascal}Options>({`,
       "  meta: {",
       `    name: '${pkg}',`,

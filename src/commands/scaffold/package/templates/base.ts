@@ -76,6 +76,7 @@ export function packageJsonTemplate(
           url: "https://github.com/your-project",
         },
         type: "module",
+        sideEffects: false,
         files: ["dist"],
         exports: {
           ".": {
@@ -388,6 +389,8 @@ export function moduleTemplate(name: string, scope?: string): GeneratedTemplate 
       statement(genImport("@gwenjs/kit/module", ["defineGwenModule"], knitworkOptions)),
       statement(genTypeImport("./types.js", [`${Pascal}Config`], knitworkOptions)),
       "",
+      `export type { ${Pascal}Config } from './types.js'`,
+      "",
       `export default defineGwenModule<${Pascal}Config>({`,
       `  meta: { name: '${pkg}' },`,
       "  defaults: {},",
@@ -442,13 +445,17 @@ dist/
 
 // ─── Conformance files ────────────────────────────────────────────────────────
 
+/** The options type of the module: `src/index.ts` and `src/module.ts` export it. */
+function optionsTypeName(name: string, type: PackageType): string {
+  return `${toPascalCase(name)}${type === "renderer" ? "Options" : "Config"}`;
+}
+
 /** Names `src/index.ts` exports, split into runtime values and types, in sorted order. */
 function exportedNames(name: string, type: PackageType): { values: string[]; types: string[] } {
   const Pascal = toPascalCase(name);
-  const typeNames = type === "renderer" ? [`${Pascal}Options`] : [`${Pascal}Config`];
   return {
     values: [`${Pascal}Plugin`, `use${Pascal}`].sort(),
-    types: [...typeNames, `${Pascal}Service`].sort(),
+    types: [optionsTypeName(name, type), `${Pascal}Service`].sort(),
   };
 }
 
@@ -514,7 +521,7 @@ export function publicApiSnapshotTemplate(
     JSON.stringify(
       {
         ".": exportedNames(name, type),
-        "./module": { values: ["default"], types: [] },
+        "./module": { values: ["default"], types: [optionsTypeName(name, type)] },
       },
       null,
       2,
