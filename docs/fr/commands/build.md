@@ -43,7 +43,6 @@ gwen build --dry-run --verbose
 
 - `Core variant: physics2d` nomme le cœur du moteur du jeu : `light`, `physics2d` ou `physics3d`. Il vient des modules du jeu, ou de `engine.variant` quand aucun module n'en nomme un.
 - `dist/assets/` contient le fichier WASM de ce cœur, et d'aucun autre.
-- Un jeu lit le manifeste de son build avec `import manifest from "virtual:gwen-manifest"` : `version`, `builtAt`, `engine`, puis `name` et `type` de chaque plugin.
-- Rupture : les plugins du manifeste n'ont plus `wasmPath` ni `jsPath`. Ils nommaient des fichiers sous `./wasm/` que le build n'écrit pas.
+- Rupture : les plugins du manifeste (`virtual:gwen-manifest`) ont un `name` et un `type`, et n'ont plus `wasmPath` ni `jsPath`. Ces deux champs nommaient des fichiers sous `./wasm/` que le build n'écrit pas.
 - Les erreurs de build sont affichées sur stderr et le processus se termine avec le code 3.
 - `--dry-run` est utile pour la validation en CI sans effets de bord.
