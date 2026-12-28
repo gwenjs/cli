@@ -8,20 +8,27 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { inStack, stack } from "../stack-registry.js";
 
 const CLI = fileURLToPath(new URL("../..", import.meta.url));
 
+/** A command that is still there after this time is stopped, before Vitest gives up. */
+const COMMAND_TIMEOUT = 60_000;
+
 let root: string;
 
-beforeEach(async () => {
-  root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "gwen-scaffold-scripts-")));
-});
+/** Tests that share one folder: `prepare` writes in it, and it goes with the last of them. */
+function inOneFolder(prepare: () => Promise<void>): void {
+  beforeAll(async () => {
+    root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "gwen-scaffold-scripts-")));
+    await prepare();
+  }, 5 * COMMAND_TIMEOUT);
 
-afterEach(async () => {
-  await fs.rm(root, { recursive: true, force: true });
-});
+  afterAll(async () => {
+    await fs.rm(root, { recursive: true, force: true });
+  });
+}
 
 /** The environment of a terminal: Vitest marks its own, and the tests of the package run in it. */
 const env = {
@@ -32,10 +39,10 @@ const env = {
   GWEN_CLI_FORCE_JITI: "1", // The sources of the command, not a build of them.
 };
 
-/** Runs a command to its end. Gives its exit code and all it printed. */
+/** Runs a command to its end. Gives its exit code, `null` if it was stopped, and all it printed. */
 const run = (cwd: string, command: string, ...args: string[]) =>
   new Promise<{ code: ExecFileException["code"] | 0; output: string }>((resolve) => {
-    execFile(command, args, { cwd, env }, (error, stdout, stderr) =>
+    execFile(command, args, { cwd, env, timeout: COMMAND_TIMEOUT }, (error, stdout, stderr) =>
       resolve({ code: error === null ? 0 : (error.code ?? null), output: stdout + stderr }),
     );
   });
@@ -60,6 +67,12 @@ async function stackVersion(): Promise<string> {
   return JSON.parse(await fs.readFile(file, "utf8")).version;
 }
 
+/** Runs a pnpm command that the tests need, in the package. */
+async function succeed(pkg: string, ...args: string[]): Promise<void> {
+  const { code, output } = await run(pkg, "pnpm", ...args);
+  if (code !== 0) throw new Error(output);
+}
+
 /** Installs the package. No registry has the pinned `@gwenjs` versions yet: the stack gives its own. */
 async function install(pkg: string): Promise<void> {
   const file = path.join(pkg, "package.json");
@@ -67,33 +80,48 @@ async function install(pkg: string): Promise<void> {
   const manifest = await fs.readFile(file, "utf8");
   await fs.writeFile(file, manifest.replace(pins, `$1${await stackVersion()}`));
   await fs.writeFile(path.join(pkg, ".npmrc"), `@gwenjs:registry=${stack}\n`);
-  const { code, output } = await run(pkg, "pnpm", "install", "--no-frozen-lockfile");
-  if (code !== 0) throw new Error(output);
+  await succeed(pkg, "install", "--no-frozen-lockfile");
 }
 
-describe.runIf(inStack)("a scaffolded package, installed from the registry of the stack", () => {
-  it.each(["--renderer", "--no-renderer"])(
-    "passes its own `pnpm test` after `pnpm build`, then the conformance check (%s)",
-    async (kind) => {
-      await scaffold(kind);
-      const pkg = path.join(root, "my-pkg");
-      await install(pkg);
-      const built = await run(pkg, "pnpm", "build");
-      expect(built.code, built.output).toBe(0);
-      const tested = await run(pkg, "pnpm", "test");
-      expect(tested.code, tested.output).toBe(0);
-      expect(tested.output).toMatch(/Test Files +2 passed \(2\)/);
-      const checked = await run(pkg, "pnpm", "exec", "gwen-conformance", "check");
-      expect(checked.code, checked.output).toBe(0);
+describe.runIf(inStack).each([
+  { type: "renderer", flag: "--renderer" },
+  { type: "standard", flag: "--no-renderer" },
+])("a scaffolded $type package, installed from the registry of the stack", ({ flag }) => {
+  inOneFolder(async () => {
+    await scaffold(flag);
+    await install(path.join(root, "my-pkg"));
+    await succeed(path.join(root, "my-pkg"), "build");
+  });
+
+  it(
+    "passes its own `pnpm test` after `pnpm build`",
+    async () => {
+      const { code, output } = await run(path.join(root, "my-pkg"), "pnpm", "test");
+      expect(code, output).toBe(0);
+      expect(output).toMatch(/Test Files +2 passed \(2\)/);
     },
-    180_000,
+    2 * COMMAND_TIMEOUT,
+  );
+
+  it(
+    "passes `gwen-conformance check --profile plugin`",
+    async () => {
+      const check = ["exec", "gwen-conformance", "check", "--profile", "plugin"];
+      const { code, output } = await run(path.join(root, "my-pkg"), "pnpm", ...check);
+      expect(code, output).toBe(0);
+    },
+    2 * COMMAND_TIMEOUT,
   );
 });
 
 describe("gwen scaffold package --renderer", () => {
-  it("says to build before the tests, which load the built package", async () => {
-    const { output } = await scaffold("--renderer");
-    const steps = output.match(/pnpm (install|build|test)/g);
+  let printed = "";
+  inOneFolder(async () => {
+    printed = (await scaffold("--renderer")).output;
+  });
+
+  it("says to build before the tests, which load the built package", () => {
+    const steps = printed.match(/pnpm (install|build|test)/g);
     expect(steps).toEqual(["pnpm install", "pnpm build", "pnpm test"]);
   });
 });

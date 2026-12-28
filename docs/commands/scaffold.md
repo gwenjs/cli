@@ -16,7 +16,7 @@ Generate a complete community plugin package in a new `<name>/` directory. Inclu
 
 The package declares `@gwenjs/core`, `@gwenjs/kit` and `@gwenjs/schema` as peer dependencies (renderer: also `@gwenjs/renderer-core`), never as dependencies. Each is pinned to an exact version in `devDependencies`. `@gwenjs/schema` is versioned with core, and its range is always `^1.0.0-alpha.0`: `--gwen-version` applies to the other peers. The conformance check compares the declared peer ranges by strict string equality, so a custom `--gwen-version` fails its `PEER_RANGE` check unless it is the range the check expects.
 
-A renderer package also has `@gwenjs/vite` in `devDependencies`. Its `vitest.config.ts` uses `engineEntryAliases()`, and lets Vite load `@gwenjs/renderer-core`, which imports the engine as `#gwen/*`. Keep both when you edit this file: without them, `pnpm test` stops at `"#gwen/core" is not defined`.
+A renderer package also has `@gwenjs/vite` in `devDependencies`. Its `vitest.config.ts` uses `engineEntryAliases()`, and lets Vite load `@gwenjs/renderer-core`, which imports the engine as `#gwen/*`. Keep both when you edit this file: without them, `pnpm test` stops at `"#gwen/core" is not defined`, or at `Failed to resolve import "#gwen/core"`.
 
 A kit can bring the package: `sideEffects` is `false`, so a game that does not use it holds none of its code, and `./module` exports the type of its options (`<Name>Config`, renderer: `<Name>Options`).
 
@@ -54,6 +54,7 @@ gwen scaffold package [name] [options]
 ├── public-api.snap.json      ← exported names, checked by gwen-conformance
 ├── tsconfig.json
 ├── vite.config.ts
+├── vitest.config.ts
 ├── tests/
 │   ├── <name>.test.ts
 │   └── plugin.conformance.test.ts
@@ -78,6 +79,7 @@ Generated when `--renderer` is passed or **Renderer package** is selected intera
 ├── public-api.snap.json      ← exported names, checked by gwen-conformance
 ├── tsconfig.json
 ├── vite.config.ts
+├── vitest.config.ts
 ├── tests/
 │   ├── conformance.test.ts   ← validates the RendererService contract
 │   └── plugin.conformance.test.ts  ← runs the plugin rows with the render host
