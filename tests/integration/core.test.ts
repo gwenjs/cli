@@ -58,31 +58,48 @@ describe("Core functions integration", () => {
     });
   });
 
+  // Each test works on a file of its own folder: `path: "."` rewrote the docs of this repository.
   describe("lint", () => {
-    it("should return success structure", async () => {
-      const result = await lint({ path: "." });
-      expect(result).toHaveProperty("success");
-      expect(result).toHaveProperty("exitCode");
-      expect(result).toHaveProperty("output");
+    it("reports the rule a file breaks and leaves the file as it is", async () => {
+      const file = join(tmpDir, "a.ts");
+      fs.writeFileSync(file, "debugger;\n");
+
+      const result = await lint({ path: tmpDir });
+
+      expect(result.output).toContain("no-debugger");
+      expect(fs.readFileSync(file, "utf8")).toBe("debugger;\n");
     });
 
-    it("should accept fix option", async () => {
-      const result = await lint({ fix: true, path: "." });
-      expect(result).toBeDefined();
+    it("fixes the file with the fix option", async () => {
+      const file = join(tmpDir, "a.ts");
+      fs.writeFileSync(file, "export const a = [...[1, 2]];\n");
+
+      const result = await lint({ fix: true, path: tmpDir });
+
+      expect(result).toMatchObject({ success: true, exitCode: 0 });
+      expect(fs.readFileSync(file, "utf8")).toBe("export const a = [1, 2];\n");
     });
   });
 
   describe("format", () => {
-    it("should return success structure", async () => {
-      const result = await format({ path: "." });
-      expect(result).toHaveProperty("success");
-      expect(result).toHaveProperty("exitCode");
-      expect(result).toHaveProperty("output");
+    it("writes the formatted file", async () => {
+      const file = join(tmpDir, "a.ts");
+      fs.writeFileSync(file, "const  a=1\n");
+
+      const result = await format({ path: tmpDir });
+
+      expect(result).toMatchObject({ success: true, exitCode: 0 });
+      expect(fs.readFileSync(file, "utf8")).toBe("const a = 1;\n");
     });
 
-    it("should accept check option", async () => {
-      const result = await format({ check: true, path: "." });
-      expect(result).toBeDefined();
+    it("refuses an unformatted file with the check option and does not write it", async () => {
+      const file = join(tmpDir, "a.ts");
+      fs.writeFileSync(file, "const  a=1\n");
+
+      const result = await format({ check: true, path: tmpDir });
+
+      expect(result).toMatchObject({ success: false, exitCode: 1 });
+      expect(fs.readFileSync(file, "utf8")).toBe("const  a=1\n");
     });
   });
 });
