@@ -31,6 +31,7 @@ export default defineConfig({
   modules: [input()],
 });
 `;
+const GITIGNORE = "node_modules\ndist\n";
 const PICTURE = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
 const PACKAGE_JSON = {
   name: "kit-template",
@@ -40,6 +41,7 @@ const PACKAGE_JSON = {
 };
 const TEMPLATE = {
   "template/package.json": JSON.stringify(PACKAGE_JSON),
+  "template/_gitignore": GITIGNORE,
   "template/gwen.config.ts": CONFIG,
   "template/src/scenes/Level1.ts": "export const level = 1;\n",
   "template/src/assets/hero.png": PICTURE,
@@ -192,6 +194,7 @@ describe("gwen init with a template", () => {
     await init();
     const game = path.join(work, "game");
     expect(await walk(game)).toEqual([
+      ".gitignore",
       "gwen.config.ts",
       "package.json",
       "src/assets/hero.png",
@@ -202,12 +205,25 @@ describe("gwen init with a template", () => {
       name: "game",
     });
     expect(await fs.readFile(path.join(game, "gwen.config.ts"), "utf8")).toBe(CONFIG);
+    expect(await fs.readFile(path.join(game, ".gitignore"), "utf8")).toBe(GITIGNORE);
     expect(new Uint8Array(await fs.readFile(path.join(game, "src/assets/hero.png")))).toEqual(
       PICTURE,
     );
     expect(prompt).not.toHaveBeenCalled();
     expect(await fs.readdir(root)).not.toContain("install-script-ran");
     expect(await fs.readdir(tmp)).toEqual([]);
+  });
+
+  it("writes a template that has no _gitignore as it is", async () => {
+    const { "template/_gitignore": _, ...files } = TEMPLATE;
+    await serve(files);
+    await init();
+    expect(await walk(path.join(work, "game"))).toEqual([
+      "gwen.config.ts",
+      "package.json",
+      "src/assets/hero.png",
+      "src/scenes/Level1.ts",
+    ]);
   });
 
   it("adds the modules of --modules to the config and to the dependencies, and keeps the range the template gives", async () => {
@@ -434,7 +450,9 @@ describe.runIf(inStack)("on the registry of the stack", () => {
 
     route(stack, "@gwenjs");
     await init();
-    expect(await walk(path.join(work, "game"))).toContain("src/scenes/Level1.ts");
+    const game = path.join(work, "game");
+    expect(await walk(game)).toContain("src/scenes/Level1.ts");
+    expect(await fs.readFile(path.join(game, ".gitignore"), "utf8")).toBe(GITIGNORE);
     expect(await fs.readdir(tmp)).toEqual([]);
   });
 });
