@@ -126,5 +126,5 @@ A preset can name a **template** in place of the starter game: a whole small pro
 To make a template, put a project that runs in `template/` at the root of your package, with its `package.json` and `gwen.config.ts`, and list `template` in the `files` of the package. In the registry, the preset names the package: `"template": { "npm": "@acme/my-kit", "version": "^0.1.0" }`.
 
 ::: warning Name the `.gitignore` of a template `_gitignore`
-npm and pnpm never pack a file named `.gitignore`, and they leave out of the package what it ignores. Put `template/_gitignore` in your package: `gwen init` writes it as `.gitignore` in the project. A `.npmrc` is not packed either, and a template cannot bring one.
+npm and pnpm never pack a file named `.gitignore`, and they leave out of the package what it ignores. Put `template/_gitignore` in your package: `gwen init` writes it as `.gitignore` in the project. A `_gitignore` in a sub-folder keeps its name. A `.npmrc` is not packed either, and a template cannot bring one.
 :::

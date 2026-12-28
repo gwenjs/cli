@@ -189,7 +189,7 @@ afterEach(async () => {
 });
 
 describe("gwen init with a template", () => {
-  it("writes the template of the package, changes only the name, and asks nothing", async () => {
+  it("writes the template, changes only the name in package.json, writes _gitignore as .gitignore, and asks nothing", async () => {
     await serve(TEMPLATE);
     await init();
     const game = path.join(work, "game");
@@ -223,6 +223,16 @@ describe("gwen init with a template", () => {
       "package.json",
       "src/assets/hero.png",
       "src/scenes/Level1.ts",
+    ]);
+  });
+
+  it("keeps the name of a _gitignore that is not at the root of the template", async () => {
+    await serve({ ...TEMPLATE, "template/src/_gitignore": "*.log\n" });
+    await init();
+    const files = await walk(path.join(work, "game"));
+    expect(files.filter((file) => file.endsWith("gitignore"))).toEqual([
+      ".gitignore",
+      "src/_gitignore",
     ]);
   });
 
