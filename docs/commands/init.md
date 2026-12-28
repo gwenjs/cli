@@ -114,3 +114,13 @@ export default defineConfig({
 ::: info
 The starter game moves and fires through the `input` service. When no installed module provides `input`, `gwen init` leaves out `src/systems/Input.ts`, its entry in the scene and the controls of the README: the game then runs without player control.
 :::
+
+## Templates
+
+A preset can name a **template** in place of the starter game: a whole small project, kept in the npm package of a kit. `gwen init` fetches the package in a temporary folder, copies its `template/` folder in your project, and removes the temporary folder. It changes only the `name` of `package.json`, and asks no question.
+
+- `--modules` adds modules to the template: in `gwen.config.ts`, and in the dependencies when the template does not have them.
+- The project folder must be absent or empty. If not, `gwen init` stops with code 4.
+- It needs `npm` and the network. If the package cannot be read, `gwen init` names it, stops with code 1 and writes nothing.
+
+To make a template, put a project that runs in `template/` at the root of your package, with its `package.json` and `gwen.config.ts`, and list `template` in the `files` of the package. npm does not pack a `.gitignore` or a `.npmrc`: a template cannot bring one. See the [contributing guide of the registry](https://github.com/gwenjs/modules/blob/main/docs/contributing.md) for the preset.

@@ -3,9 +3,10 @@
  *
  * Scaffolds a new GWEN game project in a new directory.
  * Prompts the user for a project name and optional starter modules. The modules every
- * project gets come from a registry preset (`--preset`, default `default`).
+ * project gets come from a registry preset (`--preset`, default `default`). A preset can name
+ * a template: the project is then the `template/` folder of an npm package (see `template.ts`).
  *
- * Generated files:
+ * Generated files, without a template:
  *  - gwen.config.ts             (engine, modules, main scene)
  *  - package.json               (Vite 8, TypeScript 6, oxlint, oxfmt, all scripts)
  *  - tsconfig.json              (strict, bundler moduleResolution)
@@ -50,6 +51,8 @@ import { getRegistry } from "../../utils/module-registry.js";
 import { getLatestNpmVersion } from "../../utils/npm-version.js";
 import { detectPackageManager } from "../../utils/package-manager.js";
 import { DEFAULT_PORT_DEV, ExitCode } from "../../utils/constants.js";
+import { parseError } from "../../core/types/guards.js";
+import { isFreeFolder, writeTemplateProject } from "./template.js";
 import { packageJsonTemplate } from "./templates/package-json.js";
 import { tsconfigTemplate } from "./templates/tsconfig.js";
 import { oxlintTemplate } from "./templates/oxlint.js";
@@ -95,6 +98,17 @@ async function getGwenVersion(): Promise<string> {
 async function write(filePath: string, content: string): Promise<void> {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.writeFile(filePath, content, "utf8");
+}
+
+/** Says that the project is there, and how to start it. */
+function printNextSteps(name: string): void {
+  const pm = detectPackageManager(process.cwd());
+  logger.success(`✓ Project "${name}" created successfully.`);
+  logger.info("");
+  logger.info("  Next steps:");
+  logger.info(`    cd ${name}`);
+  logger.info(`    ${pm} install`);
+  logger.info(`    ${pm} ${pm === "npm" ? "run " : ""}dev`);
 }
 
 // ─── Command ──────────────────────────────────────────────────────────────────
@@ -169,6 +183,14 @@ export const initCommand = defineCommand({
       return true;
     });
 
+    const projectDir = path.join(process.cwd(), name);
+    if (preset?.template && !(await isFreeFolder(projectDir))) {
+      logger.error(
+        `[GWEN:init] The folder "${name}" is not empty. Choose another name, or empty it first.`,
+      );
+      process.exit(ExitCode.ERROR_VALIDATION);
+    }
+
     let extraModules: string[];
     const modulesArg = (args.modules as string | undefined)?.trim();
 
@@ -185,6 +207,8 @@ export const initCommand = defineCommand({
               return true;
             })
         : [];
+    } else if (preset?.template) {
+      extraModules = []; // The template is a whole project: it needs no choice.
     } else {
       extraModules = (await consola.prompt("Select optional modules:", {
         type: "multiselect",
@@ -205,10 +229,27 @@ export const initCommand = defineCommand({
         return range ? [[npm, range]] : [];
       }),
     );
+    const templated = preset?.template;
+    if (templated) {
+      logger.info(`Fetching the template ${templated.npm}@${templated.version} …`);
+      // The GWEN version is a request to npm: only for a module the registry gives no range for.
+      const missing = modules.some((npm) => ranges[npm] === undefined);
+      const fallback = missing ? `^${await getGwenVersion()}` : "";
+      const added = Object.fromEntries(modules.map((npm) => [npm, ranges[npm] ?? fallback]));
+      try {
+        await writeTemplateProject(templated, { name, projectDir, modules: added });
+      } catch (error: unknown) {
+        logger.error(
+          `[GWEN:init] Could not use the template of the preset "${presetName}": ${parseError(error)}. Nothing was written.`,
+        );
+        process.exit(ExitCode.ERROR_UNKNOWN);
+      }
+      printNextSteps(name);
+      return;
+    }
+
     // The starter game's Input system needs the `input` service: leave it out without one.
     const input = modules.some((npm) => byNpm.get(npm)?.provides?.includes("input"));
-
-    const projectDir = path.join(process.cwd(), name);
 
     logger.info(`Creating project in ${projectDir} …`);
 
@@ -257,13 +298,7 @@ export const initCommand = defineCommand({
     }
 
     // ── Done ──────────────────────────────────────────────────────────────────
-    const pm = detectPackageManager(process.cwd());
-    logger.success(`✓ Project "${name}" created successfully.`);
-    logger.info("");
-    logger.info("  Next steps:");
-    logger.info(`    cd ${name}`);
-    logger.info(`    ${pm} install`);
-    logger.info(`    ${pm} ${pm === "npm" ? "run " : ""}dev`);
+    printNextSteps(name);
     logger.info("");
     logger.info(
       `  Open http://localhost:${DEFAULT_PORT_DEV} to play the Starfield Shooter landing game.`,
