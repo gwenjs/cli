@@ -69,32 +69,30 @@ describe("generateManifest", () => {
     expect(plugins[0]).toEqual({ name: "gwen_core", type: "wasm" });
   });
 
-  it("includes a WASM plugin with its type and no path: the build writes no file there", async () => {
+  it("names a plugin after its name, else its export, else its source", async () => {
     const ctx = makeCtx({
       config: {
         ...BASE_CONFIG,
-        plugins: [{ name: "physics2d", wasm: { id: "@gwenjs/physics2d" } } as never],
+        modules: [],
+        plugins: [
+          { src: "@acme/a", export: "APlugin", name: "acme:a" },
+          { src: "@acme/b", export: "BPlugin" },
+          { src: "./src/plugins/c.ts" },
+        ],
       },
     });
     await generateManifest(ctx);
-    const raw = await fs.readFile(path.join(tmpDir, "gwen-manifest.json"), "utf8");
-    const manifest = JSON.parse(raw) as Record<string, unknown>;
-    const plugins = manifest.plugins as Array<Record<string, unknown>>;
-    expect(plugins[1]).toEqual({ name: "physics2d", type: "wasm" });
-  });
-
-  it("includes a JS plugin with its type and no path", async () => {
-    const ctx = makeCtx({
-      config: {
-        ...BASE_CONFIG,
-        plugins: [{ name: "my-js-plugin" } as never],
-      },
+    const manifest: unknown = JSON.parse(
+      await fs.readFile(path.join(tmpDir, "gwen-manifest.json"), "utf8"),
+    );
+    expect(manifest).toMatchObject({
+      plugins: [
+        { name: "gwen_core", type: "wasm" },
+        { name: "acme:a", type: "js" },
+        { name: "BPlugin", type: "js" },
+        { name: "./src/plugins/c.ts", type: "js" },
+      ],
     });
-    await generateManifest(ctx);
-    const raw = await fs.readFile(path.join(tmpDir, "gwen-manifest.json"), "utf8");
-    const manifest = JSON.parse(raw) as Record<string, unknown>;
-    const plugins = manifest.plugins as Array<Record<string, unknown>>;
-    expect(plugins[1]).toEqual({ name: "my-js-plugin", type: "js" });
   });
 
   it("creates outDir if it does not exist", async () => {

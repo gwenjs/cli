@@ -62,12 +62,12 @@ describe("Core functions integration", () => {
   describe("lint", () => {
     it("reports the rule a file breaks and leaves the file as it is", async () => {
       const file = join(tmpDir, "a.ts");
-      fs.writeFileSync(file, "debugger;\n");
+      fs.writeFileSync(file, "export const a = [...[1, 2]];\n");
 
       const result = await lint({ path: tmpDir });
 
-      expect(result.output).toContain("no-debugger");
-      expect(fs.readFileSync(file, "utf8")).toBe("debugger;\n");
+      expect(result.output).toContain("no-useless-spread");
+      expect(fs.readFileSync(file, "utf8")).toBe("export const a = [...[1, 2]];\n");
     });
 
     it("fixes the file with the fix option", async () => {
