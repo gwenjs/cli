@@ -276,6 +276,15 @@ describe("gwen init with a template", () => {
     ]);
   });
 
+  it("gives the code of the system when npm cannot be executed", async () => {
+    await fs.writeFile(path.join(tmp, "npm"), "not a program", { mode: 0o644 });
+    vi.stubEnv("PATH", tmp);
+    expect(await exitCodeOf(init())).toBe(`exit ${ExitCode.ERROR_UNKNOWN}`);
+    expect(errors).toEqual([
+      '[GWEN:init] Could not use the template of the preset "platformer": npm install @acme/kit@^0.1.0 failed (EACCES). Nothing was written.',
+    ]);
+  });
+
   it("says which package it could not read when the network is cut, and writes nothing", async () => {
     const server = await serve(TEMPLATE);
     await server.close();
