@@ -21,6 +21,8 @@ gwen init [nom] [options]
 | `--modules` | string | Liste de modules optionnels séparés par des virgules                                 |
 | `--preset`  | string | Preset du registre : ses modules, ou son [template](#templates) (défaut : `default`) |
 
+Sans terminal (un job de CI, un script), rien n'est demandé, et les réponses envoyées par un pipe ne sont pas lues : s'il manque `nom` ou `--modules`, la commande n'écrit rien, sort avec le code 4 et nomme ce qui manque. `--modules ""` n'ajoute aucun module. Un preset qui est un [template](#templates) n'a pas besoin de `--modules`.
+
 ## Options globales
 
 | Option      | Alias | Type    | Description                           |

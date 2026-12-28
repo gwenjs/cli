@@ -21,6 +21,8 @@ gwen init [name] [options]
 | `--modules` | string | Comma-separated list of optional modules to install                              |
 | `--preset`  | string | Registry preset: its modules, or its [template](#templates) (default: `default`) |
 
+Without a terminal (a CI job, a script), nothing is asked, and answers sent through a pipe are not read: when `name` or `--modules` is missing, the command writes nothing, exits with code 4, and names what is missing. `--modules ""` adds no module. A preset that is a [template](#templates) needs no `--modules`.
+
 ## Global Options
 
 | Option      | Alias | Type    | Description            |

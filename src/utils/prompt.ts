@@ -12,6 +12,24 @@
  */
 
 import readline from "node:readline";
+import { ExitCode } from "./constants.js";
+import { logger } from "./logger.js";
+
+/**
+ * Stops the command when an answer is missing and there is no terminal to ask it in (a CI job, a
+ * script). Without this, the input ends, and Node exits with 0 after the question.
+ *
+ * @param command - The command, as in its other errors (e.g. `"init"`).
+ * @param missing - Every argument or flag that is not given.
+ * @param example - A full command that asks nothing.
+ */
+export function stopWithoutTerminal(command: string, missing: string[], example: string): void {
+  if (process.stdin.isTTY || missing.length === 0) return;
+  logger.error(
+    `[GWEN:${command}] There is no terminal to ask in. Missing: ${missing.join(", ")}. Example: ${example}`,
+  );
+  process.exit(ExitCode.ERROR_VALIDATION);
+}
 
 /**
  * Prompts the user for a single-line string via stdin.
@@ -44,7 +62,7 @@ export interface SelectChoice<T extends string> {
 /**
  * Prompts the user to pick one item from a list using arrow keys and Enter.
  *
- * Falls back to the first choice when stdin is not a TTY (CI, piped input).
+ * It needs a terminal: a command calls {@link stopWithoutTerminal} before.
  *
  * @param label   - The question shown above the list.
  * @param choices - Available options; each has a displayed `label` and a returned `value`.
@@ -54,10 +72,6 @@ export async function promptSelect<T extends string>(
   label: string,
   choices: SelectChoice<T>[],
 ): Promise<T> {
-  if (!process.stdin.isTTY) {
-    return choices[0]!.value;
-  }
-
   return new Promise((resolve) => {
     let index = 0;
 

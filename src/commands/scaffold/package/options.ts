@@ -1,4 +1,4 @@
-import { promptString, promptSelect } from "../../../utils/prompt.js";
+import { promptString, promptSelect, stopWithoutTerminal } from "../../../utils/prompt.js";
 import { normalizeScope, isValidScope } from "../../../utils/validation.js";
 
 /** The two scaffold modes: a standard plugin package or a renderer package. */
@@ -78,14 +78,26 @@ async function promptScope(name: string): Promise<string | undefined> {
  *
  * Resolution order (highest priority first):
  * 1. Explicit CLI flags
- * 2. Interactive prompts (skipped in non-TTY environments — first choice used as default)
- * 3. Defaults
+ * 2. Interactive prompts. Without a terminal, the command stops and names the missing flags
+ * 3. Defaults, for the GWEN version and the scope
  *
  * @param args - Raw CLI arguments from citty.
  * @returns Resolved scaffold options.
  */
 export async function resolveOptions(args: RawArgs): Promise<ScaffoldPackageOptions> {
   let name = args.name?.trim() ?? "";
+  const missing = [
+    ...(name ? [] : ["<name>"]),
+    ...(["renderer", "with-ci", "with-docs"] as const)
+      .filter((flag) => args[flag] === undefined)
+      .map((flag) => `--${flag} or --no-${flag}`),
+  ];
+  stopWithoutTerminal(
+    "scaffold:package",
+    missing,
+    "gwen scaffold package my-plugin --no-renderer --no-with-ci --no-with-docs",
+  );
+
   if (!name) {
     name = await promptString("Package name (convention: gwen-<name>)");
   }

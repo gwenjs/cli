@@ -46,6 +46,8 @@ gwen scaffold package [name] [options]
 | `--with-ci`      | boolean | prompted         | Include GitHub Actions CI + publish workflows                  |
 | `--with-docs`    | boolean | prompted         | Include VitePress documentation                                |
 
+`--no-renderer`, `--no-with-ci` and `--no-with-docs` answer no. Without a terminal (a CI job, a script), nothing is asked, and answers sent through a pipe are not read: when the name or one of these three answers is missing, the command writes nothing, exits with code 4, and names what is missing.
+
 ### Standard Package Structure
 
 ```
