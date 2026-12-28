@@ -4,10 +4,9 @@
  * Build orchestration for GWEN projects.
  * Pipeline:
  *  1. Load and validate config
- *  2. Copy pre-compiled WASM from @gwenjs/core
+ *  2. Prepare project artifacts
  *  3. Generate manifest JSON
- *  4. Prepare project artifacts
- *  5. Run Vite build
+ *  4. Run Vite build, which emits the WASM of the core variant
  *
  * @example
  * ```typescript
@@ -24,10 +23,8 @@ import { loadGwenConfig } from "../config.js";
 import { prepare } from "../prepare/index.js";
 import { logger } from "../../utils/logger.js";
 import { createBuildContext, getDuration, type BuildContext } from "./context.js";
-import { copyWasmArtifacts } from "./wasm.js";
 import { generateManifest } from "./manifest.js";
 import { runViteBuild } from "./vite.js";
-import { detectCoreVariant } from "./variant-detector.js";
 import { loadFrameworkContext } from "../app-context.js";
 import { parseError } from "../types/guards.js";
 
@@ -81,7 +78,6 @@ export async function build(options: BuildOptions = {}): Promise<BuildResult> {
 
   try {
     await loadConfig(ctx);
-    await copyWasmArtifacts(ctx);
     await prepareBuildArtifacts(ctx);
     await generateManifest(ctx);
     await runViteBuild(ctx);
@@ -121,15 +117,11 @@ async function loadConfig(ctx: BuildContext): Promise<void> {
     ctx.config = loaded.config;
     ctx.configPath = loaded.configPath;
 
-    // Module-first framework path: resolve runtime plugins through @gwenjs/app.
-    if (ctx.config.modules.length > 0) {
-      const framework = await loadFrameworkContext(ctx.projectDir);
-      ctx.config.plugins = framework.plugins;
-    }
-
-    // Detect core variant (light, physics2d, physics3d)
-    ctx.variant = detectCoreVariant(ctx.config);
-    logger.info(`Core variant: ${ctx.variant} (auto-detected)`);
+    // Always: a module of src/modules is not in `config.modules`, and it can name the core variant.
+    const framework = await loadFrameworkContext(ctx.projectDir);
+    if (ctx.config.modules.length > 0) ctx.config.plugins = framework.plugins;
+    ctx.config.engine.variant = framework.coreVariant;
+    logger.info(`Core variant: ${framework.coreVariant}`);
 
     logger.debug("Config loaded and validated");
   } catch (error: unknown) {
