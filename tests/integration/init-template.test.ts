@@ -3,7 +3,7 @@
  * npm package. The `npm` is real, and installs a fixture package from a registry on this machine.
  */
 
-import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -23,6 +23,7 @@ import {
   type NpmRegistry,
 } from "../npm-registry.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
+import { inStack, stack } from "../stack-registry.js";
 
 const CONFIG = `import { defineConfig } from "@gwenjs/app";
 import input from "@gwenjs/input/module";
@@ -406,22 +407,6 @@ describe("gwen init with a template", () => {
     expect(requests).toEqual([]);
   });
 });
-
-/**
- * The registry of the stack harness, from the `.npmrc` it writes: the CI runs the tests in it.
- * `pnpm test` hides `npm_config_@gwenjs:registry` from its script, so npm is asked.
- */
-const stack = execFileSync("npm", ["config", "get", "@gwenjs:registry"], {
-  encoding: "utf8",
-}).trim();
-/** On a machine, the `.npmrc` can outlive the harness. In the CI, a registry that is down must fail. */
-const inStack =
-  stack.startsWith("http://127.0.0.1:") &&
-  (process.env["CI"] !== undefined ||
-    (await fetch(`${stack}-/ping`).then(
-      (response) => response.ok,
-      () => false,
-    )));
 
 describe.runIf(inStack)("on the registry of the stack", () => {
   it("writes the template of a package published there", async () => {
