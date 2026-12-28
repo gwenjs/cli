@@ -99,6 +99,22 @@ describe("core variant of gwen build", () => {
     expect(await wasmInDist(dir)).toEqual([]);
   });
 
+  it("a game that reads virtual:gwen-manifest gets no path to a WASM file", async () => {
+    const dir = await writeGame({
+      "gwen.config.ts": PHYSICS2D,
+      "src/scenes/Main.ts": `import manifest from "virtual:gwen-manifest";\nconsole.log(manifest);\n${SCENE}`,
+    });
+
+    const { result } = await buildGame(dir);
+
+    expect(result.errors).toEqual([]);
+    const assets = await fs.readdir(path.join(dir, "dist", "assets"));
+    const script = assets.find((name) => name.endsWith(".js")) ?? "";
+    const code = await fs.readFile(path.join(dir, "dist", "assets", script), "utf8");
+    expect(code).toContain("builtAt");
+    expect(code).not.toContain("./wasm/");
+  });
+
   it.each([
     {
       from: "a physics3d module",
