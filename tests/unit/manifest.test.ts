@@ -85,14 +85,12 @@ describe("generateManifest", () => {
     const manifest: unknown = JSON.parse(
       await fs.readFile(path.join(tmpDir, "gwen-manifest.json"), "utf8"),
     );
-    expect(manifest).toMatchObject({
-      plugins: [
-        { name: "gwen_core", type: "wasm" },
-        { name: "acme:a", type: "js" },
-        { name: "BPlugin", type: "js" },
-        { name: "./src/plugins/c.ts", type: "js" },
-      ],
-    });
+    expect(manifest).toHaveProperty("plugins", [
+      { name: "gwen_core", type: "wasm" },
+      { name: "acme:a", type: "js" },
+      { name: "BPlugin", type: "js" },
+      { name: "./src/plugins/c.ts", type: "js" },
+    ]);
   });
 
   it("creates outDir if it does not exist", async () => {
