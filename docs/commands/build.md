@@ -41,5 +41,7 @@ gwen build --dry-run --verbose
 
 ## Notes
 
+- `Core variant: physics2d` names the engine core of the game: `light`, `physics2d` or `physics3d`. It comes from the modules of the game, or from `engine.variant` when no module names one.
+- `dist/assets/` holds the WASM file of that core, and of no other.
 - Build errors are printed to stderr and the process exits with code 3.
 - `--dry-run` is useful for CI validation without side effects.

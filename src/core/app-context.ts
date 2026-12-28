@@ -20,6 +20,8 @@ export interface GwenFrameworkContext {
    * from `GwenApp.bootstrapDeclarations`. Modules register declarations, not instances.
    */
   plugins: PluginDeclaration[];
+  /** The core build `@gwenjs/app` picked from the modules, from `GwenApp.coreBuild`. */
+  coreVariant: string;
 }
 
 /**
@@ -36,5 +38,6 @@ export async function loadFrameworkContext(projectDir: string): Promise<GwenFram
   return {
     config,
     plugins: app.bootstrapDeclarations,
+    coreVariant: app.coreBuild.build,
   };
 }

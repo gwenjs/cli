@@ -4,13 +4,11 @@
  */
 
 import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
-import type { CoreVariant } from "./variant-detector.js";
 
 export interface BuildContext {
   projectDir: string;
   outDir: string;
   mode: "release" | "debug";
-  variant: CoreVariant;
   dryRun: boolean;
   config?: ResolvedGwenConfig;
   configPath?: string;
@@ -32,7 +30,6 @@ export function createBuildContext(
     projectDir,
     outDir,
     mode,
-    variant: "light",
     dryRun,
     errors: [],
     warnings: [],
