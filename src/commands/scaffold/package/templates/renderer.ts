@@ -313,8 +313,6 @@ export function rendererAugmentTemplate(name: string, scope?: string): Generated
       "declare module '@gwenjs/schema' {",
       `  ${providesInterface}`,
       "}",
-      "",
-      "export {}",
     ].join("\n"),
   );
 }

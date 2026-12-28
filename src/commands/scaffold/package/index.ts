@@ -4,6 +4,7 @@ import { defineCommand } from "citty";
 import { logger } from "../../../utils/logger.js";
 import { isValidName, INVALID_NAME_MESSAGE } from "../../../utils/validation.js";
 import { ExitCode } from "../../../utils/constants.js";
+import { parseError } from "../../../core/types/guards.js";
 import { resolveOptions, type ScaffoldPackageOptions } from "./options.js";
 import type { PackageType } from "./options.js";
 import {
@@ -50,7 +51,13 @@ import {
   rendererIndexTemplate,
   conformanceTestTemplate,
 } from "./templates/renderer.js";
-import { finalizeTemplate, textTemplate, type GeneratedTemplate } from "./templates/render.js";
+import {
+  finalizeTemplate,
+  formatTemplate,
+  InvalidCodeError,
+  textTemplate,
+  type GeneratedTemplate,
+} from "./templates/render.js";
 
 // Re-export all template functions for backward compatibility with tests
 export {
@@ -125,8 +132,6 @@ export async function generateFiles(
   const outputDir = path.join(cwd, name);
   const srcDir = path.join(outputDir, "src");
 
-  await fs.mkdir(srcDir, { recursive: true });
-
   const sharedFiles: Array<[string, GeneratedTemplate]> = [
     [path.join(outputDir, ".gitignore"), gitignoreTemplate()],
     [
@@ -164,9 +169,8 @@ export async function generateFiles(
 
   const files: Array<[string, GeneratedTemplate]> = [...sharedFiles, ...sourceFiles];
 
-  // Create tests directory and add test files for all package types
+  // Test files, for all package types
   const testsDir = path.join(outputDir, "tests");
-  await fs.mkdir(testsDir, { recursive: true });
 
   if (type === "renderer") {
     files.push([path.join(testsDir, "conformance.test.ts"), conformanceTestTemplate(name, scope)]);
@@ -180,7 +184,6 @@ export async function generateFiles(
 
   if (withCi) {
     const workflowsDir = path.join(outputDir, ".github", "workflows");
-    await fs.mkdir(workflowsDir, { recursive: true });
     files.push(
       [path.join(workflowsDir, "ci.yml"), ciWorkflowTemplate()],
       [path.join(workflowsDir, "release.yml"), releaseWorkflowTemplate()],
@@ -195,11 +198,6 @@ export async function generateFiles(
     const apiDir = path.join(outputDir, "docs", "api");
     const examplesDir = path.join(outputDir, "docs", "examples");
     const workflowsDir = path.join(outputDir, ".github", "workflows");
-    await fs.mkdir(vitepressDir, { recursive: true });
-    await fs.mkdir(guideDir, { recursive: true });
-    await fs.mkdir(apiDir, { recursive: true });
-    await fs.mkdir(examplesDir, { recursive: true });
-    await fs.mkdir(workflowsDir, { recursive: true });
     files.push(
       [path.join(vitepressDir, "config.ts"), vitepressConfigTemplate(name, scope)],
       [path.join(outputDir, "docs", "index.md"), docsIndexTemplate(name, scope)],
@@ -210,8 +208,13 @@ export async function generateFiles(
     );
   }
 
-  for (const [filePath, template] of files) {
-    await fs.writeFile(filePath, finalizeTemplate(template), "utf8");
+  // Every text is ready before the first write: an error of the formatter leaves nothing behind.
+  const contents = await Promise.all(
+    files.map(async ([file, template]) => [file, await formatTemplate(file, template)] as const),
+  );
+  for (const [filePath, content] of contents) {
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, content, "utf8");
   }
 }
 
@@ -261,7 +264,15 @@ export const scaffoldPackageCommand = defineCommand({
       process.exit(ExitCode.ERROR_VALIDATION);
     }
 
-    await generateFiles(opts);
+    try {
+      await generateFiles(opts);
+    } catch (error: unknown) {
+      logger.error(
+        `[GWEN:scaffold:package] Could not write the package "${opts.name}": ${parseError(error)}`,
+      );
+      const badName = error instanceof InvalidCodeError;
+      process.exit(badName ? ExitCode.ERROR_VALIDATION : ExitCode.ERROR_UNKNOWN);
+    }
 
     const label = opts.type === "renderer" ? "Renderer package" : "Package";
     logger.success(`✓ ${label} scaffolded at ${opts.name}/`);

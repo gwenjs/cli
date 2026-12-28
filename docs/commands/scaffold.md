@@ -18,6 +18,8 @@ The package declares `@gwenjs/core`, `@gwenjs/kit` and `@gwenjs/schema` as peer 
 
 A renderer package also has `@gwenjs/vite` in `devDependencies`. Its `vitest.config.ts` uses `engineEntryAliases()`, and lets Vite load `@gwenjs/renderer-core`, which imports the engine as `#gwen/*`. Keep both when you edit this file: without them, `pnpm test` stops at `"#gwen/core" is not defined`, or at `Failed to resolve import "#gwen/core"`.
 
+The new package passes each of its own checks at once: `build`, `test`, `typecheck`, `lint` and `format:check`. The command formats the source files with the `oxfmt` that the package asks for, with no config. In a folder that has a formatter config, as a game made by `gwen init`, `oxfmt` reads that config: run `pnpm format` once.
+
 A kit can bring the package: `sideEffects` is `false`, so a game that does not use it holds none of its code, and `./module` exports the type of its options (`<Name>Config`, renderer: `<Name>Options`).
 
 Use `--renderer` (or select **Renderer package** interactively) to generate renderer-specific templates that implement the `RendererService` contract from `@gwenjs/renderer-core`.
