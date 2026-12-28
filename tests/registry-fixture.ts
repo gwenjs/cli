@@ -27,7 +27,7 @@ export interface FixtureEntry {
 export interface FixtureRegistry {
   version: string;
   generatedAt: string;
-  presets?: { name: string; modules: string[] }[];
+  presets?: { name: string; modules: string[]; template?: { npm: string; version: string } }[];
   modules: FixtureEntry[];
 }
 
