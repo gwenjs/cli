@@ -5,6 +5,7 @@
  * the scopes and the token of the user apply. Nothing goes to the project before all is ready.
  */
 
+import { rmSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -21,10 +22,16 @@ const NPM_FLAGS = [
   "--legacy-peer-deps",
   "--no-audit",
   "--no-fund",
-  // The defaults of npm wait 70 s before they say that the registry does not answer.
+  // The error gives its code, whatever the user set.
+  "--loglevel=error",
+  // By default npm says after 70 s that a connection is refused, and waits 5 min for each answer.
   "--fetch-retry-mintimeout=500",
   "--fetch-retry-maxtimeout=2000",
+  "--fetch-timeout=60000",
 ];
+
+/** The files a template cannot miss. */
+const REQUIRED = ["package.json", "gwen.config.ts"];
 
 export interface TemplateProject {
   /** Name written in `package.json`. */
@@ -46,19 +53,23 @@ export async function isFreeFolder(dir: string): Promise<boolean> {
  * Writes the project of `template` in `project.projectDir`.
  *
  * @throws If the package or its template cannot be read, or a module cannot be added. Nothing is
- * left in the project folder then. The temporary folder is removed in every case.
+ * left in the project folder then. The temporary folder is removed in every case: `exit` covers
+ * Ctrl+C, that the CLI turns into `process.exit`.
  */
 export async function writeTemplateProject(
   template: PresetTemplate,
   project: TemplateProject,
 ): Promise<void> {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-template-"));
+  const clean = (): void => rmSync(tmp, { recursive: true, force: true });
+  process.once("exit", clean);
   try {
     const source = await fetchTemplate(template, tmp);
     await adaptTemplate(source, project);
     await copyProject(source, project.projectDir);
   } finally {
-    await fs.rm(tmp, { recursive: true, force: true });
+    clean();
+    process.off("exit", clean);
   }
 }
 
@@ -67,12 +78,15 @@ async function fetchTemplate({ npm, version }: PresetTemplate, tmp: string): Pro
   const spec = `${npm}@${version}`;
   const result = await execSafe("npm", ["install", "--prefix", tmp, ...NPM_FLAGS, "--", spec]);
   if (!result.success) {
+    if (result.stderr === "") throw new Error("npm did not start (is it installed?)");
     const code = /npm error code (\w+)/.exec(result.stderr)?.[1];
-    throw new Error(`npm install ${spec} failed (${code ?? "is npm installed?"})`);
+    throw new Error(`npm install ${spec} failed (${code ?? result.stderr.split("\n")[0]})`);
   }
   const source = path.join(tmp, "node_modules", npm, "template");
-  const manifest = await fs.stat(path.join(source, "package.json")).catch(() => undefined);
-  if (!manifest?.isFile()) throw new Error(`${spec} has no template/package.json`);
+  for (const file of REQUIRED) {
+    const stat = await fs.stat(path.join(source, file)).catch(() => undefined);
+    if (!stat?.isFile()) throw new Error(`${spec} has no template/${file}`);
+  }
   return source;
 }
 
@@ -88,7 +102,12 @@ async function adaptTemplate(source: string, { name, modules }: TemplateProject)
   const text = `${JSON.stringify(adapted, null, 2)}\n`;
   await fs.writeFile(path.join(source, "package.json"), text, "utf8");
   for (const npm of Object.keys(modules)) {
-    await appendModuleToConfig(npm, { configPath: path.join(source, "gwen.config.ts") });
+    try {
+      await appendModuleToConfig(npm, { configPath: path.join(source, "gwen.config.ts") });
+    } catch (cause: unknown) {
+      const why = 'template/gwen.config.ts has no "modules: []" array';
+      throw new Error(`${npm} cannot be added, ${why}`, { cause });
+    }
   }
 }
 

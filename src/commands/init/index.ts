@@ -132,7 +132,8 @@ export const initCommand = defineCommand({
     },
     preset: {
       type: "string",
-      description: 'Registry preset whose modules are installed (default: "default")',
+      description:
+        'Registry preset: the modules to install, or the template to copy (default: "default")',
     },
   },
   async run({ args }) {
@@ -186,7 +187,7 @@ export const initCommand = defineCommand({
     const projectDir = path.join(process.cwd(), name);
     if (preset?.template && !(await isFreeFolder(projectDir))) {
       logger.error(
-        `[GWEN:init] The folder "${name}" is not empty. Choose another name, or empty it first.`,
+        `[GWEN:init] "${name}" exists and is not an empty folder. Choose another name, or empty it first.`,
       );
       process.exit(ExitCode.ERROR_VALIDATION);
     }
