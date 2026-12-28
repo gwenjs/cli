@@ -117,10 +117,14 @@ Le jeu de départ se déplace et tire grâce au service `input`. Quand aucun mod
 
 ## Templates
 
-Un preset peut nommer un **template** à la place du jeu de départ : un petit projet entier, rangé dans le paquet npm d'un kit. `gwen init` télécharge le paquet dans un dossier temporaire, copie son dossier `template/` dans votre projet, puis supprime le dossier temporaire. Il ne change que le `name` de `package.json`, et ne demande pas quels modules vous voulez.
+Un preset peut nommer un **template** à la place du jeu de départ : un petit projet entier, rangé dans le paquet npm d'un kit. `gwen init` télécharge le paquet dans un dossier temporaire, copie son dossier `template/` dans votre projet, puis supprime le dossier temporaire. Dans `package.json`, il ne change que le `name`, et ne demande pas quels modules vous voulez.
 
 - `--modules` ajoute des modules au template : dans `gwen.config.ts`, et dans les dépendances quand le template ne les a pas. La config du template doit pour cela avoir un tableau `modules: []`.
 - Le dossier du projet doit être absent ou vide. Sinon, `gwen init` s'arrête avec le code 4.
 - Il faut `npm` et le réseau. Si le paquet ne peut pas être lu, `gwen init` le nomme, s'arrête avec le code 1 et n'écrit rien.
 
-Pour faire un template, mettez un projet qui tourne dans `template/` à la racine de votre paquet, avec son `package.json` et son `gwen.config.ts`, et ajoutez `template` au champ `files` du paquet. npm n'embarque ni `.gitignore` ni `.npmrc` : un template ne peut pas en fournir. Dans le registre, le preset nomme le paquet : `"template": { "npm": "@acme/my-kit", "version": "^0.1.0" }`.
+Pour faire un template, mettez un projet qui tourne dans `template/` à la racine de votre paquet, avec son `package.json` et son `gwen.config.ts`, et ajoutez `template` au champ `files` du paquet. Dans le registre, le preset nomme le paquet : `"template": { "npm": "@acme/my-kit", "version": "^0.1.0" }`.
+
+::: warning Nommez `_gitignore` le `.gitignore` d'un template
+npm et pnpm n'embarquent jamais un fichier nommé `.gitignore`, et ils laissent hors du paquet ce qu'il ignore. Mettez `template/_gitignore` dans votre paquet : `gwen init` l'écrit sous le nom `.gitignore` dans le projet. Un `.npmrc` n'est pas embarqué non plus, et un template ne peut pas en fournir.
+:::
