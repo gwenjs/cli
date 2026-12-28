@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ExitCode } from "../../src/utils/constants.js";
 import { inStack, stack } from "../stack-registry.js";
 
 const CLI = fileURLToPath(new URL("../..", import.meta.url));
@@ -30,9 +31,12 @@ function inOneFolder(prepare: () => Promise<void>): void {
   });
 }
 
-/** The environment of a terminal: Vitest marks its own, and the tests of the package run in it. */
+/** The marks of Vitest and of a coding agent: a tool prints less for an agent. */
+const MARKS = /^(VITEST|CLAUDE|AI_AGENT)/;
+
+/** The environment of a person at a terminal, on every machine: the tests of the package run in it. */
 const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VITEST"))),
+  ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !MARKS.test(key))),
   NODE_ENV: undefined,
   NO_COLOR: "1",
   FORCE_COLOR: undefined,
@@ -47,16 +51,16 @@ const run = (cwd: string, command: string, ...args: string[]) =>
     );
   });
 
-/** Scaffolds `my-pkg` with the real command. */
-const scaffold = (kind: string) => {
-  const flags = [kind, "--no-with-ci", "--no-with-docs"];
+/** Scaffolds a package with the real command. */
+const scaffold = (kind: string, name = "my-pkg", ...more: string[]) => {
+  const flags = [kind, "--with-ci", "--with-docs", ...more];
   return run(
     root,
     process.execPath,
     path.join(CLI, "bin.js"),
     "scaffold",
     "package",
-    "my-pkg",
+    name,
     ...flags,
   );
 };
@@ -83,32 +87,113 @@ async function install(pkg: string): Promise<void> {
   await succeed(pkg, "install", "--no-frozen-lockfile");
 }
 
-describe.runIf(inStack).each([
-  { type: "renderer", flag: "--renderer" },
-  { type: "standard", flag: "--no-renderer" },
-])("a scaffolded $type package, installed from the registry of the stack", ({ flag }) => {
+/** The scripts that end by themselves and change nothing: all but a server, a watch, and `format`. */
+async function checksOf(pkg: string): Promise<string[]> {
+  const { scripts } = JSON.parse(await fs.readFile(path.join(pkg, "package.json"), "utf8"));
+  const others = ["dev", "docs:dev", "docs:preview", "format"];
+  return Object.keys(scripts).filter((script) => !others.includes(script));
+}
+
+/** Each kind, under a name of one word, with a hyphen, and long in a scope. */
+const PACKAGES = [
+  { name: "audio", scope: [] },
+  { name: "my-pkg", scope: [] },
+  { name: "a-rather-long-name-for-a-package", scope: ["--scope", "some-organisation"] },
+].flatMap((named) => [
+  { ...named, type: "renderer", flag: "--renderer" },
+  { ...named, type: "standard", flag: "--no-renderer" },
+]);
+
+describe.runIf(inStack).each(PACKAGES)(
+  "a scaffolded $type package named $name, installed from the registry of the stack",
+  ({ name, scope, flag }) => {
+    let pkg = "";
+    inOneFolder(async () => {
+      pkg = path.join(root, name);
+      await scaffold(flag, name, ...scope);
+      await install(pkg);
+      await succeed(pkg, "build");
+    });
+
+    it(
+      "passes its own `pnpm test` after `pnpm build`",
+      async () => {
+        const { code, output } = await run(pkg, "pnpm", "test");
+        expect(code, output).toBe(0);
+        expect(output).toMatch(/Test Files +2 passed \(2\)/);
+      },
+      2 * COMMAND_TIMEOUT,
+    );
+
+    it(
+      "passes each of its scripts, with no `format` before and no lint warning",
+      async () => {
+        const checks = await checksOf(pkg);
+        expect(checks).toEqual(
+          expect.arrayContaining([
+            "build",
+            "test",
+            "typecheck",
+            "lint",
+            "format:check",
+            "docs:build",
+          ]),
+        );
+        const failed: string[] = [];
+        for (const script of checks) {
+          const strict = script === "lint" ? ["--deny-warnings"] : [];
+          const { code, output } = await run(pkg, "pnpm", script, ...strict);
+          if (code !== 0) failed.push(`${script}: ${output}`);
+        }
+        expect(failed).toEqual([]);
+      },
+      8 * COMMAND_TIMEOUT,
+    );
+
+    it(
+      "passes `gwen-conformance check --profile plugin`",
+      async () => {
+        const check = ["exec", "gwen-conformance", "check", "--profile", "plugin"];
+        const { code, output } = await run(pkg, "pnpm", ...check);
+        expect(code, output).toBe(0);
+      },
+      2 * COMMAND_TIMEOUT,
+    );
+  },
+);
+
+describe.each(PACKAGES)("the files of a new $type package named $name", ({ name, scope, flag }) => {
   inOneFolder(async () => {
-    await scaffold(flag);
-    await install(path.join(root, "my-pkg"));
-    await succeed(path.join(root, "my-pkg"), "build");
+    await scaffold(flag, name, ...scope);
   });
 
+  // The tools of the CLI, on every machine. The tests above run those that the package installs.
   it(
-    "passes its own `pnpm test` after `pnpm build`",
+    "are formatted and give no lint warning",
     async () => {
-      const { code, output } = await run(path.join(root, "my-pkg"), "pnpm", "test");
-      expect(code, output).toBe(0);
-      expect(output).toMatch(/Test Files +2 passed \(2\)/);
+      const pkg = path.join(root, name);
+      const bin = path.join(CLI, "node_modules/.bin");
+      const format = await run(pkg, path.join(bin, "oxfmt"), "--check", "**/*.ts");
+      expect(format.code, format.output).toBe(0);
+      const lint = await run(pkg, path.join(bin, "oxlint"), "--deny-warnings", "src/");
+      expect(lint.code, lint.output).toBe(0);
     },
     2 * COMMAND_TIMEOUT,
   );
+});
 
-  it(
-    "passes `gwen-conformance check --profile plugin`",
-    async () => {
-      const check = ["exec", "gwen-conformance", "check", "--profile", "plugin"];
-      const { code, output } = await run(path.join(root, "my-pkg"), "pnpm", ...check);
-      expect(code, output).toBe(0);
+describe("gwen scaffold package", () => {
+  inOneFolder(async () => {});
+
+  it.each(["2d-tools", "class"])(
+    "says that the code for the name %s is not valid, and writes nothing",
+    async (name) => {
+      const { code, output } = await scaffold("--no-renderer", name);
+      expect(code).toBe(ExitCode.ERROR_VALIDATION);
+      expect(output).toContain(`[GWEN:scaffold:package] Could not write the package "${name}": `);
+      expect(output).toContain("the code for this name is not valid");
+      expect(output).not.toContain("    at ");
+      expect(await fs.readdir(root)).toEqual([]);
     },
     2 * COMMAND_TIMEOUT,
   );
