@@ -53,6 +53,7 @@ async function gwen(args: string[], stdin: "ignore" | "pipe" = "ignore") {
 
 const PACKAGE_EXAMPLE = "gwen scaffold package my-plugin --no-renderer --no-with-ci --no-with-docs";
 const INIT_EXAMPLE = 'gwen init my-game --modules "@gwenjs/input"';
+const PRESET_EXAMPLE = 'gwen init my-game --preset default --modules "@gwenjs/input"';
 
 describe.each(["ignore", "pipe"] as const)("without a terminal (stdin: %s)", (stdin) => {
   it.each([
@@ -73,7 +74,7 @@ describe.each(["ignore", "pipe"] as const)("without a terminal (stdin: %s)", (st
     {
       command: "init my-game --preset default",
       missing: "--modules <list>",
-      example: 'gwen init my-game --preset default --modules "@gwenjs/input"',
+      example: PRESET_EXAMPLE,
     },
   ])(
     "gwen $command names what is missing, gives an example, and writes nothing",
@@ -88,16 +89,17 @@ describe.each(["ignore", "pipe"] as const)("without a terminal (stdin: %s)", (st
   );
 
   it.each([
-    { example: PACKAGE_EXAMPLE, written: "my-plugin" },
-    { example: INIT_EXAMPLE, written: "my-game" },
+    { example: PACKAGE_EXAMPLE, written: "my-plugin", holds: '"name": "my-plugin"' },
+    { example: INIT_EXAMPLE, written: "my-game", holds: '"@gwenjs/input": "^0.1.0"' },
+    { example: PRESET_EXAMPLE, written: "my-game", holds: '"@gwenjs/input": "^0.1.0"' },
   ])(
     "$example works",
-    async ({ example, written }) => {
+    async ({ example, written, holds }) => {
       const args = example.replaceAll('"', "").split(" ").slice(1);
       const { code, files } = await gwen(args, stdin);
       expect(code).toBe(0);
       expect(files).toEqual([written]);
-      expect(await fs.readdir(path.join(cwd, written))).toContain("package.json");
+      expect(await fs.readFile(path.join(cwd, written, "package.json"), "utf8")).toContain(holds);
     },
     30_000,
   );
