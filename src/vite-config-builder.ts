@@ -108,13 +108,10 @@ function addEntryTag(): PluginOption {
     name: "gwen-cli:add-entry-tag",
     transformIndexHtml: {
       order: "pre",
-      handler: (html: string) => {
-        // Same length, so a place in `markup` is the same place in `html`.
-        const markup = html.replace(COMMENT, (comment) => " ".repeat(comment.length));
-        if (ENTRY_SCRIPT.test(markup)) return html;
-        const end = [...markup.matchAll(/<\/body\b/gi)].at(-1)?.index ?? html.length;
-        return html.slice(0, end) + GWEN_ENTRY_TAG + html.slice(end);
-      },
+      // At the very end: any earlier place can be inside a comment or a script of the author. The
+      // browser runs a script that comes after `</html>`.
+      handler: (html: string) =>
+        ENTRY_SCRIPT.test(html.replace(COMMENT, "")) ? html : html + GWEN_ENTRY_TAG,
     },
   };
 }
