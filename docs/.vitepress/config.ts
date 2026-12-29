@@ -12,6 +12,7 @@ function commandsSidebar(base: string, labels: { section: string; overview: stri
         { text: "prepare", link: `${base}/commands/prepare` },
         { text: "preview", link: `${base}/commands/preview` },
         { text: "add", link: `${base}/commands/add` },
+        { text: "eject", link: `${base}/commands/eject` },
         { text: "scaffold", link: `${base}/commands/scaffold` },
         { text: "lint", link: `${base}/commands/lint` },
         { text: "format", link: `${base}/commands/format` },

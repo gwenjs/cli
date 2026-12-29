@@ -43,6 +43,7 @@ gwen [command] [options]
 | `gwen prepare`      | Generate `.gwen/` (tsconfig + types)         |
 | `gwen preview`      | Preview the production build locally         |
 | `gwen add <module>` | Install and register a GWEN module           |
+| `gwen eject <kit>`  | Copy one actor of a kit into the game        |
 | `gwen scaffold`     | Scaffold artefacts (plugin, module, package) |
 | `gwen lint`         | Lint source code with oxlint                 |
 | `gwen format`       | Format source code with oxfmt                |

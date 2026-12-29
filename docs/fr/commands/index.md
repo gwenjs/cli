@@ -59,6 +59,7 @@ Disponibles sur chaque commande :
 | [`gwen prepare`](./prepare)   | Générer le dossier `.gwen/` (tsconfig + types)  |
 | [`gwen preview`](./preview)   | Prévisualiser le build de production en local   |
 | [`gwen add`](./add)           | Installer et enregistrer un module GWEN         |
+| [`gwen eject`](./eject)       | Copier un acteur d'un kit dans le jeu           |
 | [`gwen scaffold`](./scaffold) | Générer des artefacts (plugin, module, package) |
 | [`gwen lint`](./lint)         | Analyser le code source avec oxlint             |
 | [`gwen format`](./format)     | Formater le code source avec oxfmt              |

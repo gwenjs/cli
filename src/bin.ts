@@ -47,6 +47,7 @@ import formatCommand from "./commands/format.js";
 import infoCommand from "./commands/info.js";
 import { initCommand } from "./commands/init.js";
 import { addCommand } from "./commands/add.js";
+import { ejectCommand } from "./commands/eject.js";
 import scaffoldCommand from "./commands/scaffold/index.js";
 import { doctorCommand } from "./commands/doctor.js";
 
@@ -79,6 +80,7 @@ const main = defineCommand({
     prepare: prepareCommand,
     preview: previewCommand,
     add: addCommand,
+    eject: ejectCommand,
     scaffold: scaffoldCommand,
     lint: lintCommand,
     format: formatCommand,
