@@ -1,0 +1,191 @@
+/**
+ * `gwen add <kit>` installs what the kit needs: the real command, with each real package manager and
+ * a registry of this machine.
+ */
+
+import { execFile, spawnSync } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { assertNoLinkOut, serveNpmPackage, type NpmRegistry } from "../npm-registry.js";
+import { releaseRegistry, useRegistry } from "../registry-fixture.js";
+import { runGwen } from "../run-gwen.js";
+
+const GENERATED = fileURLToPath(new URL("../.generated", import.meta.url));
+const KIT = "@me/platformer";
+/** Two limits, so a range with a space goes through each package manager. */
+const RANGE = ">=1.0.0 <2.0.0";
+const CONFIG = "export default { modules: [] };\n";
+const MANAGERS = ["pnpm", "npm", "yarn", "bun"] as const;
+type Manager = (typeof MANAGERS)[number];
+
+/** A machine can have no bun or no yarn. In the CI, a package manager that is not there must fail. */
+const absent = (manager: Manager) =>
+  process.env["CI"] === undefined && spawnSync(manager, ["--version"]).error !== undefined;
+
+const plugin = (name: string, version: string, manifest: Record<string, unknown> = {}) => ({
+  name,
+  version,
+  manifest: { type: "module", exports: { "./module": "./module.js" }, ...manifest },
+  files: {
+    "module.js": `import { defineGwenModule } from "@gwenjs/kit/module";\nexport default defineGwenModule({ meta: { name: "${name}" }, setup() {} });\n`,
+  },
+});
+
+let game: string;
+let work: string;
+let npm: NpmRegistry;
+let registry: string;
+
+beforeEach(async () => {
+  work = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-add-kit-"));
+  await fs.mkdir(GENERATED, { recursive: true });
+  game = await fs.mkdtemp(path.join(GENERATED, "add-kit-"));
+  registry = await useRegistry({ modules: [] });
+  npm = await serveNpmPackage(
+    work,
+    plugin("@me/base", "1.0.0"),
+    plugin("@me/pad", "1.0.0"),
+    plugin("@me/pad", "1.1.0"),
+    plugin("@me/pad", "2.0.0"),
+    plugin("@me/sound", "1.0.0"),
+    plugin(KIT, "1.0.0", {
+      peerDependencies: { "@me/pad": RANGE, "@me/sound": "^1.0.0" },
+      peerDependenciesMeta: { "@me/sound": { optional: true } },
+    }),
+    plugin("@me/stuck", "1.0.0", { peerDependencies: { "@me/gone": "^1.0.0" } }),
+  );
+  const caches = {
+    npm_config_cache: "npm",
+    npm_config_store_dir: "pnpm",
+    YARN_CACHE_FOLDER: "yarn",
+    BUN_INSTALL_CACHE_DIR: "bun",
+  };
+  for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
+  // Without these, npm asks the public registry.
+  vi.stubEnv("npm_config_audit", "false");
+  vi.stubEnv("npm_config_update_notifier", "false");
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await npm.close();
+  await releaseRegistry(registry);
+  await fs.rm(work, { recursive: true, force: true });
+  await fs.rm(game, { recursive: true, force: true });
+});
+
+const read = (file: string) => fs.readFile(path.join(game, file), "utf8");
+const listed = async (): Promise<unknown> => JSON.parse(await read("package.json")).dependencies;
+const versionOf = async (name: string): Promise<unknown> =>
+  JSON.parse(await read(`node_modules/${name}/package.json`)).version;
+
+/** A game that `manager` installed, with its lock file. */
+async function start(manager: Manager, dependencies: Record<string, string> = {}) {
+  const manifest = { type: "module", dependencies: { "@me/base": "1.0.0", ...dependencies } };
+  await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+  await fs.writeFile(path.join(game, ".npmrc"), `@me:registry=${npm.url}\n`);
+  await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
+  // Else pnpm takes the workspace of the cli.
+  if (manager === "pnpm") await fs.writeFile(path.join(game, "pnpm-workspace.yaml"), "");
+  await promisify(execFile)(manager, ["install"], { cwd: game });
+  await assertNoLinkOut(game);
+}
+
+/** Runs `gwen add`, and gives what it says on one line. */
+async function add(...args: string[]) {
+  const { code, out, error } = await runGwen(game, "add", ...args);
+  return { code, said: (out + error).replace(/\s+/g, " ") };
+}
+
+const PAD_OUT_OF_RANGE = { "@me/pad": "2.0.0" };
+
+for (const manager of MANAGERS) {
+  describe.skipIf(absent(manager))(
+    `gwen add of a kit, with ${manager}`,
+    { timeout: 60_000 },
+    () => {
+      it("installs the packages it needs in its ranges, writes only the kit, and once", async () => {
+        await start(manager);
+
+        const { code, said } = await add(KIT);
+
+        expect(await listed()).toEqual({
+          "@me/base": "1.0.0",
+          "@me/pad": expect.any(String),
+          [KIT]: "^1.0.0",
+        });
+        expect(await versionOf("@me/pad")).toBe("1.1.0");
+        const config = await read("gwen.config.ts");
+        expect(config).toMatch(/import platformer from ['"]@me\/platformer\/module['"]/);
+        expect(config).not.toContain("pad");
+        const command = manager === "npm" ? "npm install" : `${manager} add`;
+        expect(said).toContain(`works without @me/sound. To add it: ${command} "@me/sound@^1.0.0"`);
+        expect(code).toBe(0);
+
+        const manifest = await read("package.json");
+        npm.requests.length = 0;
+        const again = await add(KIT);
+
+        expect(again.code).toBe(0);
+        expect(npm.requests).toEqual([]);
+        expect(await read("package.json")).toBe(manifest);
+        expect(await read("gwen.config.ts")).toBe(config);
+      });
+
+      it.skipIf(manager === "npm")("changes a version of the game only with --yes", async () => {
+        await start(manager, PAD_OUT_OF_RANGE);
+
+        const { code, said } = await add(KIT);
+
+        expect(code).toBe(1);
+        expect(said).toContain(`@me/pad is in version 2.0.0, ${KIT} asks for ${RANGE}`);
+        expect(said).toContain(`gwen add ${KIT} --yes`);
+        expect(await versionOf("@me/pad")).toBe("2.0.0");
+        expect(await listed()).toMatchObject(PAD_OUT_OF_RANGE);
+        expect(await read("gwen.config.ts")).toBe(CONFIG);
+
+        const accepted = await add(KIT, "--yes");
+
+        expect(accepted.code).toBe(0);
+        expect(await versionOf("@me/pad")).toBe("1.1.0");
+        expect(await read("gwen.config.ts")).toContain("platformer()");
+        expect(accepted.said).toContain(`Installing @me/pad@${RANGE}`);
+        expect(accepted.said).not.toContain(`Installing ${KIT}`);
+      });
+    },
+  );
+}
+
+describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () => {
+  it("npm refuses the kit when the game is out of its range: says how to go on", async () => {
+    await start("npm", PAD_OUT_OF_RANGE);
+    const manifest = await read("package.json");
+
+    const { code, said } = await add(KIT, "--yes");
+
+    expect(code).toBe(1);
+    expect(said).toContain(`npm install "${KIT}" "<package>@<range>"`);
+    expect(await read("package.json")).toBe(manifest);
+    expect(await read("gwen.config.ts")).toBe(CONFIG);
+
+    await promisify(execFile)("npm", ["install", KIT, `@me/pad@${RANGE}`], { cwd: game });
+    expect((await add(KIT)).code).toBe(0);
+    expect(await versionOf("@me/pad")).toBe("1.1.0");
+  });
+
+  it.skipIf(absent("yarn"))("a package fails to install: says that the kit is there", async () => {
+    await start("yarn");
+
+    const { code, said } = await add("@me/stuck");
+
+    expect(code).toBe(1);
+    expect(said).toContain("Failed to install @me/gone@^1.0.0");
+    expect(said).toContain("@me/stuck is installed. The config is unchanged.");
+    expect(await listed()).toHaveProperty(["@me/stuck"]);
+    expect(await read("gwen.config.ts")).toBe(CONFIG);
+  });
+});

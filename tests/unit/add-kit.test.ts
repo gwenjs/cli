@@ -1,0 +1,187 @@
+/**
+ * What `gwen add <kit>` asks and installs, for each problem of a package of the kit.
+ *
+ * Real: the folders of the packages and the reader of gwen. Stood in for: the package manager and
+ * the terminal (`tests/integration/add-kit.test.ts` runs the real ones).
+ */
+
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { consola } from "consola";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { addCommand } from "../../src/commands/add.js";
+import { logger } from "../../src/utils/logger.js";
+import { runInstall } from "../../src/utils/package-manager.js";
+import { writePackage } from "../npm-registry.js";
+import { releaseRegistry, useRegistry } from "../registry-fixture.js";
+
+vi.mock("../../src/utils/package-manager.js", async (load) => ({
+  ...(await load<typeof import("../../src/utils/package-manager.js")>()),
+  runInstall: vi.fn(),
+}));
+
+const CONFIG = "export default { modules: [] };\n";
+
+let game: string;
+let registry: string;
+let said: string;
+
+beforeEach(async () => {
+  game = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-add-kit-"));
+  await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
+  registry = await useRegistry({ modules: [] });
+  said = "";
+  for (const level of ["info", "warn", "error", "success"] as const) {
+    vi.spyOn(logger, level).mockImplementation((...parts: unknown[]) => {
+      said += `${parts.join(" ")}\n`;
+    });
+  }
+  vi.spyOn(process, "cwd").mockReturnValue(game);
+  vi.spyOn(process, "exit").mockImplementation((code) => {
+    throw new Error(`exit ${String(code)}`);
+  });
+  Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.mocked(runInstall).mockReset();
+  Reflect.deleteProperty(process.stdin, "isTTY");
+  await releaseRegistry(registry);
+  await fs.rm(game, { recursive: true, force: true });
+});
+
+const manifestOf = (exports = { "./module": "./module.js" }) => ({ type: "module", exports });
+const pad = (version: string, folder = ".") =>
+  writePackage(path.join(game, folder, "node_modules/@me/pad"), {
+    name: "@me/pad",
+    version,
+    manifest: manifestOf(),
+    files: {},
+  });
+
+/** A game that has the kit, which asks for `@me/pad` in `^1.0.0`. It lists the pad as `spec`. */
+async function gameWithKit(spec: string | undefined, { optional = false } = {}): Promise<void> {
+  await writePackage(path.join(game, "node_modules/@me/kit"), {
+    name: "@me/kit",
+    version: "1.0.0",
+    manifest: {
+      ...manifestOf(),
+      peerDependencies: { "@me/pad": "^1.0.0" },
+      peerDependenciesMeta: { "@me/pad": { optional } },
+    },
+    files: {},
+  });
+  const dependencies = { "@me/kit": "1.0.0", ...(spec === undefined ? {} : { "@me/pad": spec }) };
+  await fs.writeFile(path.join(game, "package.json"), JSON.stringify({ dependencies }));
+}
+
+/** Runs `gwen add @me/kit` to its end, and gives how it ends. */
+async function add(yes = false, dev = false): Promise<string> {
+  const args = { module: "@me/kit", dev, yes };
+  const end: unknown = await Promise.resolve(
+    addCommand.run({ args, cmd: addCommand, rawArgs: [] }),
+  ).catch((error: unknown) => error);
+  return end instanceof Error ? end.message : "no exit";
+}
+const answer = (value: boolean) =>
+  vi.spyOn(consola, "prompt").mockImplementation(async () => value);
+const config = () => fs.readFile(path.join(game, "gwen.config.ts"), "utf8");
+
+describe("gwen add of a kit, at a terminal", () => {
+  it.each([{ optional: false }, { optional: true }])(
+    "asks before it changes a version of the game (optional: $optional)",
+    async ({ optional }) => {
+      await gameWithKit("2.0.0", { optional });
+      await pad("2.0.0");
+      const prompt = answer(true);
+      vi.mocked(runInstall).mockImplementation(() => pad("1.4.0"));
+
+      expect(await add()).toBe("exit 0");
+
+      expect(prompt).toHaveBeenCalledTimes(1);
+      expect(said).toContain("@me/pad is in version 2.0.0, @me/kit asks for ^1.0.0");
+      expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@^1.0.0"], { dev: false }]]);
+      expect(await config()).toContain("kit()");
+    },
+  );
+
+  it("a no changes nothing", async () => {
+    await gameWithKit("2.0.0");
+    await pad("2.0.0");
+    answer(false);
+
+    expect(await add()).toBe("exit 1");
+
+    expect(runInstall).not.toHaveBeenCalled();
+    expect(await config()).toBe(CONFIG);
+    expect(said).toContain("@me/kit is installed. The config is unchanged.");
+  });
+
+  it("installs with no question a package that the game lists, in the version it lists", async () => {
+    await gameWithKit("~1.2.0");
+    const prompt = answer(false);
+    vi.mocked(runInstall).mockImplementation(() => pad("1.2.3"));
+
+    expect(await add()).toBe("exit 0");
+
+    expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@~1.2.0"], { dev: false }]]);
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("installs nothing when all is there", async () => {
+    await gameWithKit("^1.0.0");
+    await pad("1.0.0");
+
+    expect(await add()).toBe("exit 0");
+
+    expect(runInstall).not.toHaveBeenCalled();
+    expect(await config()).toContain("kit()");
+  });
+
+  it("installs again a kit that the game lists and does not have", async () => {
+    await gameWithKit("^1.0.0");
+    await pad("1.0.0");
+    await fs.rm(path.join(game, "node_modules/@me/kit"), { recursive: true });
+
+    expect(await add()).toBe("exit 0");
+
+    expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/kit"], { dev: false }]]);
+  });
+
+  it("stops when the kit keeps its own copy, and names the two", async () => {
+    await gameWithKit("1.5.0");
+    await pad("1.5.0");
+    await pad("1.0.0", "node_modules/@me/kit");
+
+    expect(await add(true)).toBe("exit 1");
+
+    expect(said).toContain("these packages still do not go with it");
+    expect(said).toMatch(/@me\/pad has two copies, 1\.5\.0 in \S+ and 1\.0\.0 in \S+@me\/kit\S+,/);
+    expect(await config()).toBe(CONFIG);
+  });
+
+  it("keeps --dev in the install and in the commands to type", async () => {
+    await gameWithKit("2.0.0");
+    await pad("2.0.0");
+    answer(false);
+
+    expect(await add(false, true)).toBe("exit 1");
+    expect(said).toContain("gwen add @me/kit --dev --yes");
+
+    await gameWithKit(undefined, { optional: true });
+    expect(await add(false, true)).toBe("exit 0");
+    expect(said).toContain('npm install "@me/pad@^1.0.0" --save-dev');
+  });
+
+  it("stops when the install did not give what the kit needs", async () => {
+    await gameWithKit(undefined);
+
+    expect(await add()).toBe("exit 1");
+
+    expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@^1.0.0"], { dev: false }]]);
+    expect(said).toContain("@me/pad is not installed, @me/kit asks for ^1.0.0");
+    expect(await config()).toBe(CONFIG);
+  });
+});
