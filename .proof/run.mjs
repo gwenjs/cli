@@ -100,6 +100,10 @@ for (const script of ["format:check", "lint", "typecheck", "build"]) {
 }
 say(`npx playwright install chromium (${time()})`);
 run("npx", ["playwright", "install", "chromium"], game);
+say(`npm run dev: the level is played with the keys (${time()})`);
+fs.copyFileSync(path.join(import.meta.dirname, "play-dev.mjs"), path.join(game, "play-dev.mjs"));
+run("node", ["play-dev.mjs"], game);
+fs.rmSync(path.join(game, "play-dev.mjs"));
 say(`npm test: the game is played in a browser (${time()})`);
 run("npm", ["test"], game);
 say(`all passed (${time()})`);
