@@ -54,18 +54,7 @@ jobs:
         id: stack-run
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          run_id="$(gh run list --repo gwenjs/gwen --workflow ci.yml --branch "$GWEN_REF" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          if [ -z "$run_id" ]; then
-            echo "::error::no green push run of ci.yml on $GWEN_REF in gwenjs/gwen"
-            exit 1
-          fi
-          live="$(gh api "repos/gwenjs/gwen/actions/runs/$run_id/artifacts?name=stack-tarballs" --jq '[.artifacts[] | select(.name == "stack-tarballs" and .expired == false)] | length')"
-          if [ "$live" = "0" ]; then
-            echo "::error::run $run_id has no live stack-tarballs: it is kept 7 days, rerun ci.yml on $GWEN_REF"
-            exit 1
-          fi
-          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+        run: node .gwen-stack/scripts/stack/latest-run.mjs --branch "$GWEN_REF" >> "$GITHUB_OUTPUT"
       - name: Download stack-tarballs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -94,7 +83,7 @@ jobs:
   # tests.
   conformance:
     name: conformance
-    uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@d55e9f676cdaeb9619de5387a3a0213f7b81cb1a
+    uses: gwenjs/gwen/.github/workflows/plugin-conformance.yml@832689f10a422c6dd7635b027bfb2d0eec7fabb1
     with:
       profile: package
 
