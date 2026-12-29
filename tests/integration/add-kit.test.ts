@@ -56,7 +56,9 @@ beforeEach(async () => {
       peerDependencies: { "@me/pad": RANGE, "@me/sound": "^1.0.0" },
       peerDependenciesMeta: { "@me/sound": { optional: true } },
     }),
-    plugin("@me/stuck", "1.0.0", { peerDependencies: { "@me/gone": "^1.0.0" } }),
+    plugin("@me/stuck", "1.0.0", {
+      peerDependencies: { "@me/base": "^1.0.0", "@me/gone": "^1.0.0" },
+    }),
   );
   const caches = {
     npm_config_cache: "npm",
