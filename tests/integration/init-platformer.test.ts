@@ -49,6 +49,8 @@ describe.runIf(inStack)("gwen init with the preset of the platformer kit", () =>
     const kit = path.join(root, "kit");
     const from = ["--branch", "integration/hooks", "https://github.com/gwenjs/platformer-2d"];
     await run("git", ["clone", "--quiet", "--depth", "1", ...from, kit]);
+    const commit = await run("git", ["rev-parse", "HEAD"], { cwd: kit });
+    const at = `the kit at ${commit.stdout.trim()}`;
     // The registry can hold the kit already: each run publishes its own version.
     const version = `0.0.${Date.now()}`;
     const manifest: unknown = JSON.parse(await fs.readFile(path.join(kit, "package.json"), "utf8"));
@@ -65,18 +67,17 @@ describe.runIf(inStack)("gwen init with the preset of the platformer kit", () =>
     vi.stubEnv("npm_config_@gwenjs:registry", stack);
     vi.stubEnv("npm_config_cache", path.join(root, "npm-cache"));
     vi.stubEnv("GWEN_CLI_FORCE_JITI", "1");
-    await run(process.execPath, [BIN, "init", "my-game", "--preset", "platformer-2d"], {
-      cwd: root,
+    const args = [BIN, "init", "my-game", "--preset", "platformer-2d"];
+    await run(process.execPath, args, { cwd: root }).catch((cause: unknown) => {
+      throw new Error(`gwen init failed with ${at}`, { cause });
     });
 
-    const commit = await run("git", ["rev-parse", "HEAD"], { cwd: kit });
     const {
       _gitignore,
       "package.json": pkg = "",
       ...files
     } = await read(path.join(kit, "template"));
     const { "package.json": gamePkg = "", ...game } = await read(path.join(root, "my-game"));
-    const at = `the kit at ${commit.stdout.trim()}`;
     expect(game, at).toEqual({ ...files, ".gitignore": _gitignore });
     expect(JSON.parse(gamePkg), at).toEqual({ ...JSON.parse(pkg), name: "my-game" });
   }, 60_000);
