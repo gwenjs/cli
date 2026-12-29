@@ -6,7 +6,6 @@
  * The tests read what the game DRAWS, never its inner state.
  */
 
-import { createServer, type Server } from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,14 +13,8 @@ import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../../src/index.js";
 import { generateGame, type GeneratedGame } from "../generated-game.js";
+import { serveFolder, type StaticServer } from "../static-server.js";
 
-const MIME: Record<string, string> = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".wasm": "application/wasm",
-  ".css": "text/css",
-  ".json": "application/json",
-};
 const FRAME_MS = 1000 / 60;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
@@ -50,8 +43,7 @@ interface Drawn {
 
 interface Served {
   game: GeneratedGame;
-  server: Server;
-  url: string;
+  server: StaticServer;
 }
 
 const served: Served[] = [];
@@ -68,27 +60,8 @@ async function serve(input: boolean): Promise<Served> {
   );
   const result = await build({ projectDir: game.dir });
   if (!result.success) throw new Error(`build failed: ${result.errors.join("\n")}`);
-  const root = path.join(game.dir, "dist");
-  const server = createServer((req, res) => {
-    const file = path.join(root, new URL(req.url ?? "/", "http://x").pathname);
-    const target = file.endsWith("/") ? path.join(file, "index.html") : file;
-    fs.readFile(target).then(
-      (body) => {
-        res.writeHead(200, {
-          "content-type": MIME[path.extname(target)] ?? "application/octet-stream",
-        });
-        res.end(body);
-      },
-      () => {
-        res.writeHead(404);
-        res.end();
-      },
-    );
-  });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("no port");
-  const entry = { game, server, url: `http://localhost:${address.port}/` };
+  const server = await serveFolder(path.join(game.dir, "dist"));
+  const entry = { game, server };
   served.push(entry);
   return entry;
 }
@@ -104,7 +77,7 @@ afterEach(async () => {
 afterAll(async () => {
   await browser?.close();
   for (const s of served) {
-    await new Promise((resolve) => s.server.close(resolve));
+    await s.server.close();
     await s.game.dispose();
   }
 });
@@ -154,7 +127,7 @@ async function play(entry: Served, seed = 12345) {
       await settle();
     };
   }, seed);
-  await page.goto(entry.url);
+  await page.goto(entry.server.url);
   await page.waitForFunction(() => window.__pending() > 0);
   const frames = (n: number) =>
     page.evaluate(
