@@ -5,15 +5,14 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../../src/index.js";
 import { generateGame } from "../generated-game.js";
 import { serveGwen } from "../gwen-server.js";
+import { linkModules } from "../link-modules.js";
 import { serveFolder } from "../static-server.js";
 
-const CLI = fileURLToPath(new URL("../..", import.meta.url));
 const TIMES = { timeout: 30_000 };
 
 /** What a renderer does when it mounts: a root in the flow, and layers that fill the root. */
@@ -59,7 +58,7 @@ afterAll(async () => {
 async function writeGame(style: string): Promise<string> {
   const game = await generateGame({ input: false });
   opened.push(() => game.dispose());
-  await fs.symlink(path.join(CLI, "node_modules"), path.join(game.dir, "node_modules"), "dir");
+  await linkModules(game.dir);
   await fs.writeFile(path.join(game.dir, "src/scenes/MenuScene.ts"), MENU);
   await fs.writeFile(path.join(game.dir, "src/style.css"), style);
   return game.dir;
