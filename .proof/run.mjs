@@ -1,4 +1,4 @@
-// The shell of the harness drops the address of the scope: each child gets it here.
+// A shell drops a variable with `@` in its name: the address of the scope is in a user `.npmrc`.
 // THROW-AWAY: the path of a new user, on the cli and the kit as they would be published.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -9,8 +9,10 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "proof-"));
 const registry = execFileSync("npm", ["config", "get", "@gwenjs:registry"], { encoding: "utf8" }).trim();
 if (!registry.startsWith("http://127.0.0.1:")) throw new Error(`not the stack: ${registry}`);
 const say = (text) => console.log(`\n##### ${text}`);
+const npmrc = path.join(root, "user.npmrc");
+fs.writeFileSync(npmrc, `@gwenjs:registry=${registry}\n`);
 const run = (command, args, cwd, env = {}) =>
-  execFileSync(command, args, { cwd, stdio: "inherit", env: { ...process.env, "npm_config_@gwenjs:registry": registry, ...env } });
+  execFileSync(command, args, { cwd, stdio: "inherit", env: { ...process.env, npm_config_userconfig: npmrc, ...env } });
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
@@ -96,6 +98,8 @@ for (const script of ["format:check", "lint", "typecheck", "build"]) {
   say(`npm run ${script} (${time()})`);
   run("npm", ["run", script], game);
 }
+say(`npx playwright install chromium (${time()})`);
+run("npx", ["playwright", "install", "chromium"], game);
 say(`npm test: the game is played in a browser (${time()})`);
 run("npm", ["test"], game);
 say(`all passed (${time()})`);
