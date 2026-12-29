@@ -84,9 +84,9 @@ afterAll(async () => {
 
 /**
  * Opens the game with a hand-driven clock and a seeded `Math.random`, then presses START.
- * One `frame(n)` moves the game by n frames of 1/60 s.
+ * One `frame(n)` moves the game by n frames of 1/60 s. `coreDelay` holds the WASM core back, in ms.
  */
-async function play(entry: Served, seed = 12345) {
+async function play(entry: Served, seed = 12345, coreDelay = 0) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   pages.push(page);
   const errors: string[] = [];
@@ -127,6 +127,12 @@ async function play(entry: Served, seed = 12345) {
       await settle();
     };
   }, seed);
+  if (coreDelay > 0) {
+    await page.route("**/*.wasm", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, coreDelay));
+      await route.continue();
+    });
+  }
   await page.goto(entry.server.url);
   await page.waitForFunction(() => window.__pending() > 0);
   const frames = (n: number) =>
@@ -181,6 +187,12 @@ describe.each([true, false])("the played starter (input module: %s)", (input) =>
     expect(centreX(ship)).toBeCloseTo(400, 0);
     expect(ship.top + ship.height).toBeGreaterThan(450);
     expect(ship.top + ship.height).toBeLessThanOrEqual(600);
+    expect(errors).toEqual([]);
+  });
+
+  it("starts when its core comes long after the page", { timeout: 60_000 }, async () => {
+    const { page, errors } = await play(entry, 12345, 1000);
+    expect((await read(page)).ship).toBeDefined();
     expect(errors).toEqual([]);
   });
 
