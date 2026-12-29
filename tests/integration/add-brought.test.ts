@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assertNoLinkOut,
   serveNpmPackage,
@@ -33,10 +33,10 @@ const PACKAGES = {
   "@me/platformer": kit("@me/platformer", "input", "@me/pad"),
   "@me/adventure": kit("@me/adventure", "my-controls", "@me/controls"),
   "@me/open": define("@me/open", "", "", "setInterval(() => {}, 1000);"),
+  "@me/sound": define("@me/sound"),
   "@me/broken": define("@me/broken", "", "", 'throw new Error("no pad service");'),
 };
 const GENERATED = fileURLToPath(new URL("../.generated", import.meta.url));
-const SCOPE = "npm_config_@me:registry";
 
 /** The text of a config that lists the modules of these packages, as an author writes it. */
 const list = (...packages: string[]) => {
@@ -55,17 +55,22 @@ let registry: string;
 beforeEach(async () => {
   work = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-add-"));
   registry = await useRegistry({ modules: [] });
-  npm = await serveNpmPackage(work, {
+  const pad = (version: string) => ({
     name: "@me/pad",
-    version: "1.2.3",
+    version,
     manifest: { type: "module", exports: { "./module": "./module.js" } },
     files: { "module.js": PAD },
   });
-  process.env[SCOPE] = npm.url;
+  npm = await serveNpmPackage(work, pad("1.0.0"), pad("2.0.0"));
+  vi.stubEnv("npm_config_@me:registry", npm.url);
+  // Without these, npm asks the public registry, and writes in the cache of the user.
+  vi.stubEnv("npm_config_audit", "false");
+  vi.stubEnv("npm_config_update_notifier", "false");
+  vi.stubEnv("npm_config_cache", path.join(work, "npm-cache"));
 });
 
 afterEach(async () => {
-  delete process.env[SCOPE];
+  vi.unstubAllEnvs();
   await npm.close();
   await releaseRegistry(registry);
   await fs.rm(work, { recursive: true, force: true });
@@ -83,6 +88,7 @@ async function add(
   config: string,
   dependencies: Record<string, string>,
   files: Record<string, string> = {},
+  configFile = "gwen.config.ts",
 ) {
   await fs.mkdir(GENERATED, { recursive: true });
   game = await fs.mkdtemp(path.join(GENERATED, "add-"));
@@ -101,13 +107,13 @@ async function add(
   }
   const manifest = { type: "module", dependencies: { ...linked, ...dependencies } };
   await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
-  for (const [name, text] of Object.entries({ ...files, "gwen.config.ts": config })) {
+  for (const [name, text] of Object.entries({ ...files, [configFile]: config })) {
     await fs.mkdir(path.dirname(path.join(game, name)), { recursive: true });
     await fs.writeFile(path.join(game, name), text);
   }
   await assertNoLinkOut(game);
   const { code, out, error } = await runGwen(game, "add", "@me/pad");
-  return { code, said: out + error, config: await read("gwen.config.ts") };
+  return { code, said: out + error, config: await read(configFile) };
 }
 
 const INSTALLED = { "@me/pad": "^1.0.0" };
@@ -151,34 +157,112 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     expect(result).toEqual({ code: 0, config });
     expect(said).toContain("platformer({ modules: { input: { /* options */ } } })");
     expect(said).toContain("controls({ modules: { pad: { /* options */ } } })");
+    expect(said).toContain("in one of these calls");
   });
 
-  it("installs the plugin that the package.json of the game does not list", async () => {
+  it("installs the version that the kit runs, not the latest, and only once", async () => {
     const config = list("@me/platformer");
 
     const { said, ...result } = await add(config, {});
 
     expect(result).toEqual({ code: 0, config });
     expect(said).toContain("platformer({ modules: { input: { /* options */ } } })");
-    expect(JSON.parse(await read("package.json"))).toHaveProperty(
-      ["dependencies", "@me/pad"],
-      "^1.2.3",
-    );
+    expect(said).toContain('"@me/pad" is not in the GWEN module registry');
+    const manifest = await read("package.json");
+    expect(JSON.parse(manifest)).toHaveProperty(["dependencies", "@me/pad"], "^1.0.0");
+    expect(JSON.parse(await read("node_modules/@me/pad/package.json")).version).toBe("1.0.0");
+
+    npm.requests.length = 0;
+    const again = await runGwen(game, "add", "@me/pad");
+
+    expect(again.code).toBe(0);
+    expect(await read("gwen.config.ts")).toBe(config);
+    expect(await read("package.json")).toBe(manifest);
+    expect(npm.requests).toEqual([]);
+  });
+
+  it("stops with 1 when the install fails, and changes nothing", async () => {
+    const config = list("@me/platformer");
+    const manifest = JSON.stringify({
+      name: "@me/pad",
+      version: "1.0.1", // The registry does not have it.
+      type: "module",
+      exports: { "./module": "./module.js" },
+    });
+
+    const { said, ...result } = await add(config, {}, { "kits/pad/package.json": manifest });
+
+    expect(result).toEqual({ code: 1, config });
+    expect(said).toContain("Failed to install @me/pad");
+    expect(said).not.toContain("/* options */");
+    expect(await read("package.json")).not.toContain("@me/pad");
   });
 
   it.each([
     { and: "the setup of a module throws", config: list("@me/platformer", "@me/broken") },
     { and: "a module leaves a timer", config: list("@me/platformer", "@me/open") },
-    {
-      and: "the author gave the kit another name",
-      config: 'import kit from "@me/platformer/module";\nexport default { modules: [kit()] };\n',
-      name: "kit",
-    },
-  ])("shows the line when $and", async ({ config, name = "platformer" }) => {
+  ])("shows the line when $and", async ({ config }) => {
     const { said, ...result } = await add(config, INSTALLED);
 
     expect(result).toEqual({ code: 0, config });
-    expect(said).toContain(` ${name}({ modules: { input: { /* options */ } } })`);
+    expect(said).toContain(" platformer({ modules: { input: { /* options */ } } })");
+  });
+
+  const imported = (names: string, from = "@me/platformer/module") =>
+    `import ${names} from "${from}";\n`;
+  it.each([
+    { how: "another name", head: imported("kit"), entry: "kit({})", call: "kit(" },
+    {
+      how: "`defineConfig`",
+      head: `import { defineConfig } from "@gwenjs/app";\n${imported("kit")}`,
+      entry: "kit()",
+      call: "kit(",
+      define: "defineConfig",
+    },
+    {
+      how: "a name and a type",
+      head: imported("kit, { type default as Options }"),
+      entry: "kit()",
+      call: "kit(",
+    },
+    {
+      how: "a path",
+      head: imported("kit", "./kits/platformer/module.js"),
+      entry: "kit()",
+      call: "kit(",
+    },
+    { how: "`default as`", head: imported("{ default as kit }"), entry: "kit()", call: "kit(" },
+    {
+      how: "a comment above with an old import",
+      head: `/*\n${imported("old")}modules: [old()]\n*/\n${imported("kit")}`,
+      entry: "/* mine */ kit()",
+      call: "kit(",
+    },
+    {
+      how: "a list of its own, then another module",
+      head: `${imported("kit")}${imported("open", "@me/open/module")}${imported("sound", "@me/sound/module")}const kits = [open(), kit()];\n`,
+      entry: "...kits, sound()",
+      call: "@me/platformer: ",
+    },
+  ])("names the kit as the author does, with $how", async ({ head, entry, call, define }) => {
+    const object = `{ modules: [${entry}] }`;
+    const config = `${head}export default ${define ? `${define}(${object})` : object};\n`;
+
+    const { said, ...result } = await add(config, INSTALLED);
+
+    expect(result).toEqual({ code: 0, config });
+    const options = "{ modules: { input: { /* options */ } } }";
+    expect(said).toContain(`  ${call}${options}${call.endsWith("(") ? ")" : ""}\n`);
+  });
+
+  it("reads a gwen.config.js, and names it", async () => {
+    const config = `${imported("kit")}export default { modules: [kit()] };\n`;
+
+    const { said, ...result } = await add(config, INSTALLED, {}, "gwen.config.js");
+
+    expect(result).toEqual({ code: 0, config });
+    expect(said).toContain("in gwen.config.js");
+    expect(said).toContain("  kit({ modules: { input: { /* options */ } } })");
   });
 
   it("keeps the entry of a plugin that the game lists too", async () => {
@@ -211,11 +295,17 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       ),
     },
     { which: "no kit brings, with a module that leaves a timer", config: list("@me/open") },
+    {
+      which: "a kit brings, in a config that throws after it started a timer",
+      config: `${list("@me/platformer")}setInterval(() => {}, 1000);\nthrow new Error("not ready");\n`,
+      says: "not ready",
+    },
   ])("writes in the config a plugin that $which, as before", async (start) => {
-    const { code, config } = await add(start.config, {});
+    const { code, config, said } = await add(start.config, {});
 
     expect(code).toBe(0);
     expect(config).toMatch(/^import pad from ['"]@me\/pad\/module['"]/m);
     expect(config).toMatch(/modules: \[\s*pad\(\)/);
+    expect(said).toContain(start.says ?? "installed and registered");
   });
 });

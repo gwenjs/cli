@@ -58,11 +58,12 @@ afterEach(async () => {
 });
 
 async function add(module: string, yes = false): Promise<void> {
-  await addCommand.run({
-    args: { module, dev: false, yes },
-    cmd: addCommand,
-    rawArgs: [],
+  // The command ends the process.
+  vi.spyOn(process, "exit").mockImplementation((code) => {
+    throw new Error(`exit ${String(code)}`);
   });
+  const run = addCommand.run({ args: { module, dev: false, yes }, cmd: addCommand, rawArgs: [] });
+  await expect(run).rejects.toThrow("exit 0");
 }
 
 /** The modules of gwen.config.ts in order: string entries and imported module values. */
