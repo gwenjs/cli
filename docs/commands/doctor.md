@@ -16,7 +16,7 @@ gwen doctor
 | `gwen.config.ts` exists | Config file is present in the current directory         |
 | `gwen.config.ts` parses | Config can be loaded without errors                     |
 | WASM binary             | Every WASM file that the installed `@gwenjs/core` exports is present |
-| Contract requirements   | Each hard service of a registry module in `gwen.config.ts` has a provider among the configured modules |
+| Contract requirements   | The modules of the game install, and each hard service that one requires has a provider among them |
 
 ## Example Output
 
@@ -34,6 +34,8 @@ All checks passed ✓
 
 - Exits with code 1 if any check fails.
 - If `gwen.config.ts` is not found, run `gwen init` to scaffold a new project.
+- The requirements check looks at all the modules of the game, the ones that a kit brings too: a plugin of a kit is never reported as missing. It runs the `setup` of each module, as a build does, and gives the error when the modules do not install.
+- When `gwen.config.ts` does not load, the requirements are not checked. The other checks still give their answer.
 - The requirements check reads the module registry (cache, network, then the bundled copy). A module that is not in the registry is skipped. A hard service that no registry entry provides is not reported.
 - When the check fails, each line names the module, the service, and the registry modules that provide it. Run `gwen add <package>` to add one.
 - The WASM check asks the `@gwenjs/core` installed in the project folder where its WASM files are (its `exports`), not the copy of the CLI. A missing file is named in the message.

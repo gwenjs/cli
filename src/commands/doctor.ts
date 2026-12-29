@@ -9,7 +9,8 @@
  *  2. gwen.config.ts   — must exist in cwd
  *  3. gwen.config.ts   — must parse with module-first rules
  *  4. WASM binary      — every WASM file the installed @gwenjs/core exports must exist
- *  5. Contract requirements — every hard service of a configured module has a provider
+ *  5. Contract requirements — the modules install, the ones a kit brings too, and every hard
+ *     service of a module has a provider among them
  *
  * @example
  * ```bash
@@ -20,11 +21,11 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { GwenApp, resolveGwenConfig, type ResolvedGwenConfig } from "@gwenjs/app/resolve";
 import { defineCommand } from "citty";
 import { logger } from "../utils/logger.js";
 import { loadGwenConfig } from "../core/config.js";
 import { parseError } from "../core/types/guards.js";
-import { readConfiguredModules } from "../utils/config-writer.js";
 import { getModules } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
 
@@ -155,12 +156,26 @@ export const CHECKS: HealthCheck[] = [
   {
     name: "contract requirements satisfied",
     async run() {
-      const configured = await readConfiguredModules();
-      if (configured.length === 0) {
-        return { ok: true, message: "no module in gwen.config.ts to check" };
+      const cwd = process.cwd();
+      let config: ResolvedGwenConfig;
+      try {
+        config = await resolveGwenConfig(cwd);
+      } catch {
+        return { ok: false, message: "not checked, gwen.config.ts does not load" };
+      }
+      const app = new GwenApp();
+      const lines: string[] = [];
+      try {
+        await app.setupModules(config, { root: cwd });
+      } catch (error: unknown) {
+        lines.push(parseError(error));
+      }
+      // The list is there when a `setup` throws. It is empty when the modules are refused.
+      const configured = app.modules.map(({ name }) => name);
+      if (configured.length === 0 && lines.length === 0) {
+        return { ok: true, message: "the game has no module to check" };
       }
       const registry = await getModules();
-      const lines: string[] = [];
       for (const entry of registry.filter((m) => configured.includes(m.npm))) {
         for (const { service, providers } of analyseRequirements(entry, configured, registry)
           .unmet) {
