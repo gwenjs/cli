@@ -136,7 +136,7 @@ for (const manager of MANAGERS) {
         expect(await read("gwen.config.ts")).toBe(config);
       });
 
-      it.skipIf(manager === "npm")("changes a version of the game only with --yes", async () => {
+      it("changes a version of the game only with --yes", async () => {
         await start(manager, PAD_OUT_OF_RANGE);
 
         const { code, said } = await add(KIT);
@@ -153,29 +153,39 @@ for (const manager of MANAGERS) {
         expect(accepted.code).toBe(0);
         expect(await versionOf("@me/pad")).toBe("1.1.0");
         expect(await read("gwen.config.ts")).toContain("platformer()");
-        expect(accepted.said).toContain(`Installing @me/pad@${RANGE}`);
-        expect(accepted.said).not.toContain(`Installing ${KIT}`);
+        expect(accepted.said).toMatch(/Installing .*@me\/pad@>=1\.0\.0 <2\.0\.0 …/);
+        // npm refused the kit the first time, so it installs the two now.
+        expect(accepted.said.includes(`Installing ${KIT}`)).toBe(manager === "npm");
       });
     },
   );
 }
 
 describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () => {
-  it("npm refuses the kit when the game is out of its range: says how to go on", async () => {
-    await start("npm", PAD_OUT_OF_RANGE);
+  it("npm fails for another reason: says the error, and changes nothing", async () => {
+    await start("npm");
     const manifest = await read("package.json");
 
-    const { code, said } = await add(KIT, "--yes");
+    const { code, said } = await add("@me/stuck", "--yes");
 
     expect(code).toBe(1);
-    expect(said).toContain(`npm install "${KIT}" "<package>@<range>"`);
+    expect(said).toContain("Failed to install @me/stuck: Command failed");
     expect(await read("package.json")).toBe(manifest);
     expect(await read("gwen.config.ts")).toBe(CONFIG);
-
-    await promisify(execFile)("npm", ["install", KIT, `@me/pad@${RANGE}`], { cwd: game });
-    expect((await add(KIT)).code).toBe(0);
-    expect(await versionOf("@me/pad")).toBe("1.1.0");
   });
+
+  it.each(["@me/pad@1.0.0", "@me/pad@latest"])(
+    "%s: a name with a version is not written in the config",
+    async (spec) => {
+      await start("npm");
+
+      const { code, said } = await add(spec);
+
+      expect(code).toBe(1);
+      expect(said).toContain("Give the name alone, with no version.");
+      expect(await read("gwen.config.ts")).toBe(CONFIG);
+    },
+  );
 
   it.skipIf(absent("yarn"))("a package fails to install: says that the kit is there", async () => {
     await start("yarn");
@@ -184,7 +194,7 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
 
     expect(code).toBe(1);
     expect(said).toContain("Failed to install @me/gone@^1.0.0");
-    expect(said).toContain("@me/stuck is installed. The config is unchanged.");
+    expect(said).toContain("Installed: @me/stuck. The config is unchanged.");
     expect(await listed()).toHaveProperty(["@me/stuck"]);
     expect(await read("gwen.config.ts")).toBe(CONFIG);
   });

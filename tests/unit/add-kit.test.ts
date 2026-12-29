@@ -14,7 +14,8 @@ import { addCommand } from "../../src/commands/add.js";
 import { logger } from "../../src/utils/logger.js";
 import { runInstall } from "../../src/utils/package-manager.js";
 import { writePackage } from "../npm-registry.js";
-import { releaseRegistry, useRegistry } from "../registry-fixture.js";
+import { fakeInstall, type Published } from "../fake-install.js";
+import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 
 vi.mock("../../src/utils/package-manager.js", async (load) => ({
   ...(await load<typeof import("../../src/utils/package-manager.js")>()),
@@ -116,7 +117,7 @@ describe("gwen add of a kit, at a terminal", () => {
 
     expect(runInstall).not.toHaveBeenCalled();
     expect(await config()).toBe(CONFIG);
-    expect(said).toContain("@me/kit is installed. The config is unchanged.");
+    expect(said).toContain("Installed: @me/kit. The config is unchanged.");
   });
 
   it("installs with no question a package that the game lists, in the version it lists", async () => {
@@ -144,6 +145,7 @@ describe("gwen add of a kit, at a terminal", () => {
     await gameWithKit("^1.0.0");
     await pad("1.0.0");
     await fs.rm(path.join(game, "node_modules/@me/kit"), { recursive: true });
+    vi.mocked(runInstall).mockImplementationOnce((names) => fakeInstall(names));
 
     expect(await add()).toBe("exit 0");
 
@@ -157,7 +159,7 @@ describe("gwen add of a kit, at a terminal", () => {
 
     expect(await add(true)).toBe("exit 1");
 
-    expect(said).toContain("these packages still do not go with it");
+    expect(said).toContain("These packages still do not go together");
     expect(said).toMatch(/@me\/pad has two copies, 1\.5\.0 in \S+ and 1\.0\.0 in \S+@me\/kit\S+,/);
     expect(await config()).toBe(CONFIG);
   });
@@ -182,6 +184,68 @@ describe("gwen add of a kit, at a terminal", () => {
 
     expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@^1.0.0"], { dev: false }]]);
     expect(said).toContain("@me/pad is not installed, @me/kit asks for ^1.0.0");
+    expect(await config()).toBe(CONFIG);
+  });
+
+  it("stops when the module is not on the disk after its install", async () => {
+    expect(await add()).toBe("exit 1");
+
+    expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/kit"], { dev: false }]]);
+    expect(await config()).toBe(CONFIG);
+  });
+
+  const asks = (peerDependencies: Record<string, string>) => ({
+    version: "1.0.0",
+    manifest: { peerDependencies },
+  });
+  const publish = (published: Published) =>
+    vi.mocked(runInstall).mockImplementation((names) => fakeInstall(names, published));
+  const installs = () => vi.mocked(runInstall).mock.calls.map(([names]) => names);
+
+  it("installs what a package of the kit needs in turn, and names all of it on a failure", async () => {
+    const published = {
+      "@me/kit": asks({ "@me/world": "^1.0.0" }),
+      "@me/world": asks({ "@me/pad": "^1.0.0" }),
+    };
+    vi.mocked(runInstall).mockImplementation(async (names) => {
+      if (names.includes("@me/pad@^1.0.0")) throw new Error("no network");
+      await fakeInstall(names, published);
+    });
+
+    expect(await add()).toBe("exit 1");
+
+    expect(installs()).toEqual([["@me/kit"], ["@me/world@^1.0.0"], ["@me/pad@^1.0.0"]]);
+    expect(said).toContain("no network");
+    expect(said).toContain("Installed: @me/kit, @me/world. The config is unchanged.");
+    expect(await config()).toBe(CONFIG);
+  });
+
+  it("installs what a provider needs", async () => {
+    await releaseRegistry(registry);
+    registry = await useRegistry({
+      modules: [
+        entry("kit", { npm: "@me/kit", requires: { services: ["fixture:svc"] } }),
+        entry("deep", { npm: "@me/deep", provides: ["fixture:svc"] }),
+      ],
+    });
+    publish({ "@me/deep": asks({ "@me/pad": "^1.0.0" }) });
+
+    expect(await add(true)).toBe("exit 0");
+
+    expect(installs()).toEqual([["@me/kit", "@me/deep"], ["@me/pad@^1.0.0"]]);
+  });
+
+  it("stops when two modules ask for versions that do not go together", async () => {
+    publish({
+      "@me/kit": asks({ "@me/world": "^1.0.0", "@me/pad": "^1.0.0" }),
+      "@me/world": asks({ "@me/pad": "^2.0.0" }),
+      "@me/pad@^2.0.0": { version: "2.0.0" },
+    });
+
+    expect(await add(true)).toBe("exit 1");
+
+    expect(installs().at(-1)).toEqual(["@me/pad@^2.0.0"]);
+    expect(said).toContain("@me/pad is in version 2.0.0, @me/kit asks for ^1.0.0");
     expect(await config()).toBe(CONFIG);
   });
 });
