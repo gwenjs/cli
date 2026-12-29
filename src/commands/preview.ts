@@ -61,8 +61,9 @@ export default defineCommand({
       };
       const server = await preview({ ...config, plugins: [config.plugins, askedPort] });
 
-      logger.success("Preview is ready.");
-      server.printUrls();
+      // Vite gives no local address when the game sets a host of the network.
+      const { local = [], network = [] } = server.resolvedUrls ?? {};
+      for (const url of [...local, ...network]) logger.success(`Preview ready at ${url}`);
     } catch (error: unknown) {
       logger.error(`Failed to start preview server: ${parseError(error)}`);
       process.exit(ExitCode.ERROR_UNKNOWN);
