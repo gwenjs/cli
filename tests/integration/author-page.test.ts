@@ -185,6 +185,11 @@ describe.each([
       base: "/",
       written: "</body>",
     },
+    {
+      name: "with a script that imports the start of the game",
+      html: page('<script type="module">import "/@gwenjs/gwen-entry";</script>'),
+      base: "/",
+    },
     { name: "with no </body>", html: `${HEAD}<main></main>`, base: "/" },
   ])("starts the game once: $name", TIMES, async ({ html, base, written }) => {
     const { page, failures } = await newPage();
@@ -264,6 +269,12 @@ describe("the choice of the page", () => {
     expect((await fs.readdir(dist)).sort()).toEqual(["assets", "gwen-manifest.json", "index.html"]);
     const html = await fs.readFile(path.join(dist, "index.html"), "utf8");
     expect(html.replace(/index-[\w-]+\.js/, "index.js")).toBe(BUILT_PAGE);
+  });
+
+  it("gwen dev adds no second start script to a page that has one", TIMES, async () => {
+    const url = await serveCommand("dev", await writeGame(page(START)));
+    const html = await (await fetch(url)).text();
+    expect(html.match(/<script[^>]*gwen-entry[^>]*>/g)).toHaveLength(1);
   });
 
   it("gwen dev follows an index.html that comes and goes", TIMES, async () => {
