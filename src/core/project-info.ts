@@ -33,19 +33,35 @@ export function projectInfo(
   };
 }
 
-/** A config holds functions, patterns and Vite plugins: what JSON cannot say is a short text. */
-function toJson(value: unknown, parents: readonly object[] = []): Json {
+/**
+ * Lists and plain objects stay as they are. The rest that a config holds, such as functions and the
+ * objects of a Vite plugin, is a short text. `looped` keeps the objects that hold themselves: each
+ * one is written once, or many linked objects would be written again on each path.
+ */
+function toJson(
+  value: unknown,
+  parents: readonly object[] = [],
+  looped: Set<object> = new Set(),
+): Json {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
   if (typeof value === "function") return "[function]";
   if (typeof value !== "object" || value instanceof RegExp) return String(value);
-  if (parents.includes(value)) return "[circular]";
+  if (value instanceof Date || value instanceof URL) return value.toJSON();
+  if (parents.includes(value)) {
+    for (const parent of parents.slice(parents.indexOf(value))) looped.add(parent);
+  }
+  if (looped.has(value)) return "[circular]";
   const inside = [...parents, value];
-  if (Array.isArray(value)) return value.map((item) => toJson(item, inside));
+  if (Array.isArray(value)) return value.map((item) => toJson(item, inside, looped));
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== null && proto !== Object.prototype) return `[${value.constructor.name}]`;
   return Object.fromEntries(
-    Object.entries(value).flatMap(([key, item]) =>
-      item === undefined ? [] : [[key, toJson(item, inside)]],
-    ),
+    Object.entries(Object.getOwnPropertyDescriptors(value)).flatMap(([key, property]) => {
+      if (!property.enumerable) return [];
+      const item: unknown = property.get === undefined ? property.value : "[getter]";
+      return item === undefined ? [] : [[key, toJson(item, inside, looped)]];
+    }),
   );
 }
 

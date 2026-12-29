@@ -18,6 +18,8 @@ gwen info [options]
 
 ## Exemple de sortie
 
+Exemple raccourci : la commande affiche toutes les options.
+
 ```
 /my-game/gwen.config.ts
 
@@ -56,6 +58,7 @@ gwen info --json | jq '.modules[] | select(.broughtBy == "@me/platformer") | .na
 
 - Un module listé par le jeu est en haut de l'arbre, même quand un kit l'apporte aussi. Un module apporté par deux kits est sous le premier.
 - La commande lance le `setup` de chaque module, comme un build.
-- Ce que JSON ne sait pas dire devient un texte court : `"[function]"`, ou `"[circular]"` pour un objet qui se contient lui-même.
+- Ce qu'un module change dans la configuration de Vite depuis son `setup` n'est pas affiché.
+- Ce que JSON ne sait pas dire devient un texte court : `"[function]"`, `"[Map]"` pour un objet d'une classe, `"[getter]"`, ou `"[circular]"` pour un objet qui se contient lui-même et qui est déjà écrit.
 - Se termine avec le code 2 si `gwen.config.ts` est introuvable ou n'est pas valide. Le message donne la raison.
-- Les logs vont sur stderr.
+- Les logs vont sur stderr, comme ce qu'un module affiche.

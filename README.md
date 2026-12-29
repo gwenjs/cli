@@ -47,7 +47,7 @@ gwen [command] [options]
 | `gwen scaffold`     | Scaffold artefacts (plugin, module, package) |
 | `gwen lint`         | Lint source code with oxlint                 |
 | `gwen format`       | Format source code with oxfmt                |
-| `gwen info`         | Show the modules and the final config        |
+| `gwen info`         | Show the modules, then the rest of the config |
 | `gwen doctor`       | Run project health checks                    |
 
 📖 **Full reference:** [gwenjs.github.io/cli](https://gwenjs.github.io/cli)

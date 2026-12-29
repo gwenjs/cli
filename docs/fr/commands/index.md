@@ -63,5 +63,5 @@ Disponibles sur chaque commande :
 | [`gwen scaffold`](./scaffold) | Générer des artefacts (plugin, module, package) |
 | [`gwen lint`](./lint)         | Analyser le code source avec oxlint             |
 | [`gwen format`](./format)     | Formater le code source avec oxfmt              |
-| [`gwen info`](./info)         | Afficher les modules et la configuration finale |
+| [`gwen info`](./info)         | Afficher les modules, puis le reste de la configuration |
 | [`gwen doctor`](./doctor)     | Vérifier la santé du projet                     |
