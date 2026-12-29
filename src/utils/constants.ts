@@ -10,11 +10,13 @@ export const DEFAULT_PORT_PREVIEW = 4173;
 
 export const GWEN_DIR = ".gwen";
 
+/** The module that starts the game. `@gwenjs/vite` makes it. */
+export const GWEN_ENTRY = "/@gwenjs/gwen-entry";
 /** The entry script that Vite needs in the source HTML to emit the entry chunk. */
-export const GWEN_ENTRY_TAG = '<script type="module" src="/@gwenjs/gwen-entry"></script>';
+export const GWEN_ENTRY_TAG = `<script type="module" src="${GWEN_ENTRY}"></script>`;
 
 /**
- * Content of `.gwen/index.html`, the Vite input of `gwen dev` and `gwen build`.
+ * Content of `.gwen/index.html`, the page of a game that has no `index.html` of its own.
  *
  * The body fills the window: a renderer puts absolute layers in it, and they give it no height.
  * `100%` and not `100vh`, which is taller than the screen of a phone that shows its address bar.

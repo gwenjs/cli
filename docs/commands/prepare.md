@@ -46,7 +46,7 @@ gwen prepare --verbose
 - Errors during generation are printed and the process exits with code 4.
 - Run `gwen prepare` after every change to `gwen.config.ts`.
 - Each module is loaded from the `./module` export of its package, found under the project directory.
-- `.gwen/index.html` is the Vite entry page of `gwen dev` and `gwen build`. The command writes it again each time: do not edit it.
+- `.gwen/index.html` is the page of a game that has no `index.html` at its root. The command writes it again each time: do not edit it. To change the title or the icon, [write your own page](./build#your-own-page).
 - That page fills the window: `html` and `body` have a height of `100%` and no margin. Any CSS that the game imports wins over this style.
 - The project `tsconfig.json` is patched to extend `.gwen/tsconfig.json`. A project `include` list gains `.gwen/types/**/*.d.ts`, so the auto-import globals typecheck.
 

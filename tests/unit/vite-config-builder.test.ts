@@ -8,7 +8,7 @@ import path from "node:path";
 import type { IndexHtmlTransformContext, Plugin } from "vite";
 import { buildViteConfig } from "../../src/vite-config-builder.js";
 
-// buildViteConfig only builds a config object: it reads nothing from projectDir and starts no server.
+// buildViteConfig only builds a config object and starts no server. The folder does not exist.
 const projectDir = path.join(os.tmpdir(), "gwen-vite-config-test");
 
 describe("buildViteConfig", () => {

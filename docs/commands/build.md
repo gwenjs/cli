@@ -39,6 +39,34 @@ gwen build --out-dir public
 gwen build --dry-run --verbose
 ```
 
+## Your Own Page
+
+A game needs no `index.html`: GWEN makes its page. To set a title, an icon or a font, write an `index.html` at the root of the game. `gwen dev` shows this page and `gwen build` publishes it.
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>My game</title>
+    <link rel="icon" href="/src/assets/icon.svg" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body></body>
+</html>
+```
+
+- GWEN adds the script that starts the game. Do not write it, and do not import `/@gwenjs/gwen-entry` in a script: in `gwen dev`, the game would start twice.
+- Keep the `height`: without it, the page has no room to draw the game.
+- GWEN never writes to this file. Delete it to go back to the page that GWEN makes.
+
 ## Notes
 
 - `Core variant: physics2d` names the engine core of the game: `light`, `physics2d` or `physics3d`. It comes from the modules of the game, or from `engine.variant` when no module names one.
