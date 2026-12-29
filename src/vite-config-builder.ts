@@ -4,7 +4,7 @@
  * Generates a complete Vite InlineConfig from gwen.config.ts.
  * This is the core of Vite abstraction: the user never sees vite.config.ts.
  *
- * Used by `gwen dev` and `gwen build`.
+ * Used by `gwen dev`, `gwen build` and `gwen preview`.
  */
 
 import { existsSync } from "node:fs";
