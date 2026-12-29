@@ -134,7 +134,8 @@ async function play(entry: Served, seed = 12345, coreDelay = 0) {
     });
   }
   await page.goto(entry.server.url);
-  await page.waitForFunction(() => window.__pending() > 0);
+  // By default Playwright waits on `requestAnimationFrame`, that nothing drives before `frames`.
+  await page.waitForFunction(() => window.__pending() > 0, undefined, { polling: 50 });
   const frames = (n: number) =>
     page.evaluate(
       async ([count, ms]) => {
