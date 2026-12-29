@@ -11,7 +11,7 @@ export interface ProjectInfo {
     name: string;
     broughtBy?: string;
     options: Json;
-    /** Who gave each value of `options`, and where the author writes it. */
+    /** Who gave each value of `options`. `at`: where it is written, or where the game writes its own. */
     sources: Module["sources"];
   }[];
   /** Every other key of the config. */
@@ -119,10 +119,11 @@ function line({ path, value }: Value): string {
   return `${keys.join(".")}: ${JSON.stringify(value)}`;
 }
 
-/** `(game)`, `(default)`, or the module that gave the value. */
+/** Who gave the value: `(game)`, `(default)` or `(module <name>)`. */
 function author({ path }: Value, sources: Module["sources"]): string {
   const keys = JSON.stringify(path);
   const source = sources.find((each) => JSON.stringify(each.path) === keys);
-  if (source === undefined) return "";
-  return `  (${source.from === "module" ? source.module : source.from})`;
+  // gwen gives no author to an object that holds itself.
+  if (source === undefined) return "  (unknown)";
+  return `  (${source.from === "module" ? `module ${source.module}` : source.from})`;
 }
