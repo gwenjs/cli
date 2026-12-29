@@ -84,10 +84,15 @@ jobs:
           node "$GITHUB_WORKSPACE/.gwen-stack/scripts/stack/registry.mjs" run \
             --out "$RUNNER_TEMP/stack" --satellite "$GITHUB_WORKSPACE" \
             --publish https://github.com/gwenjs/input \
-            --cmd "pnpm add -D @gwenjs/input" \
+            --publish https://github.com/gwenjs/camera2d \
+            --publish https://github.com/gwenjs/renderer-html \
+            --publish https://github.com/gwenjs/renderer-three \
+            --publish https://github.com/gwenjs/sprite \
+            --publish https://github.com/gwenjs/assets \
+            --publish https://github.com/gwenjs/audio \
+            --publish https://github.com/gwenjs/cli \
             --cmd "pnpm exec playwright install --with-deps chromium" \
-            --cmd "pnpm lint" --cmd "pnpm format:check" --cmd "pnpm build" \
-            --cmd "pnpm typecheck" --cmd "pnpm test"
+            --cmd "node .proof/run.mjs"
 
   # Surface checks only (exports, snapshot, publint, attw, README, license, lockfile drift): the
   # cli is a package, not a plugin. The stack job above still runs lint, format, typecheck and the
