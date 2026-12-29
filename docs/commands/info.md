@@ -56,7 +56,7 @@ After each option, in brackets, who gave its value:
 | `modules`    | A list of `{ name, broughtBy?, options, sources }`. A module is after the ones it brings |
 | `config`     | The rest of the config                                                                   |
 
-`sources` has one entry for each value of `options` with a known author: `{ path, from, module?, at? }`. `path` is the list of its keys, `from` is `"game"`, `"module"` or `"default"`. `module` is there only when `from` is `"module"`. `at` is there except for `"default"`: it is the place in the config where the value is written, or where the game writes its own. For a module that a file of `src/modules` brings, `at` starts with the name of that local module (`my-kit.modules.pad.players`), and is not a place in the config:
+`sources` has one entry for each value of `options` with a known author: `{ path, from, module?, at? }`. `path` is the list of its keys, `from` is `"game"`, `"module"` or `"default"`. `module` is there only when `from` is `"module"`. `at` is there except for `"default"`: it is the place in the config where the value is written, or where the game writes its own:
 
 ```json
 {
@@ -66,6 +66,8 @@ After each option, in brackets, who gave its value:
   "at": "modules.1.modules.physics2d.gravity.y"
 }
 ```
+
+For a module that a file of `src/modules` brings, `at` starts with the name of that local module (`my-kit.modules.pad.players`), and is not a place in the config.
 
 ```bash
 gwen info --json | jq '.config.engine'
