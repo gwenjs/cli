@@ -13,8 +13,34 @@ export const GWEN_DIR = ".gwen";
 /** The entry script that Vite needs in the source HTML to emit the entry chunk. */
 export const GWEN_ENTRY_TAG = '<script type="module" src="/@gwenjs/gwen-entry"></script>';
 
-/** Content of `.gwen/index.html`, the Vite input of `gwen dev` and `gwen build`. */
-export const GWEN_INDEX_HTML = `<!doctype html>\n<html>\n  <body>\n    ${GWEN_ENTRY_TAG}\n  </body>\n</html>\n`;
+/**
+ * Content of `.gwen/index.html`, the Vite input of `gwen dev` and `gwen build`.
+ *
+ * The body fills the window: a renderer puts absolute layers in it, and they give it no height.
+ * `100%` and not `100vh`, which is taller than the screen of a phone that shows its address bar.
+ * The style is in the first cascade layer, so any rule of the game wins, even `*` or a later layer.
+ */
+export const GWEN_INDEX_HTML = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      @layer gwen {
+        html,
+        body {
+          margin: 0;
+          height: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    ${GWEN_ENTRY_TAG}
+  </body>
+</html>
+`;
+
 export const CONFIG_FILE_NAMES = ["gwen.config.ts", "engine.config.ts"] as const;
 
 /**
