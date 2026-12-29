@@ -161,24 +161,27 @@ export const CHECKS: HealthCheck[] = [
       try {
         config = await resolveGwenConfig(cwd);
       } catch {
-        return { ok: false, message: "not checked, gwen.config.ts does not load" };
+        return { ok: false, message: "not checked, gwen.config.ts is absent or does not load" };
       }
       const app = new GwenApp();
-      const lines: string[] = [];
       try {
         await app.setupModules(config, { root: cwd });
       } catch (error: unknown) {
-        lines.push(parseError(error));
+        // What the other modules add is not known: a missing service could be a false report.
+        return { ok: false, message: parseError(error) };
       }
-      // The list is there when a `setup` throws. It is empty when the modules are refused.
       const configured = app.modules.map(({ name }) => name);
-      if (configured.length === 0 && lines.length === 0) {
+      if (configured.length === 0) {
         return { ok: true, message: "the game has no module to check" };
       }
+      // A `setup` can add a plugin that the registry does not know.
+      const added = new Set<string>(app.pluginDeclarations.flatMap((each) => each.provides ?? []));
       const registry = await getModules();
+      const lines: string[] = [];
       for (const entry of registry.filter((m) => configured.includes(m.npm))) {
         for (const { service, providers } of analyseRequirements(entry, configured, registry)
           .unmet) {
+          if (added.has(service)) continue;
           lines.push(
             `${entry.npm} requires service "${service}" (provided by ${providers
               .map((p) => p.npm)
@@ -220,5 +223,7 @@ export const doctorCommand = defineCommand({
     }
 
     logger.success("\nAll checks passed ✓");
+    // The `setup` of a module can leave a timer, which would keep the command alive.
+    process.exit(0);
   },
 });
