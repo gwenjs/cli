@@ -174,8 +174,8 @@ export const CHECKS: HealthCheck[] = [
         await app.setupModules(config, { root: cwd });
       } catch (error: unknown) {
         const code = error instanceof Error && "code" in error ? error.code : undefined;
-        // This one comes after every `setup`, and the registry knows which package to add. After any
-        // other one, what the modules add is not known: a missing service could be a false report.
+        // This one comes after every `setup`, and the registry knows which package to add. When a
+        // `setup` throws, the next ones do not run: a missing service could be a false report.
         if (code !== AppErrorCodes.SERVICE_PROVIDER_MISSING) {
           return { ok: false, message: parseError(error) };
         }
