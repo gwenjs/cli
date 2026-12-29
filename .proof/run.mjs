@@ -1,3 +1,4 @@
+// The shell of the harness drops the address of the scope: each child gets it here.
 // THROW-AWAY: the path of a new user, on the cli and the kit as they would be published.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -9,7 +10,7 @@ const registry = execFileSync("npm", ["config", "get", "@gwenjs:registry"], { en
 if (!registry.startsWith("http://127.0.0.1:")) throw new Error(`not the stack: ${registry}`);
 const say = (text) => console.log(`\n##### ${text}`);
 const run = (command, args, cwd, env = {}) =>
-  execFileSync(command, args, { cwd, stdio: "inherit", env: { ...process.env, ...env } });
+  execFileSync(command, args, { cwd, stdio: "inherit", env: { ...process.env, "npm_config_@gwenjs:registry": registry, ...env } });
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const write = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
@@ -48,7 +49,7 @@ for (const [name, range] of Object.entries(wanted)) {
   if (name !== manifest.name) {
     dir = path.join(root, name.replace("/", "-"));
     fs.mkdirSync(dir);
-    run("npm", ["pack", `${name}@integration`, "--pack-destination", dir, "--silent"], root);
+    run("npm", ["pack", `${name}@integration`, "--pack-destination", dir], root);
     const [tarball] = fs.readdirSync(dir);
     run("tar", ["-xzf", tarball, "--strip-components=1"], dir);
     fs.rmSync(path.join(dir, tarball));
