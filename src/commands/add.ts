@@ -106,20 +106,22 @@ async function install(names: string[], dev: boolean): Promise<void> {
 
 /** Says who brings `plugin`, and where its options go. */
 async function showBringers(plugin: string, bringers: readonly Bringer[]): Promise<void> {
-  const names = bringers.map(({ by }) => by).join(", ");
+  const names = [...new Set(bringers.map(({ by }) => by))].join(", ");
   logger.success(`${plugin} is already in the game, brought by ${names}. The config is unchanged.`);
   const places = bringers.flatMap(({ place }) => place ?? []);
   if (places.length === 0) return;
   const { configFile } = await loadRawGwenConfig(process.cwd());
   const text = await fs.readFile(path.resolve(configFile), "utf8");
-  const calls = places.map(({ kit, index, options }) => {
-    const name = entryName(text, index);
-    return name === undefined ? `  ${kit}: ${options}` : `  ${name}(${options})`;
-  });
-  const where = calls.length === 1 ? "in this call" : "in one of these calls";
+  const lines = await Promise.all(
+    places.map(async ({ kit, index, options }) => {
+      const name = await entryName(text, index);
+      return name === undefined ? `  ${options}  // for ${kit}` : `  ${name}(${options})`;
+    }),
+  );
   logger.info(
-    `To set its options, write them in ${path.basename(configFile)}, ${where}. ` +
-      `Keep the options that the call already has.\n\n${calls.join("\n")}\n`,
+    `To set its options, write them in ${path.basename(configFile)}` +
+      `${lines.length === 1 ? "" : ", in one of these places"}. ` +
+      `Keep the options that are already there.\n\n${lines.join("\n")}\n`,
   );
 }
 
@@ -165,7 +167,13 @@ export const addCommand = defineCommand({
     if (bringers.length > 0) {
       if (!(await isListed(moduleName))) {
         const version = await versionInUse(moduleName, modules, process.cwd());
-        await install([version === undefined ? moduleName : `${moduleName}@${version}`], isDev);
+        if (version !== undefined) await install([`${moduleName}@${version}`], isDev);
+        else {
+          logger.warn(
+            `[GWEN:add] ${moduleName} is not installed: the version that its kit runs is not found. ` +
+              `To import it in the game, install that same version.`,
+          );
+        }
       }
       await showBringers(moduleName, bringers);
       process.exit(ExitCode.SUCCESS);
