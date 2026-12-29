@@ -155,3 +155,21 @@ describe("core variant of gwen build", () => {
     expect(JSON.parse(manifest).engine.variant).toBe(variant);
   });
 });
+
+it("a game built from another folder runs its own Vite plugin", async () => {
+  const plugin = `{
+  name: "own",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "own.txt", source: "it ran" });
+  },
+}`;
+  const dir = await writeGame({
+    "gwen.config.ts": `export default { modules: [], vite: { plugins: [${plugin}] } };\n`,
+  });
+  expect(process.cwd()).not.toBe(dir);
+
+  const { result } = await buildGame(dir);
+
+  expect(result.errors).toEqual([]);
+  expect(await fs.readFile(path.join(dir, "dist/own.txt"), "utf8")).toBe("it ran");
+});
