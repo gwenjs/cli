@@ -237,10 +237,13 @@ describe("the choice of the page", () => {
     await tab.goto(url);
     await expectPage(tab, GENERATED);
 
+    // Vite reloads an open page when this file changes, and that would cut the next load.
+    await tab.goto("about:blank");
     await fs.writeFile(path.join(dir, "index.html"), page("<main></main>"));
     await tab.goto(url);
     await expectPage(tab, AUTHOR);
 
+    await tab.goto("about:blank");
     await fs.rm(path.join(dir, "index.html"));
     await tab.goto(url);
     await expectPage(tab, GENERATED);
