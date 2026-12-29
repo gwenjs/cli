@@ -10,7 +10,7 @@
 import { existsSync } from "node:fs";
 import * as path from "node:path";
 import type { InlineConfig, PluginOption } from "vite";
-import { GWEN_ENTRY, GWEN_ENTRY_TAG, VERSION } from "./utils/constants.js";
+import { GWEN_ENTRY, GWEN_ENTRY_TAG, GWEN_INDEX_HTML, VERSION } from "./utils/constants.js";
 import { logger } from "./utils/logger.js";
 
 export interface ViteConfigOptions {
@@ -96,29 +96,31 @@ export async function buildViteConfig(
   return config;
 }
 
-const COMMENT = /<!--[\s\S]*?-->/g;
-const ENTRY_SCRIPT = new RegExp(`<script\\b[^>]*\\ssrc\\s*=\\s*["']?${GWEN_ENTRY}\\b`, "i");
+/** Names the entry in a built page, see `addEntryTag`. */
+const ENTRY_MARK = `<!--${GWEN_ENTRY}-->`;
 
 /**
- * The page of the author may have no entry script: add it, before Vite reads the scripts of the page.
- * `@gwenjs/vite` adds one too, but after that: too late for the build, and for a `base` in dev.
+ * The page of the author needs no entry script: add it, before Vite reads the scripts of the page. A
+ * page that has it starts once too: a browser runs a module once. The tag goes at the very end,
+ * where the browser still runs it: any place before can be in a comment or a script of the author.
+ *
+ * `@gwenjs/vite` adds its own tag to a page that does not name the entry, before the first `</body>`
+ * of the text, even in a script. A build takes the source tag out of the page: the mark names it.
  */
 function addEntryTag(): PluginOption {
   return {
     name: "gwen-cli:add-entry-tag",
     transformIndexHtml: {
       order: "pre",
-      // At the very end: any earlier place can be inside a comment or a script of the author. The
-      // browser runs a script that comes after `</html>`.
-      handler: (html: string) =>
-        ENTRY_SCRIPT.test(html.replace(COMMENT, "")) ? html : html + GWEN_ENTRY_TAG,
+      handler: (html, { server }) =>
+        html === GWEN_INDEX_HTML ? html : html + GWEN_ENTRY_TAG + (server ? "" : ENTRY_MARK),
     },
   };
 }
 
 /**
- * The source HTML carries the entry script so that Vite emits the entry chunk, and injects the
- * chunk in <head>. The source tag stays behind in the output and would 404: drop it.
+ * Drops what is left of the entry in a built page: the mark in the page of the author, or the tag
+ * that `@gwenjs/vite` adds to the page of GWEN, which would 404.
  */
 function stripEntryTag(): PluginOption {
   return {
@@ -126,7 +128,8 @@ function stripEntryTag(): PluginOption {
     apply: "build",
     transformIndexHtml: {
       order: "post",
-      handler: (html: string) => html.replace(GWEN_ENTRY_TAG, ""),
+      handler: (html: string) =>
+        html.replace(html.includes(ENTRY_MARK) ? ENTRY_MARK : GWEN_ENTRY_TAG, ""),
     },
   };
 }
