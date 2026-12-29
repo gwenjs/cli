@@ -32,8 +32,9 @@ export default defineCommand({
   async run({ args }) {
     setLogLevel({ verbose: args.verbose, debug: args.debug });
 
-    // The output of the command is alone on stdout: another program can read it.
-    logger.options.stdout = process.stderr;
+    // Another program can read stdout: what a module or the logger writes there goes to stderr.
+    const print = process.stdout.write.bind(process.stdout);
+    process.stdout.write = process.stderr.write.bind(process.stderr);
 
     logger.debug("Starting info command");
 
@@ -41,7 +42,7 @@ export default defineCommand({
       const { configPath } = await loadGwenConfig(process.cwd());
       const { config, modules } = await loadFrameworkContext(process.cwd());
       const info = projectInfo(configPath, config, modules);
-      console.log(args.json ? JSON.stringify(info, null, 2) : infoText(info));
+      print(`${args.json ? JSON.stringify(info, null, 2) : infoText(info)}\n`);
     } catch (error: unknown) {
       logger.error("Failed to load config:", parseError(error));
       process.exit(ExitCode.ERROR_CONFIG);

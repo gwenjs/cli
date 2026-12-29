@@ -63,5 +63,5 @@ Available on every command:
 | [`gwen scaffold`](./scaffold) | Scaffold artefacts (plugin, module, package)   |
 | [`gwen lint`](./lint)         | Lint source code with oxlint                   |
 | [`gwen format`](./format)     | Format source code with oxfmt                  |
-| [`gwen info`](./info)         | Show the modules and the final config         |
+| [`gwen info`](./info)         | Show the modules, then the rest of the config |
 | [`gwen doctor`](./doctor)     | Run project health checks                      |
