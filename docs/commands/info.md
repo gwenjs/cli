@@ -1,6 +1,6 @@
 # gwen info
 
-Display the parsed `gwen.config.ts` as JSON on stdout. Useful for debugging configuration issues or piping into `jq`.
+Show what the game really contains: its modules, as a tree with their final options, then the rest of the config.
 
 ## Usage
 
@@ -8,25 +8,54 @@ Display the parsed `gwen.config.ts` as JSON on stdout. Useful for debugging conf
 gwen info [options]
 ```
 
-## Global Options
+## Options
 
-| Option      | Alias | Type    | Description            |
-| ----------- | ----- | ------- | ---------------------- |
-| `--verbose` | `-v`  | boolean | Show detailed logs     |
-| `--debug`   |       | boolean | Show debug information |
+| Option      | Alias | Type    | Description                    |
+| ----------- | ----- | ------- | ------------------------------ |
+| `--json`    |       | boolean | Print the same content as JSON |
+| `--verbose` | `-v`  | boolean | Show detailed logs             |
+| `--debug`   |       | boolean | Show debug information         |
 
-## Examples
+## Example Output
+
+```
+/my-game/gwen.config.ts
+
+Modules
+├─ @gwenjs/input
+│       players: 2
+└─ @me/platformer
+   │    gravity: 900
+   └─ @gwenjs/physics2d
+           gravity.x: 0
+           gravity.y: 900
+
+Config
+  engine.maxEntities: 10000
+  engine.variant: "physics2d"
+```
+
+A module that another one brings is under it. The options are the final ones: the values of the game, over the ones of the kit, over the defaults of the module.
+
+## JSON
+
+`--json` prints an object with three keys:
+
+| Key          | Content                                                                       |
+| ------------ | ----------------------------------------------------------------------------- |
+| `configFile` | Path of the config                                                            |
+| `modules`    | A list of `{ name, broughtBy?, options }`. A module is after the ones it brings |
+| `config`     | The rest of the config                                                        |
 
 ```bash
-# Print the full parsed config
-gwen info
-
-# Inspect a specific field with jq
-gwen info | jq '.engine'
-gwen info | jq '.modules'
+gwen info --json | jq '.config.engine'
+gwen info --json | jq '.modules[] | select(.broughtBy == "@me/platformer") | .name'
 ```
 
 ## Notes
 
-- Exits with code 4 if `gwen.config.ts` is not found or cannot be parsed.
-- Output is valid JSON on stdout; diagnostic logs go to stderr.
+- A module that the game lists is at the top of the tree, even when a kit brings it too. A module that two kits bring is under the first one.
+- The command runs the `setup` of each module, as a build does.
+- What JSON cannot say is a short text: `"[function]"`, or `"[circular]"` for an object that holds itself.
+- Exits with code 2 if `gwen.config.ts` is not found or is not valid. The message gives the reason.
+- The logs go to stderr.

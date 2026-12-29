@@ -22,6 +22,8 @@ export interface GwenFrameworkContext {
   plugins: PluginDeclaration[];
   /** The core build `@gwenjs/app` picked from the modules, from `GwenApp.coreBuild`. */
   coreVariant: string;
+  /** Each listed, local and brought module once, with its final options, from `GwenApp.modules`. */
+  modules: GwenApp["modules"];
 }
 
 /**
@@ -39,5 +41,6 @@ export async function loadFrameworkContext(projectDir: string): Promise<GwenFram
     config,
     plugins: app.bootstrapDeclarations,
     coreVariant: app.coreBuild.build,
+    modules: app.modules,
   };
 }
