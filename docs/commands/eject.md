@@ -27,7 +27,7 @@ The command shows each line of `src/` that imports or exports the actor by its n
 
 The file calls the public parts of the kit only. You can change it, or replace its parts one by one. An update of the kit does not change your file. Its first line says which version of the kit it comes from.
 
-The file is under the licence that its kit gives to it, which can be another one than the licence of the kit. For `@gwenjs/platformer-2d`, it is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): use it for anything, with no condition. For another kit, read its README.
+The file is under the licence that its kit gives to it, which can be another one than the licence of the kit. For `@gwenjs/platformer-2d`, it is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): use it for anything, with no condition. The kit that it imports stays under MPL-2.0. For another kit, read its README.
 
 ## When it stops
 
@@ -50,3 +50,4 @@ List the actors in the `package.json` of the kit, and ship one file for each:
 - `file` is the file to copy, in the package. The command copies it as it is, so it must import public entries only: no relative path.
 - `from` is the entry that exports the actor. The command looks for it in the imports of the game.
 - Give the actor of the file another name than the one of the kit in `defineActor`: the engine keeps one actor of each name.
+- Say which licence the copy has, in the README of the kit and at the top of each file.
