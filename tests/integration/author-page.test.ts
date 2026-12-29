@@ -4,6 +4,7 @@
  */
 
 import fs from "node:fs/promises";
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "@playwright/test";
@@ -245,6 +246,26 @@ describe("the choice of the page", () => {
     expect(new URL(server.url).port).toBe(String(asked));
     expect((await fetch(server.url)).status).toBe(200);
   });
+
+  it(
+    "gwen preview prints the address of a game that has a host of the network",
+    TIMES,
+    async () => {
+      const lan = Object.values(networkInterfaces())
+        .flat()
+        .find((at) => at?.family === "IPv4" && !at.internal)?.address;
+      if (lan === undefined) throw new Error("this machine has no network");
+      const dir = await writeGame();
+      await buildGame(dir);
+      const vite = `{ base: "/game/", logLevel: "silent", preview: { host: "${lan}" } }`;
+      await fs.writeFile(
+        path.join(dir, "gwen.config.ts"),
+        `export default { modules: [], vite: ${vite} };\n`,
+      );
+      const url = new URL(await serveCommand("preview", dir));
+      expect([url.hostname, url.pathname]).toEqual([lan, "/game/"]);
+    },
+  );
 
   it("with no index.html, the build publishes the page of GWEN", TIMES, async () => {
     const dir = await writeGame();
