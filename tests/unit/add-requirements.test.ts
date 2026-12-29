@@ -16,9 +16,10 @@ import { logger } from "../../src/utils/logger.js";
 import { runInstall } from "../../src/utils/package-manager.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 
-vi.mock("../../src/utils/package-manager.js", () => ({
-  runInstall: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("../../src/utils/package-manager.js", async () => {
+  const { fakeInstall } = await import("../fake-install.js");
+  return { runInstall: vi.fn((names: string[]) => fakeInstall(names)) };
+});
 
 let registryDir: string;
 let project: string;

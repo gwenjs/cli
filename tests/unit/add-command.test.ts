@@ -30,9 +30,10 @@ vi.mock("../../src/utils/module-registry.js", () => ({
   ]),
 }));
 
-vi.mock("../../src/utils/package-manager.js", () => ({
-  runInstall: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("../../src/utils/package-manager.js", async () => {
+  const { fakeInstall } = await import("../fake-install.js");
+  return { runInstall: vi.fn((names: string[]) => fakeInstall(names)) };
+});
 
 vi.mock("../../src/utils/config-writer.js", () => ({
   appendModuleToConfig: vi.fn().mockResolvedValue(undefined),
