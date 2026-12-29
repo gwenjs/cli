@@ -208,14 +208,27 @@ const BUILT_PAGE = `<!doctype html>
 `;
 
 describe("the choice of the page", () => {
-  it("gwen preview shows the page of the author", TIMES, async () => {
-    const dir = await writeGame(page("<main></main>"));
-    const dist = await buildGame(dir);
-    expect(await fs.readFile(path.join(dist, "index.html"), "utf8")).not.toContain("gwen-entry");
-    const opening = await newPage();
-    await opening.page.goto(await serveCommand("preview", dir));
-    await expectPage(opening.page, AUTHOR);
-    expect(opening.failures).toEqual([]);
+  it.each(["/", "/game/"])(
+    "gwen preview shows the page of the author at %s",
+    TIMES,
+    async (base) => {
+      const dir = await writeGame(page("<main></main>"), base);
+      const dist = await buildGame(dir);
+      expect(await fs.readFile(path.join(dist, "index.html"), "utf8")).not.toContain("gwen-entry");
+      const opening = await newPage();
+      const url = await serveCommand("preview", dir);
+      await opening.page.goto(url);
+      await expectPage(opening.page, AUTHOR);
+      expect(opening.failures).toEqual([]);
+      expect(new URL(url).pathname).toBe(base);
+    },
+  );
+
+  it("gwen preview stops when the game has no gwen.config.ts", TIMES, async () => {
+    const dir = await writeGame();
+    await buildGame(dir);
+    await fs.rm(path.join(dir, "gwen.config.ts"));
+    await expect(serveCommand("preview", dir)).rejects.toThrow("No gwen.config.ts");
   });
 
   it("with no index.html, the build publishes the page of GWEN", TIMES, async () => {
