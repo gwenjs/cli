@@ -3,13 +3,12 @@
  * npm package. The `npm` is real, and installs a fixture package from a registry on this machine.
  */
 
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import { consola } from "consola";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { initCommand } from "../../src/commands/init/index.js";
@@ -23,7 +22,7 @@ import {
   type NpmRegistry,
 } from "../npm-registry.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
-import { inStack, stack } from "../stack-registry.js";
+import { inStack, publishToStack, stack } from "../stack-registry.js";
 
 const CONFIG = `import { defineConfig } from "@gwenjs/app";
 import input from "@gwenjs/input/module";
@@ -414,24 +413,7 @@ describe.runIf(inStack)("on the registry of the stack", () => {
     const version = `0.1.${Date.now()}`;
     const source = path.join(root, "published");
     await writePackage(source, { ...kit(TEMPLATE), name, version });
-    const user = { name: `init-${Date.now()}`, password: "fixture-password" };
-    const response = await fetch(`${stack}-/user/org.couchdb.user:${user.name}`, {
-      method: "PUT",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ ...user, email: "fixture@example.com" }),
-    });
-    const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null || !("token" in body)) {
-      throw new Error(`the stack registry gave no token: ${response.status}`);
-    }
-    const userconfig = path.join(root, "publish.npmrc");
-    const auth = `${stack.replace("http:", "")}:_authToken=${String(body.token)}`;
-    await fs.writeFile(userconfig, `${auth}\n@gwenjs:registry=${stack}\n`);
-    await promisify(execFile)(
-      "npm",
-      ["publish", "--ignore-scripts", "--registry", stack, "--userconfig", userconfig],
-      { cwd: source },
-    );
+    await publishToStack(source);
     const data = {
       fetchedAt: Date.now(),
       data: {
