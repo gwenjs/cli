@@ -119,7 +119,7 @@ function line({ path, value }: Value): string {
   return `${keys.join(".")}: ${JSON.stringify(value)}`;
 }
 
-/** Who gave the value: `(game)`, `(default)` or `(module <name>)`. */
+/** Who gave the value: `(game)`, `(default)`, `(module <name>)` or `(unknown)`. */
 function author({ path }: Value, sources: Module["sources"]): string {
   const keys = JSON.stringify(path);
   const source = sources.find((each) => JSON.stringify(each.path) === keys);
