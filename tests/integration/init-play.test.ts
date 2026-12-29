@@ -90,7 +90,11 @@ async function play(entry: Served, seed = 12345, coreDelay = 0) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   pages.push(page);
   const errors: string[] = [];
+  const seen: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => seen.push(`${m.type()}: ${m.text()}`));
+  page.on("requestfailed", (r) => seen.push(`failed: ${r.url()} ${r.failure()?.errorText}`));
+  page.on("response", (r) => r.status() >= 400 && seen.push(`${r.status()}: ${r.url()}`));
   await page.addInitScript((start: number) => {
     let seed = start;
     Math.random = () => {
@@ -127,15 +131,24 @@ async function play(entry: Served, seed = 12345, coreDelay = 0) {
       await settle();
     };
   }, seed);
+  // The pictures the game had asked for, each time a core that was held back is let go.
+  const askedBeforeCore: number[] = [];
   if (coreDelay > 0) {
     await page.route("**/*.wasm", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, coreDelay));
+      askedBeforeCore.push(await page.evaluate(() => window.__pending()));
       await route.continue();
     });
   }
   await page.goto(entry.server.url);
   // By default Playwright waits on `requestAnimationFrame`, that nothing drives before `frames`.
-  await page.waitForFunction(() => window.__pending() > 0, undefined, { polling: 50 });
+  await page
+    .waitForFunction(() => window.__pending() > 0, undefined, { polling: 50 })
+    .catch((cause: unknown) => {
+      throw new Error(`the game asked for no picture: ${[...errors, ...seen].join("\n")}`, {
+        cause,
+      });
+    });
   const frames = (n: number) =>
     page.evaluate(
       async ([count, ms]) => {
@@ -146,7 +159,7 @@ async function play(entry: Served, seed = 12345, coreDelay = 0) {
   await frames(2);
   await page.click("#gwen-start");
   await frames(3);
-  return { page, frames, errors };
+  return { page, frames, errors, askedBeforeCore };
 }
 
 /** Reads the boxes the game drew (their style, so a rotation does not widen them) and its HUD. */
@@ -192,7 +205,8 @@ describe.each([true, false])("the played starter (input module: %s)", (input) =>
   });
 
   it("starts when its core comes long after the page", { timeout: 60_000 }, async () => {
-    const { page, errors } = await play(entry, 12345, 1000);
+    const { page, errors, askedBeforeCore } = await play(entry, 12345, 1000);
+    expect(askedBeforeCore).toEqual([0]);
     expect((await read(page)).ship).toBeDefined();
     expect(errors).toEqual([]);
   });
