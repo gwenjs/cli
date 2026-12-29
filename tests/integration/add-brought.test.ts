@@ -79,6 +79,13 @@ afterEach(async () => {
 
 const read = (file: string) => fs.readFile(path.join(game, file), "utf8");
 
+interface AddOptions {
+  files?: Record<string, string>;
+  configFile?: string;
+  /** The folder of the game that has the plugin in its `node_modules`. */
+  padIn?: string;
+}
+
 /**
  * Runs `gwen add @me/pad` in a game with this config. The kits are packages of the folder `kits`, as
  * npm links them. The game has no link to the packages of the cli, which npm would remove: Node finds
@@ -87,8 +94,7 @@ const read = (file: string) => fs.readFile(path.join(game, file), "utf8");
 async function add(
   config: string,
   dependencies: Record<string, string>,
-  files: Record<string, string> = {},
-  configFile = "gwen.config.ts",
+  { files = {}, configFile = "gwen.config.ts", padIn = "." }: AddOptions = {},
 ) {
   await fs.mkdir(GENERATED, { recursive: true });
   game = await fs.mkdtemp(path.join(GENERATED, "add-"));
@@ -102,7 +108,9 @@ async function add(
       manifest: { type: "module", exports: { "./module": "./module.js" } },
       files: { "module.js": code },
     });
-    await fs.symlink(path.join(game, folder), path.join(game, "node_modules", name), "dir");
+    const link = path.join(game, name === "@me/pad" ? padIn : ".", "node_modules", name);
+    await fs.mkdir(path.dirname(link), { recursive: true });
+    await fs.symlink(path.join(game, folder), link, "dir");
     if (name !== "@me/pad") linked[name] = `file:${folder}`;
   }
   const manifest = { type: "module", dependencies: { ...linked, ...dependencies } };
@@ -157,7 +165,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     expect(result).toEqual({ code: 0, config });
     expect(said).toContain("platformer({ modules: { input: { /* options */ } } })");
     expect(said).toContain("controls({ modules: { pad: { /* options */ } } })");
-    expect(said).toContain("in one of these calls");
+    expect(said).toContain("in one of these places");
   });
 
   it("installs the version that the kit runs, not the latest, and only once", async () => {
@@ -190,7 +198,13 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       exports: { "./module": "./module.js" },
     });
 
-    const { said, ...result } = await add(config, {}, { "kits/pad/package.json": manifest });
+    const { said, ...result } = await add(
+      config,
+      {},
+      {
+        files: { "kits/pad/package.json": manifest },
+      },
+    );
 
     expect(result).toEqual({ code: 1, config });
     expect(said).toContain("Failed to install @me/pad");
@@ -225,6 +239,14 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       entry: "kit()",
       call: "kit(",
     },
+    { how: "no call", head: imported("kit"), entry: "kit", call: "kit(" },
+    {
+      how: "a constant",
+      head: `${imported("kit")}const mine = kit();\n`,
+      entry: "mine",
+      call: "kit(",
+    },
+    { how: "a condition", head: imported("kit"), entry: "true && kit()", call: "" },
     {
       how: "a path",
       head: imported("kit", "./kits/platformer/module.js"),
@@ -242,7 +264,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       how: "a list of its own, then another module",
       head: `${imported("kit")}${imported("open", "@me/open/module")}${imported("sound", "@me/sound/module")}const kits = [open(), kit()];\n`,
       entry: "...kits, sound()",
-      call: "@me/platformer: ",
+      call: "",
     },
   ])("names the kit as the author does, with $how", async ({ head, entry, call, define }) => {
     const object = `{ modules: [${entry}] }`;
@@ -252,13 +274,64 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
 
     expect(result).toEqual({ code: 0, config });
     const options = "{ modules: { input: { /* options */ } } }";
-    expect(said).toContain(`  ${call}${options}${call.endsWith("(") ? ")" : ""}\n`);
+    const line = call === "" ? `${options}  // for @me/platformer` : `${call}${options})`;
+    expect(said).toContain(`\n  ${line}\n`);
+  });
+
+  it.each([
+    { how: "a constant", tail: "const config = OBJECT;\nexport default config;\n" },
+    { how: "`satisfies`", tail: "export default OBJECT satisfies object;\n" },
+    { how: "`as`", tail: "export default (OBJECT as object);\n" },
+    { how: "its own list", tail: "const modules = [kit()];\nexport default { modules };\n" },
+  ])("names the kit in a config written with $how", async ({ tail }) => {
+    const config = imported("kit") + tail.replace("OBJECT", "{ modules: [kit()] }");
+
+    const { said, ...result } = await add(config, INSTALLED);
+
+    expect(result).toEqual({ code: 0, config });
+    expect(said).toContain("\n  kit({ modules: { input: { /* options */ } } })\n");
+  });
+
+  it("finds the version of a plugin that only its kit has, as pnpm installs it", async () => {
+    const config = list("@me/adventure");
+
+    const { said, ...result } = await add(config, {}, { padIn: "kits/controls" });
+
+    expect(result).toEqual({ code: 0, config });
+    expect(said).toContain("Installing @me/pad@1.0.0");
+    expect(JSON.parse(await read("node_modules/@me/pad/package.json")).version).toBe("1.0.0");
+  });
+
+  it("installs nothing when the version of the kit is not found", async () => {
+    // The kit does not have the name of its package, so its folder is not known.
+    const files = { "kits/platformer/module.js": kit("platformer", "input", "@me/pad") };
+    const config = list("@me/platformer");
+
+    const { said, ...result } = await add(config, {}, { files, padIn: "kits/platformer" });
+
+    expect(result).toEqual({ code: 0, config });
+    expect(said).toContain("@me/pad is not installed");
+    expect(await read("package.json")).not.toContain("@me/pad");
+    expect(npm.requests).toEqual([]);
+  });
+
+  it("names a kit once when it has the plugin in two slots", async () => {
+    const one = PACKAGES["@me/platformer"];
+    const twice = one.replace('"input": brought()', '"input": brought(), "menu": brought()');
+
+    const { said } = await add(list("@me/platformer"), INSTALLED, {
+      files: { "kits/platformer/module.js": twice },
+    });
+
+    expect(said).toContain("brought by @me/platformer.");
+    expect(said).toContain("menu: {");
+    expect(said).toContain("input: {");
   });
 
   it("reads a gwen.config.js, and names it", async () => {
     const config = `${imported("kit")}export default { modules: [kit()] };\n`;
 
-    const { said, ...result } = await add(config, INSTALLED, {}, "gwen.config.js");
+    const { said, ...result } = await add(config, INSTALLED, { configFile: "gwen.config.js" });
 
     expect(result).toEqual({ code: 0, config });
     expect(said).toContain("in gwen.config.js");
@@ -278,7 +351,9 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     const config = "export default { modules: [] };\n";
     const local = kit("my-kit", "pad", "@me/pad");
 
-    const { said, ...result } = await add(config, INSTALLED, { "src/modules/my-kit.ts": local });
+    const { said, ...result } = await add(config, INSTALLED, {
+      files: { "src/modules/my-kit.ts": local },
+    });
 
     expect(result).toEqual({ code: 0, config });
     expect(said).toContain("my-kit");
