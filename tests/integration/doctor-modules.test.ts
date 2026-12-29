@@ -28,6 +28,11 @@ const PACKAGES = {
   "@fixture/provider": define("@fixture/provider"),
   "@fixture/other": define("@fixture/other"),
   "@fixture/late": define("@fixture/late", 'setup() { throw new Error("no key"); }'),
+  "@fixture/watcher": define("@fixture/watcher", "setup() { setInterval(() => {}, 1000); }"),
+  "@me/plugin-kit": define(
+    "@me/plugin-kit",
+    'setup(_, kit) { kit.addPlugin({ src: "@me/plugin", name: "me:svc", provides: ["fixture:svc"] }); }',
+  ),
   "@me/provider-kit": kit("@me/provider-kit", "provider"),
   "@me/consumer-kit": kit("@me/consumer-kit", "consumer"),
 };
@@ -57,9 +62,10 @@ afterEach(async () => {
   await fs.rm(game, { recursive: true, force: true });
 });
 
-/** Runs `gwen doctor` in a game with this config. */
-async function doctor(config: string) {
-  game = await writeModuleGame(config, PACKAGES);
+/** Runs `gwen doctor` in a game with this config, or with none. */
+async function doctor(config?: string) {
+  game = await writeModuleGame(config ?? "", PACKAGES);
+  if (config === undefined) await fs.rm(`${game}/gwen.config.ts`);
   const { code, out, error } = await runGwen(game, "doctor");
   return { code, said: out + error };
 }
@@ -69,6 +75,13 @@ describe("gwen doctor", { timeout: 60_000 }, () => {
     const { code, said } = await doctor(list("@fixture/consumer", "@me/provider-kit"));
 
     expect(said).toContain(`${PASSED}3 module(s) checked`);
+    expect(code).toBe(0);
+  });
+
+  it("reports nothing for a plugin that a kit adds in its setup", async () => {
+    const { code, said } = await doctor(list("@fixture/consumer", "@me/plugin-kit"));
+
+    expect(said).toContain(`${PASSED}2 module(s) checked`);
     expect(code).toBe(0);
   });
 
@@ -100,13 +113,23 @@ describe("gwen doctor", { timeout: 60_000 }, () => {
     expect(code).toBe(0);
   });
 
-  it("still gives the other checks when the config does not load", async () => {
-    const { code, said } = await doctor("export default {");
+  it.each([
+    { state: "does not load", config: "export default {" },
+    { state: "is absent", config: undefined },
+  ])("still gives the other checks when the config $state", async ({ config }) => {
+    const { code, said } = await doctor(config);
 
     expect(said).toContain("✗ gwen.config.ts parses: ");
     expect(said).toContain("✓ WASM binary: ");
-    expect(said).toContain(`${FAILED}not checked, gwen.config.ts does not load`);
+    expect(said).toContain(`${FAILED}not checked, gwen.config.ts is absent or does not load`);
     expect(code).toBe(1);
+  });
+
+  it("ends when a module leaves a timer", async () => {
+    const { code, said } = await doctor(list("@fixture/watcher"));
+
+    expect(said).toContain("All checks passed ✓");
+    expect(code).toBe(0);
   });
 
   it("gives the reason when the modules do not install", async () => {
@@ -118,11 +141,13 @@ describe("gwen doctor", { timeout: 60_000 }, () => {
     expect(code).toBe(1);
   });
 
-  it("gives what is missing and the reason when a setup throws", async () => {
-    const { code, said } = await doctor(list("@fixture/consumer", "@fixture/late"));
+  it("gives the reason, and no false report, when a setup throws before the kit", async () => {
+    const config = list("@fixture/late", "@fixture/consumer", "@me/plugin-kit");
+    const { code, said } = await doctor(config);
 
-    expect(said).toContain(MISSING);
+    expect(said).toContain(FAILED);
     expect(said).toContain("no key");
+    expect(said).not.toContain(MISSING);
     expect(code).toBe(1);
   });
 });
