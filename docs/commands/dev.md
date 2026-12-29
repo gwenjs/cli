@@ -43,4 +43,5 @@ gwen dev -p 8080 -o
 ## Notes
 
 - Port must be an integer between 1024 and 65535. An invalid port exits with code 2.
+- The page of the game is its own `index.html` when there is one, or the page that GWEN makes. `gwen build` makes the same choice: see [your own page](./build#your-own-page).
 - The GWEN ASCII banner is printed before any log output.

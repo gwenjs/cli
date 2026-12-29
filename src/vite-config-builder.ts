@@ -7,9 +7,10 @@
  * Used by `gwen dev` and `gwen build`.
  */
 
+import { existsSync } from "node:fs";
 import * as path from "node:path";
 import type { InlineConfig, PluginOption } from "vite";
-import { GWEN_ENTRY_TAG, VERSION } from "./utils/constants.js";
+import { GWEN_ENTRY, GWEN_ENTRY_TAG, VERSION } from "./utils/constants.js";
 import { logger } from "./utils/logger.js";
 
 export interface ViteConfigOptions {
@@ -34,6 +35,10 @@ export async function buildViteConfig(
     );
   }
 
+  // The page of the author wins, as in the dev server of `@gwenjs/vite`.
+  const ownPage = path.join(projectDir, "index.html");
+  const page = existsSync(ownPage) ? ownPage : path.join(projectDir, ".gwen", "index.html");
+
   const config: InlineConfig = {
     root: projectDir,
     configFile: false, // Passing the config inline — no vite.config.ts
@@ -55,6 +60,7 @@ export async function buildViteConfig(
             }),
           ]
         : []),
+      addEntryTag(),
       stripEntryTag(),
     ],
 
@@ -75,7 +81,7 @@ export async function buildViteConfig(
       emptyOutDir: true,
       rollupOptions: {
         input: {
-          index: path.join(projectDir, ".gwen", "index.html"),
+          index: page,
         },
       },
     },
@@ -88,6 +94,29 @@ export async function buildViteConfig(
   };
 
   return config;
+}
+
+const COMMENT = /<!--[\s\S]*?-->/g;
+const ENTRY_SCRIPT = new RegExp(`<script\\b[^>]*\\ssrc\\s*=\\s*["']?${GWEN_ENTRY}\\b`, "i");
+
+/**
+ * The page of the author may have no entry script: add it, before Vite reads the scripts of the page.
+ * `@gwenjs/vite` adds one too, but after that: too late for the build, and for a `base` in dev.
+ */
+function addEntryTag(): PluginOption {
+  return {
+    name: "gwen-cli:add-entry-tag",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html: string) => {
+        // Same length, so a place in `markup` is the same place in `html`.
+        const markup = html.replace(COMMENT, (comment) => " ".repeat(comment.length));
+        if (ENTRY_SCRIPT.test(markup)) return html;
+        const end = [...markup.matchAll(/<\/body\b/gi)].at(-1)?.index ?? html.length;
+        return html.slice(0, end) + GWEN_ENTRY_TAG + html.slice(end);
+      },
+    },
+  };
 }
 
 /**
