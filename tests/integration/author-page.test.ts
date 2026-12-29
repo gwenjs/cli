@@ -37,6 +37,9 @@ const HEAD = `<!doctype html>
 `;
 const page = (body: string) => `${HEAD}  <body>\n    ${body}\n  </body>\n</html>\n`;
 
+/** A script of the author that holds the end of a page, as one that fills an iframe does. */
+const WRITER = "<script>document.documentElement.dataset.written = `</body>`;</script>";
+
 const FILES = {
   "package.json": '{ "type": "module" }',
   "src/scenes/Main.ts": SCENE,
@@ -116,6 +119,7 @@ const see = (page: Page) =>
       background: getComputedStyle(document.body).backgroundColor,
       extra: document.documentElement.dataset["extra"],
       starts: document.querySelectorAll(".start").length,
+      written: document.documentElement.dataset["written"],
     };
   });
 
@@ -157,19 +161,33 @@ describe.each([
     { name: "with the start script in a comment", html: page(`<!-- ${START} -->`), base: "/" },
     {
       name: "with </body> in a comment and in a script",
-      html: page("<!-- all goes before </body> --><script>window.end = '</body>';</script>"),
+      html: page(`<!-- all goes before </body> -->${WRITER}`),
       base: "/",
+      written: "</body>",
+    },
+    {
+      name: "with a script that writes </body>",
+      html: page(`<main></main>${WRITER}`),
+      base: "/",
+      written: "</body>",
+    },
+    {
+      name: "with that script and the start script",
+      html: page(`${WRITER}${START}`),
+      base: "/",
+      written: "</body>",
     },
     {
       name: "with a script after its body",
-      html: `${HEAD}<body></body><script>window.end = '</body>';</script></html>`,
+      html: `${HEAD}<body></body>${WRITER}</html>`,
       base: "/",
+      written: "</body>",
     },
     { name: "with no </body>", html: `${HEAD}<main></main>`, base: "/" },
-  ])("starts the game once: $name", TIMES, async ({ html, base }) => {
+  ])("starts the game once: $name", TIMES, async ({ html, base, written }) => {
     const { page, failures } = await newPage();
     await page.goto(await serve(await writeGame(html, base), base));
-    await expectPage(page, AUTHOR);
+    await expectPage(page, { ...AUTHOR, written });
     expect(failures).toEqual([]);
   });
 });
