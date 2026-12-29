@@ -16,20 +16,24 @@ export interface GwenServer {
 
 const START_LIMIT = 20_000;
 
-/** Runs the command in the project `cwd`, until it prints its address. One that prints none is stopped. */
+/**
+ * Runs the command in the project `cwd`, until it prints its address. One that prints none is
+ * stopped. With no `args`, it asks for a free port. It opens no browser, unless `env` names one.
+ */
 export async function serveGwen(
   command: "dev" | "preview",
   cwd: string,
-  port?: number,
+  args?: string[],
+  env: Record<string, string> = {},
 ): Promise<GwenServer> {
   const modules = await fs.lstat(path.join(cwd, "node_modules"));
   if (command === "dev" && modules.isSymbolicLink()) {
     throw new Error("this game shares the cache of Vite with others: use linkModules()");
   }
-  const asked = String(port ?? (await freePort()));
-  const child = spawn(process.execPath, [BIN, command, "--port", asked], {
+  const asked = args ?? ["--port", String(await freePort())];
+  const child = spawn(process.execPath, [BIN, command, ...asked], {
     cwd,
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1" },
+    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", BROWSER: "none", ...env },
   });
   const limit = setTimeout(() => child.kill(), START_LIMIT);
   const url = await new Promise<string>((resolve, reject) => {
@@ -41,7 +45,9 @@ export async function serveGwen(
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
-    child.once("close", () => reject(new Error(`gwen ${command} stopped: ${printed}`)));
+    child.once("close", (code) =>
+      reject(new Error(`gwen ${command} stopped with ${code}: ${printed}`)),
+    );
   }).finally(() => clearTimeout(limit));
   return { url, close: () => stop(child) };
 }

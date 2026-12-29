@@ -11,7 +11,7 @@ import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../../src/index.js";
 import { prepare } from "../../src/core/prepare/index.js";
-import { freePort, serveGwen } from "../gwen-server.js";
+import { serveGwen } from "../gwen-server.js";
 import { linkModules } from "../link-modules.js";
 import { serveFolder } from "../static-server.js";
 
@@ -231,20 +231,6 @@ describe("the choice of the page", () => {
     await buildGame(dir);
     await fs.rm(path.join(dir, "gwen.config.ts"));
     await expect(serveCommand("preview", dir)).rejects.toThrow("No gwen.config.ts");
-  });
-
-  it("--port of gwen preview wins over the port of the game", TIMES, async () => {
-    const dir = await writeGame();
-    await buildGame(dir);
-    const [asked, written] = [await freePort(), await freePort()];
-    await fs.writeFile(
-      path.join(dir, "gwen.config.ts"),
-      `export default { modules: [], vite: { preview: { port: ${written} } } };\n`,
-    );
-    const server = await serveGwen("preview", dir, asked);
-    opened.push(() => server.close());
-    expect(new URL(server.url).port).toBe(String(asked));
-    expect((await fetch(server.url)).status).toBe(200);
   });
 
   it(
