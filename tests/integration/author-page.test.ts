@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../../src/index.js";
 import { prepare } from "../../src/core/prepare/index.js";
 import { serveGwen } from "../gwen-server.js";
+import { linkModules } from "../link-modules.js";
 import { serveFolder } from "../static-server.js";
 
 const TESTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -68,7 +69,7 @@ async function writeGame(html?: string, base = "/"): Promise<string> {
   await fs.mkdir(path.join(TESTS, ".generated"), { recursive: true });
   const dir = await fs.mkdtemp(path.join(TESTS, ".generated", "page-"));
   opened.push(() => fs.rm(dir, { recursive: true, force: true }));
-  await fs.symlink(path.join(TESTS, "../node_modules"), path.join(dir, "node_modules"), "dir");
+  await linkModules(dir);
   const config = `export default { modules: [], vite: { base: ${JSON.stringify(base)} } };\n`;
   const all = { ...FILES, "gwen.config.ts": config, ...(html && { "index.html": html }) };
   for (const [name, text] of Object.entries(all)) {
