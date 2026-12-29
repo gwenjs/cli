@@ -17,9 +17,16 @@ export interface StaticServer {
   close(): Promise<void>;
 }
 
-export async function serveFolder(root: string): Promise<StaticServer> {
+/** The files answer under `base`, and nothing answers beside it. */
+export async function serveFolder(root: string, base = "/"): Promise<StaticServer> {
   const server = createServer((req, res) => {
-    const file = path.join(root, new URL(req.url ?? "/", "http://x").pathname);
+    const { pathname } = new URL(req.url ?? "/", "http://x");
+    if (!pathname.startsWith(base)) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    const file = path.join(root, "/", pathname.slice(base.length));
     const target = file.endsWith("/") ? path.join(file, "index.html") : file;
     fs.readFile(target).then(
       (body) => {
@@ -38,7 +45,7 @@ export async function serveFolder(root: string): Promise<StaticServer> {
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("no port");
   return {
-    url: `http://localhost:${address.port}/`,
+    url: `http://localhost:${address.port}${base}`,
     close: () => new Promise((resolve) => server.close(() => resolve())),
   };
 }

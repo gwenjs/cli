@@ -1,0 +1,52 @@
+/** `gwen dev` or `gwen preview` in its own process, from the sources of the cli. */
+
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { fileURLToPath } from "node:url";
+
+const BIN = fileURLToPath(new URL("../bin.js", import.meta.url));
+
+export interface GwenServer {
+  url: string;
+  close(): Promise<void>;
+}
+
+const START_LIMIT = 20_000;
+
+/** Runs the command in the project `cwd`, until it prints its address. One that prints none is stopped. */
+export async function serveGwen(command: "dev" | "preview", cwd: string): Promise<GwenServer> {
+  const child = spawn(process.execPath, [BIN, command, "--port", String(await freePort())], {
+    cwd,
+    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1" },
+  });
+  const limit = setTimeout(() => child.kill(), START_LIMIT);
+  const url = await new Promise<string>((resolve, reject) => {
+    let printed = "";
+    const read = (chunk: Buffer) => {
+      printed += chunk.toString();
+      const found = /http:\/\/localhost:\d+\/(\S+\/)?(?=\s)/.exec(printed);
+      if (found) resolve(found[0]);
+    };
+    child.stdout.on("data", read);
+    child.stderr.on("data", read);
+    child.once("close", () => reject(new Error(`gwen ${command} stopped: ${printed}`)));
+  }).finally(() => clearTimeout(limit));
+  return { url, close: () => stop(child) };
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer().listen(0);
+  await once(server, "listening");
+  const address = server.address();
+  server.close();
+  if (address === null || typeof address === "string") throw new Error("no port");
+  return address.port;
+}
+
+async function stop(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const closed = once(child, "close");
+  child.kill();
+  await closed;
+}
