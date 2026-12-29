@@ -17,12 +17,17 @@ export interface GwenServer {
 const START_LIMIT = 20_000;
 
 /** Runs the command in the project `cwd`, until it prints its address. One that prints none is stopped. */
-export async function serveGwen(command: "dev" | "preview", cwd: string): Promise<GwenServer> {
+export async function serveGwen(
+  command: "dev" | "preview",
+  cwd: string,
+  port?: number,
+): Promise<GwenServer> {
   const modules = await fs.lstat(path.join(cwd, "node_modules"));
   if (command === "dev" && modules.isSymbolicLink()) {
     throw new Error("this game shares the cache of Vite with others: use linkModules()");
   }
-  const child = spawn(process.execPath, [BIN, command, "--port", String(await freePort())], {
+  const asked = String(port ?? (await freePort()));
+  const child = spawn(process.execPath, [BIN, command, "--port", asked], {
     cwd,
     env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1" },
   });
@@ -41,7 +46,7 @@ export async function serveGwen(command: "dev" | "preview", cwd: string): Promis
   return { url, close: () => stop(child) };
 }
 
-async function freePort(): Promise<number> {
+export async function freePort(): Promise<number> {
   const server = createServer().listen(0);
   await once(server, "listening");
   const address = server.address();
