@@ -199,7 +199,7 @@ describe.each([
   });
 });
 
-/** What the build wrote before it read the page of an author. Only the name of the script changes. */
+/** What the build writes for a game with no page of its own. Only the name of the script changes. */
 const BUILT_PAGE = `<!doctype html>
 <html>
   <head>
@@ -209,8 +209,7 @@ const BUILT_PAGE = `<!doctype html>
     <script type="module" crossorigin src="/assets/index.js"></script>
   </head>
   <body>
-    
-</body>
+  </body>
 </html>
 `;
 
