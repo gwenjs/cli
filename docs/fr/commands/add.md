@@ -16,9 +16,9 @@ gwen add <module> [options]
 
 ## Options
 
-| Option  | Type    | Défaut  | Description                                                                |
-| ------- | ------- | ------- | -------------------------------------------------------------------------- |
-| `--dev` | boolean | `false` | Installer comme `devDependency`                                            |
+| Option  | Type    | Défaut  | Description                                                                 |
+| ------- | ------- | ------- | --------------------------------------------------------------------------- |
+| `--dev` | boolean | `false` | Installer comme `devDependency`                                             |
 | `--yes` | boolean | `false` | Installer sans question l'unique fournisseur officiel d'un service manquant |
 
 ## Exemples
@@ -51,16 +51,16 @@ Un kit est un module qui apporte d'autres modules. Quand un kit du jeu apporte d
 ```
 $ gwen add @gwenjs/input
 @gwenjs/input is already in the game, brought by @me/platformer. The config is unchanged.
-To set its options, write them in gwen.config.ts:
+To set its options, write them in gwen.config.ts, in this call. Keep the options that the call already has.
 
   platformer({ modules: { input: { /* options */ } } })
 ```
 
-- Garder les options déjà présentes dans l'appel, et y ajouter `modules`.
-- Si deux kits apportent le plugin, il y a une ligne pour chacun.
+- Si deux kits apportent le plugin, il y a une ligne pour chacun. Écrire chaque option dans un seul des deux.
 - Si un module de `src/modules` l'apporte, la commande nomme ce module et ne montre pas de ligne : écrire les options dans son fichier.
-- Le paquet n'est installé que si le `package.json` du jeu ne le liste pas.
-- Pour le savoir, la commande exécute le `setup` de chaque module, comme un build. Si la config ne se charge pas, `gwen add` y écrit le plugin comme d'habitude.
+- Si le kit n'est pas écrit comme un appel dans `modules`, par exemple avec `...kits`, la ligne porte le nom de son paquet : `@me/platformer: { modules: … }`.
+- Le paquet n'est installé que si le `package.json` du jeu ne le liste pas, dans la version que le kit utilise : une autre serait une deuxième copie.
+- Pour le savoir, la commande exécute le `setup` de chaque module, comme un build. Si la config a une erreur, la commande l'affiche, et écrit le plugin dans la config comme d'habitude.
 
 ## Notes
 

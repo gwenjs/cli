@@ -51,16 +51,16 @@ A kit is a module that brings other modules. When a kit of the game already brin
 ```
 $ gwen add @gwenjs/input
 @gwenjs/input is already in the game, brought by @me/platformer. The config is unchanged.
-To set its options, write them in gwen.config.ts:
+To set its options, write them in gwen.config.ts, in this call. Keep the options that the call already has.
 
   platformer({ modules: { input: { /* options */ } } })
 ```
 
-- Keep the options that the call already has, and add `modules` to them.
-- With two kits that bring the plugin, there is one line for each.
+- With two kits that bring the plugin, there is one line for each. Write each option in one of them only.
 - When a module of `src/modules` brings it, the command names that module and shows no line: set the options in its file.
-- The package is installed only when the `package.json` of the game does not list it.
-- To know this, the command runs the `setup` of each module, as a build does. When the config does not load, `gwen add` writes the plugin in it as usual.
+- When the kit is not written as a call in `modules`, as with `...kits`, the line has the name of its package: `@me/platformer: { modules: … }`.
+- The package is installed only when the `package.json` of the game does not list it, in the version that the kit runs: another one would be a second copy.
+- To know this, the command runs the `setup` of each module, as a build does. When the config has an error, the command says it, and writes the plugin in the config as usual.
 
 ## Notes
 
