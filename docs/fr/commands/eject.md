@@ -27,6 +27,8 @@ La commande montre chaque ligne de `src/` qui importe ou exporte l'acteur par so
 
 Le fichier appelle seulement les parties publiques du kit. Vous pouvez le modifier, ou remplacer ses parties une par une. Une mise à jour du kit ne change pas votre fichier. Sa première ligne dit de quelle version du kit il vient.
 
+Le fichier est sous la licence que son kit lui donne, qui peut être différente de celle du kit. Pour `@gwenjs/platformer-2d`, c'est [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) : utilisez-le pour tout, sans condition. Pour un autre kit, lisez son README.
+
 ## Quand elle s'arrête
 
 Elle n'écrit alors rien, et son code de sortie est `4`.
