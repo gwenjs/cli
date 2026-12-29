@@ -250,7 +250,6 @@ describe("the choice of the page", () => {
     await expectPage(tab, GENERATED);
   });
 
-  // Two dev servers that share a cache answer 504 for a file that the other one has just replaced.
   it("each game of these tests has its own cache of Vite", TIMES, async () => {
     const dir = await writeGame();
     const { page: tab } = await newPage();

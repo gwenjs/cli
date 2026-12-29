@@ -2,7 +2,9 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import fs from "node:fs/promises";
 import { createServer } from "node:net";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const BIN = fileURLToPath(new URL("../bin.js", import.meta.url));
@@ -16,6 +18,10 @@ const START_LIMIT = 20_000;
 
 /** Runs the command in the project `cwd`, until it prints its address. One that prints none is stopped. */
 export async function serveGwen(command: "dev" | "preview", cwd: string): Promise<GwenServer> {
+  const modules = await fs.lstat(path.join(cwd, "node_modules"));
+  if (command === "dev" && modules.isSymbolicLink()) {
+    throw new Error("this game shares the cache of Vite with others: use linkModules()");
+  }
   const child = spawn(process.execPath, [BIN, command, "--port", String(await freePort())], {
     cwd,
     env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1" },

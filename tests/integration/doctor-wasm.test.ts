@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECKS, doctorCommand } from "../../src/commands/doctor.js";
 import { generateGame, type GeneratedGame } from "../generated-game.js";
+import { linkEntries } from "../link-modules.js";
 
 const CLI_MODULES = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -30,18 +31,11 @@ afterEach(async () => {
   while (temps.length > 0) await fs.rm(temps.pop() ?? "", { recursive: true, force: true });
 });
 
-async function link(from: string, to: string, skip: (name: string) => boolean): Promise<void> {
-  await fs.mkdir(to, { recursive: true });
-  for (const name of await fs.readdir(from)) {
-    if (!skip(name)) await fs.symlink(path.join(from, name), path.join(to, name));
-  }
-}
-
 /** The project of `dir`, with the installed packages of the cli, but a `@gwenjs/core` that `trim` has cut. */
 async function installWith(dir: string, trim: (core: string, coreDir: string) => Promise<void>) {
   const modules = path.join(dir, "node_modules");
-  await link(CLI_MODULES, modules, (name) => name === "@gwenjs");
-  await link(
+  await linkEntries(CLI_MODULES, modules, (name) => name === "@gwenjs");
+  await linkEntries(
     path.join(CLI_MODULES, "@gwenjs"),
     path.join(modules, "@gwenjs"),
     (name) => name === "core",
@@ -95,7 +89,7 @@ describe("gwen doctor in a new project", () => {
       const dir = await project();
       await installWith(dir, async (real, copy) => {
         // A copied package.json keeps the resolution inside this folder, not in the linked store.
-        await link(real, copy, (name) => name === "wasm" || name === "package.json");
+        await linkEntries(real, copy, (name) => name === "wasm" || name === "package.json");
         await fs.copyFile(path.join(real, "package.json"), path.join(copy, "package.json"));
       });
       expect(await wasmCheck(dir)).toEqual({
@@ -179,7 +173,7 @@ describe("gwen doctor in a new project", () => {
     const dir = await project();
     const empty = "./wasm/light/gwen_core_bg.wasm";
     await installWith(dir, async (real, copy) => {
-      await link(real, copy, (name) => name === "wasm" || name === "package.json");
+      await linkEntries(real, copy, (name) => name === "wasm" || name === "package.json");
       await fs.copyFile(path.join(real, "package.json"), path.join(copy, "package.json"));
       await fs.cp(path.join(real, "wasm"), path.join(copy, "wasm"), { recursive: true });
       await fs.writeFile(path.join(copy, empty), "");
