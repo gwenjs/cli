@@ -38,7 +38,7 @@ let game: string;
 afterEach(() => fs.rm(game, { recursive: true, force: true }));
 
 describe("gwen info", { timeout: 60_000 }, () => {
-  it("shows the tree of the modules with their final options", async () => {
+  it("shows the tree of the modules, their final options and who gave each one", async () => {
     game = await writeModuleGame(CONFIG, PACKAGES);
 
     const { code, out, error } = await runGwen(game, "info");
@@ -49,18 +49,18 @@ describe("gwen info", { timeout: 60_000 }, () => {
     expect(lines.slice(1, lines.indexOf("Config") + 1).join("\n")).toBe(`
 Modules
 ├─ @me/pad
-│       players: 2
+│       players: 2  (game)
 └─ @me/platformer
-   │    gravity: 900
-   │    lives: 3
-   │    layers."a.b": 1
+   │    gravity: 900  (game)
+   │    lives: 3  (default)
+   │    layers."a.b": 1  (game)
    ├─ @gwenjs/physics2d
-   │       gravity.x: 0
-   │       gravity.y: 900
+   │       gravity.x: 0  (@me/platformer)
+   │       gravity.y: 900  (@me/platformer)
    └─ @me/sky
       └─ @me/weather
-              rain.heavy: false
-              winds: ["north","south"]
+              rain.heavy: false  (default)
+              winds: ["north","south"]  (@me/sky)
 
 Config`);
   });
@@ -157,20 +157,47 @@ export default defineGwenModule({
     expect(code).toBe(0);
     expect(error).toContain("Starting info command");
     const info: unknown = JSON.parse(out);
+    const kit = { from: "module", module: "@me/platformer" };
+    const physics = "modules.1.modules.physics2d";
     const modules = [
-      { name: "@me/pad", options: { players: 2 } },
+      {
+        name: "@me/pad",
+        options: { players: 2 },
+        sources: [{ path: ["players"], from: "game", at: "modules.0.players" }],
+      },
       {
         name: "@gwenjs/physics2d",
         broughtBy: "@me/platformer",
         options: expect.objectContaining({ gravity: { x: 0, y: 900 } }),
+        sources: expect.arrayContaining([
+          { path: ["gravity", "x"], ...kit, at: `${physics}.gravity.x` },
+          { path: ["gravity", "y"], ...kit, at: `${physics}.gravity.y` },
+        ]),
       },
       {
         name: "@me/weather",
         broughtBy: "@me/sky",
         options: { rain: { heavy: false }, winds: ["north", "south"] },
+        sources: [
+          { path: ["rain", "heavy"], from: "default" },
+          {
+            path: ["winds"],
+            from: "module",
+            module: "@me/sky",
+            at: "modules.1.modules.sky.modules.weather.winds",
+          },
+        ],
       },
-      { name: "@me/sky", broughtBy: "@me/platformer", options: {} },
-      { name: "@me/platformer", options: { gravity: 900, lives: 3, layers: { "a.b": 1 } } },
+      { name: "@me/sky", broughtBy: "@me/platformer", options: {}, sources: [] },
+      {
+        name: "@me/platformer",
+        options: { gravity: 900, lives: 3, layers: { "a.b": 1 } },
+        sources: [
+          { path: ["gravity"], from: "game", at: "modules.1.gravity" },
+          { path: ["lives"], from: "default" },
+          { path: ["layers", "a.b"], from: "game", at: "modules.1.layers.a.b" },
+        ],
+      },
     ];
     const config = {
       engine: expect.objectContaining({ variant: "physics2d" }),
