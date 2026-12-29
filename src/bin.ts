@@ -21,7 +21,7 @@
  *   preview         Preview production build
  *   lint            Lint source code
  *   format          Format source code
- *   info            Show parsed config
+ *   info            Show the modules and the final config
  *
  * @example
  * ```bash

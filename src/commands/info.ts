@@ -1,13 +1,13 @@
 /**
  * `gwen info` command
  *
- * Display parsed configuration from gwen.config.ts
- * Useful for debugging configuration issues.
+ * Shows the modules of the project, as a tree with their final options, then the rest of
+ * `gwen.config.ts`. `--json` gives the same content as JSON.
  *
  * @example
  * ```bash
  * gwen info
- * gwen info | jq '.engine'
+ * gwen info --json | jq '.modules'
  * ```
  */
 
@@ -15,31 +15,33 @@ import { defineCommand } from "citty";
 import { setLogLevel, logger } from "../utils/logger.js";
 import { GLOBAL_ARGS } from "../utils/args.js";
 import { ExitCode } from "../utils/constants.js";
-import { loadGwenConfig, findConfigFile } from "../core/config.js";
+import { loadFrameworkContext } from "../core/app-context.js";
+import { loadGwenConfig } from "../core/config.js";
+import { infoText, projectInfo } from "../core/project-info.js";
 import { parseError } from "../core/types/guards.js";
 
 export default defineCommand({
   meta: {
     name: "info",
-    description: "Show parsed gwen.config.ts",
+    description: "Show the modules of the project and its config",
   },
   args: {
     ...GLOBAL_ARGS,
+    json: { type: "boolean", description: "Print JSON", default: false },
   },
   async run({ args }) {
-    setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
+    setLogLevel({ verbose: args.verbose, debug: args.debug });
+
+    // The output of the command is alone on stdout: another program can read it.
+    logger.options.stdout = process.stderr;
 
     logger.debug("Starting info command");
 
     try {
-      const configPath = await findConfigFile(process.cwd());
-      if (!configPath) {
-        logger.error("gwen.config.ts not found");
-        process.exit(ExitCode.ERROR_CONFIG);
-      }
-
-      const result = await loadGwenConfig(process.cwd());
-      console.log(JSON.stringify(result.config, null, 2));
+      const { configPath } = await loadGwenConfig(process.cwd());
+      const { config, modules } = await loadFrameworkContext(process.cwd());
+      const info = projectInfo(configPath, config, modules);
+      console.log(args.json ? JSON.stringify(info, null, 2) : infoText(info));
     } catch (error: unknown) {
       logger.error("Failed to load config:", parseError(error));
       process.exit(ExitCode.ERROR_CONFIG);
