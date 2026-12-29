@@ -2,11 +2,18 @@
 
 import type { GwenApp, ResolvedGwenConfig } from "@gwenjs/app/resolve";
 
+type Module = GwenApp["modules"][number];
 type Json = null | string | number | boolean | Json[] | { [key: string]: Json };
 
 export interface ProjectInfo {
   readonly configFile: string;
-  readonly modules: readonly { name: string; broughtBy?: string; options: Json }[];
+  readonly modules: readonly {
+    name: string;
+    broughtBy?: string;
+    options: Json;
+    /** Who gave each value of `options`, and where the author writes it. */
+    sources: Module["sources"];
+  }[];
   /** Every other key of the config. */
   readonly config: Json;
 }
@@ -24,10 +31,11 @@ export function projectInfo(
   const { modules: _, ...rest } = config;
   return {
     configFile,
-    modules: modules.map(({ name, broughtBy, options }) => ({
+    modules: modules.map(({ name, broughtBy, options, sources }) => ({
       name,
       ...(broughtBy === undefined ? {} : { broughtBy }),
       options: toJson(options),
+      sources,
     })),
     config: toJson(rest),
   };
@@ -65,18 +73,18 @@ function toJson(
   );
 }
 
-/** The text of `gwen info`: the tree of the modules, then the rest of the config. */
+/** The text of `gwen info`: the tree of the modules, who gave each value, the rest of the config. */
 export function infoText(info: ProjectInfo): string {
   const under = (parent: string | undefined) =>
     info.modules.filter(({ broughtBy }) => broughtBy === parent);
   const branch = (parent: string | undefined, indent = ""): string[] =>
-    under(parent).flatMap(({ name, options }, index, all) => {
+    under(parent).flatMap(({ name, options, sources }, index, all) => {
       const last = index === all.length - 1;
       const inside = `${indent}${last ? "   " : "│  "}`;
       const bar = under(name).length > 0 ? "│    " : "     ";
       return [
         `${indent}${last ? "└─ " : "├─ "}${name}`,
-        ...values(options).map((line) => `${inside}${bar}${line}`),
+        ...values(options).map((each) => `${inside}${bar}${line(each)}${author(each, sources)}`),
         ...branch(name, inside),
       ];
     });
@@ -88,17 +96,33 @@ export function infoText(info: ProjectInfo): string {
     ...tree,
     "",
     "Config",
-    ...values(info.config).map((line) => `  ${line}`),
+    ...values(info.config).map((each) => `  ${line(each)}`),
   ].join("\n");
 }
 
-/** One line for each value, `gravity.y: 900`. A list is one value. */
-function values(value: Json, path = ""): string[] {
+interface Value {
+  readonly path: readonly string[];
+  readonly value: Json;
+}
+
+/** Each value with its keys. A list is one value. */
+function values(value: Json, path: readonly string[] = []): Value[] {
   const isRecord = typeof value === "object" && value !== null && !Array.isArray(value);
   const entries = isRecord ? Object.entries(value) : [];
-  if (entries.length === 0) return path === "" ? [] : [`${path}: ${JSON.stringify(value)}`];
-  return entries.flatMap(([key, item]) => {
-    const name = /^[\w$-]+$/.test(key) ? key : JSON.stringify(key);
-    return values(item, path === "" ? name : `${path}.${name}`);
-  });
+  if (entries.length === 0) return path.length === 0 ? [] : [{ path, value }];
+  return entries.flatMap(([key, item]) => values(item, [...path, key]));
+}
+
+/** `gravity.y: 900` */
+function line({ path, value }: Value): string {
+  const keys = path.map((key) => (/^[\w$-]+$/.test(key) ? key : JSON.stringify(key)));
+  return `${keys.join(".")}: ${JSON.stringify(value)}`;
+}
+
+/** `(game)`, `(default)`, or the module that gave the value. */
+function author({ path }: Value, sources: Module["sources"]): string {
+  const keys = JSON.stringify(path);
+  const source = sources.find((each) => JSON.stringify(each.path) === keys);
+  if (source === undefined) return "";
+  return `  (${source.from === "module" ? source.module : source.from})`;
 }

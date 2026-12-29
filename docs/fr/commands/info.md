@@ -1,6 +1,6 @@
 # gwen info
 
-Afficher ce que le jeu contient vraiment : ses modules, en arbre avec leurs options finales, puis le reste de la configuration.
+Afficher ce que le jeu contient vraiment : ses modules, en arbre avec leurs options finales et l'auteur de chacune, puis le reste de la configuration.
 
 ## Utilisation
 
@@ -25,12 +25,12 @@ Exemple raccourci : la commande affiche toutes les options.
 
 Modules
 ├─ @gwenjs/input
-│       players: 2
+│       players: 2  (game)
 └─ @me/platformer
-   │    gravity: 900
+   │    gravity: 900  (game)
    └─ @gwenjs/physics2d
-           gravity.x: 0
-           gravity.y: 900
+           gravity.x: 0  (@me/platformer)
+           gravity.y: 900  (@me/platformer)
 
 Config
   engine.maxEntities: 10000
@@ -39,15 +39,32 @@ Config
 
 Un module apporté par un autre est placé sous lui. Les options sont les options finales : les valeurs du jeu, par-dessus celles du kit, par-dessus les valeurs par défaut du module.
 
+Après chaque option, entre parenthèses, l'auteur de sa valeur :
+
+- `(game)` : `gwen.config.ts` ;
+- `(@me/platformer)` : le module de ce nom, qui apporte celui-ci ;
+- `(default)` : le module lui-même.
+
 ## JSON
 
 `--json` affiche un objet avec trois clés :
 
-| Clé          | Contenu                                                                                |
-| ------------ | -------------------------------------------------------------------------------------- |
-| `configFile` | Chemin de la configuration                                                             |
-| `modules`    | Une liste de `{ name, broughtBy?, options }`. Un module vient après ceux qu'il apporte |
-| `config`     | Le reste de la configuration                                                           |
+| Clé          | Contenu                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `configFile` | Chemin de la configuration                                                                      |
+| `modules`    | Une liste de `{ name, broughtBy?, options, sources }`. Un module vient après ceux qu'il apporte |
+| `config`     | Le reste de la configuration                                                                    |
+
+`sources` a une entrée pour chaque valeur de `options` : `{ path, from, module?, at? }`. `path` est la liste de ses clés, `from` vaut `"game"`, `"module"` ou `"default"`. `at` est l'endroit de la configuration où la valeur est écrite, ou celui où le jeu écrit la sienne :
+
+```json
+{
+  "path": ["gravity", "y"],
+  "from": "module",
+  "module": "@me/platformer",
+  "at": "modules.1.modules.physics2d.gravity.y"
+}
+```
 
 ```bash
 gwen info --json | jq '.config.engine'
