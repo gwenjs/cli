@@ -25,6 +25,10 @@ const kit = (name: string, brings: string) =>
 
 const PACKAGES = {
   "@fixture/consumer": define("@fixture/consumer"),
+  "@fixture/strict": define(
+    "@fixture/strict",
+    'setup(_, kit) { kit.addPlugin({ src: "@fixture/strict", name: "strict", requires: { services: ["fixture:svc"] } }); }',
+  ),
   "@fixture/provider": define("@fixture/provider"),
   "@fixture/other": define("@fixture/other"),
   "@fixture/late": define("@fixture/late", 'setup() { throw new Error("no key"); }'),
@@ -51,6 +55,7 @@ beforeEach(async () => {
   registry = await useRegistry({
     modules: [
       entry("consumer", { requires: { services: ["fixture:svc", "layerManager"] } }),
+      entry("strict", { requires: { services: ["fixture:svc"] } }),
       entry("provider", { provides: ["fixture:svc"] }),
       entry("other"),
     ],
@@ -90,6 +95,14 @@ describe("gwen doctor", { timeout: 60_000 }, () => {
 
     expect(said).toContain(FAILED + MISSING);
     expect(said).not.toContain("layerManager");
+    expect(code).toBe(1);
+  });
+
+  it("names the package to add when the plugin of the module declares its need too", async () => {
+    const { code, said } = await doctor(list("@fixture/strict"));
+
+    expect(said).toContain(MISSING.replace("consumer", "strict"));
+    expect(said).toContain("APP:SERVICE_PROVIDER_MISSING");
     expect(code).toBe(1);
   });
 
