@@ -11,7 +11,6 @@
  */
 
 import { defineCommand } from "citty";
-import type { Plugin } from "vite";
 import { setLogLevel, logger } from "../utils/logger.js";
 import { GLOBAL_ARGS, parsePort } from "../utils/args.js";
 import { DEFAULT_PORT_PREVIEW, ExitCode } from "../utils/constants.js";
@@ -28,23 +27,23 @@ export default defineCommand({
     port: {
       type: "string",
       alias: "p",
-      description: "Preview server port",
-      default: String(DEFAULT_PORT_PREVIEW),
+      // No `default`: it would hide the port that the game sets.
+      description: `Preview server port (default: the one of the game, or ${DEFAULT_PORT_PREVIEW})`,
     },
   },
   async run({ args }) {
     setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
 
     // Validate port with lightweight runtime checks
-    let port: number;
+    let port: number | undefined;
     try {
-      port = parsePort(args.port);
+      if (args.port !== undefined) port = parsePort(args.port);
     } catch (error: unknown) {
       logger.error("Invalid port:", parseError(error));
       process.exit(ExitCode.ERROR_VALIDATION);
     }
 
-    logger.info(`Starting preview server on port ${port}...`);
+    logger.info("Starting preview server...");
 
     try {
       const { preview } = await import("vite");
@@ -53,13 +52,7 @@ export default defineCommand({
       const projectDir = process.cwd();
       const { configPath } = await loadGwenConfig(projectDir);
       const config = await buildViteConfig(projectDir, configPath, { mode: "production", port });
-      // Last, or a `vite.preview.port` of the game would win over `--port`.
-      const askedPort: Plugin = {
-        name: "gwen-cli:preview-port",
-        enforce: "post",
-        config: () => ({ preview: { port } }),
-      };
-      const server = await preview({ ...config, plugins: [config.plugins, askedPort] });
+      const server = await preview(config);
 
       // Vite gives no local address when the game sets a host of the network.
       const { local = [], network = [] } = server.resolvedUrls ?? {};

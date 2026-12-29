@@ -44,4 +44,5 @@ gwen dev -p 8080 -o
 
 - Le port doit être un entier entre 1024 et 65535. Un port invalide provoque une sortie avec le code 2.
 - La page du jeu est son propre `index.html` quand il existe, sinon la page que GWEN fabrique. `gwen build` fait le même choix : voir [votre propre page](./build#votre-propre-page).
+- `--port` et `--open` (ou `--no-open`) l'emportent sur `vite.server.port` et `vite.server.open` de `gwen.config.ts`. Sans ces options, les valeurs du jeu servent, puis celles par défaut. `--open` ouvre la page que `vite.server.open` nomme, s'il en nomme une.
 - La bannière ASCII GWEN s'affiche avant tout log.
