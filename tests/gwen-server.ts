@@ -36,7 +36,7 @@ export async function serveGwen(
     let printed = "";
     const read = (chunk: Buffer) => {
       printed += chunk.toString();
-      const found = /http:\/\/localhost:\d+\/(\S+\/)?(?=\s)/.exec(printed);
+      const found = /http:\/\/[\w.]+:\d+\/(\S+\/)?(?=\s)/.exec(printed);
       if (found) resolve(found[0]);
     };
     child.stdout.on("data", read);
