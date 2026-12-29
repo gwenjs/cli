@@ -14,6 +14,7 @@ import { defineCommand } from "citty";
 import { setLogLevel, logger } from "../utils/logger.js";
 import { GLOBAL_ARGS, parsePort } from "../utils/args.js";
 import { DEFAULT_PORT_PREVIEW, ExitCode } from "../utils/constants.js";
+import { loadGwenConfig } from "../core/config.js";
 import { parseError } from "../core/types/guards.js";
 
 export default defineCommand({
@@ -46,11 +47,13 @@ export default defineCommand({
 
     try {
       const { preview } = await import("vite");
-      const server = await preview({
-        root: process.cwd(),
-        configFile: false,
-        preview: { port },
-      });
+      const { buildViteConfig } = await import("../vite-config-builder.js");
+      // The config of the build: it holds the `base` that the built page is made for.
+      const projectDir = process.cwd();
+      const { configPath } = await loadGwenConfig(projectDir);
+      const server = await preview(
+        await buildViteConfig(projectDir, configPath, { mode: "production", port }),
+      );
 
       const localUrls = server.resolvedUrls?.local ?? [];
       if (localUrls.length > 0) {
