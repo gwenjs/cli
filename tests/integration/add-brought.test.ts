@@ -54,6 +54,8 @@ const list = (...packages: string[]) => {
 };
 
 let game: string;
+/** The folder of the test: the game, or the workspace of the game. */
+let top: string;
 let work: string;
 let npm: NpmRegistry;
 let registry: string;
@@ -87,7 +89,7 @@ afterEach(async () => {
   await npm.close();
   await releaseRegistry(registry);
   await fs.rm(work, { recursive: true, force: true });
-  await fs.rm(game, { recursive: true, force: true });
+  await fs.rm(top, { recursive: true, force: true });
 });
 
 const read = (file: string) => fs.readFile(path.join(game, file), "utf8");
@@ -102,6 +104,10 @@ interface AddOptions {
   absent?: readonly string[];
   /** What `gwen add` adds. */
   adds?: string;
+  /** More fields of the `package.json` of the game. */
+  manifest?: Record<string, unknown>;
+  /** The `package.json` of the workspace of the game. Without it, the game is alone. */
+  workspace?: Record<string, unknown>;
 }
 
 /**
@@ -118,10 +124,13 @@ async function add(
     padIn = ".",
     absent = [],
     adds = "@me/pad",
+    manifest = {},
+    workspace,
   }: AddOptions = {},
 ) {
   await fs.mkdir(GENERATED, { recursive: true });
-  game = await fs.mkdtemp(path.join(GENERATED, "add-"));
+  top = await fs.mkdtemp(path.join(GENERATED, "add-"));
+  game = workspace === undefined ? top : path.join(top, "game");
   await fs.mkdir(path.join(game, "node_modules/@me"), { recursive: true });
   const linked: Record<string, string> = {};
   for (const [name, code] of Object.entries(PACKAGES)) {
@@ -142,13 +151,17 @@ async function add(
     await fs.symlink(path.join(game, folder), link, "dir");
     if (name !== "@me/pad") linked[name] = `file:${folder}`;
   }
-  const manifest = { type: "module", dependencies: { ...linked, ...dependencies } };
-  await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+  const own = { type: "module", ...manifest, dependencies: { ...linked, ...dependencies } };
+  await fs.writeFile(path.join(game, "package.json"), JSON.stringify(own));
+  if (workspace !== undefined) {
+    const root = { private: true, workspaces: ["game"], ...workspace };
+    await fs.writeFile(path.join(top, "package.json"), JSON.stringify(root));
+  }
   for (const [name, text] of Object.entries({ ...files, [configFile]: config })) {
     await fs.mkdir(path.dirname(path.join(game, name)), { recursive: true });
     await fs.writeFile(path.join(game, name), text);
   }
-  await assertNoLinkOut(game);
+  await assertNoLinkOut(top);
   const { code, out, error } = await runGwen(game, "add", adds);
   return { code, said: out + error, config: await read(configFile) };
 }
@@ -156,7 +169,8 @@ async function add(
 const INSTALLED = { "@me/pad": "^1.0.0" };
 
 it("the guard of these tests refuses a link that goes out of the game", async () => {
-  game = path.join(work, "game");
+  top = path.join(work, "game");
+  game = top;
   await fs.mkdir(path.join(game, "kits"), { recursive: true });
   await fs.symlink(path.join(game, "kits"), path.join(game, "inside"), "dir");
   await expect(assertNoLinkOut(game)).resolves.toBeUndefined();
@@ -216,6 +230,54 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     expect(await read("gwen.config.ts")).toBe(config);
     expect(await read("package.json")).toBe(manifest);
     expect(npm.requests).toEqual([]);
+  });
+
+  const inKit = JSON.stringify({
+    name: "@me/platformer",
+    version: "1.0.0",
+    type: "module",
+    exports: { "./module": "./module.js" },
+    dependencies: { "@me/pad": "^1.0.0" },
+  });
+  const BROUGHT = [
+    { by: "a kit", config: list("@me/platformer"), files: {} },
+    {
+      by: "a kit that depends on it",
+      config: list("@me/platformer"),
+      files: { "kits/platformer/package.json": inKit },
+    },
+    {
+      by: "a module of the game",
+      config: "export default { modules: [] };\n",
+      files: { "src/modules/my-kit.ts": kit("my-kit", "pad", "@me/pad") },
+    },
+  ];
+  const LISTED = [
+    { where: "the root of the workspace", workspace: { devDependencies: INSTALLED } },
+    { where: "the `peerDependencies` of the game", manifest: { peerDependencies: INSTALLED } },
+  ];
+  it.each(BROUGHT.flatMap((brought) => LISTED.map((listed) => ({ ...brought, ...listed }))))(
+    "by $by: installs nothing when $where lists the plugin",
+    async ({ config, where: _where, by: _by, ...options }) => {
+      const { said, ...result } = await add(config, {}, options);
+
+      expect(npm.requests).toEqual([]);
+      expect(said).not.toContain("Installing");
+      expect(result).toEqual({ code: 0, config });
+      expect(JSON.parse(await read("package.json"))).not.toHaveProperty([
+        "dependencies",
+        "@me/pad",
+      ]);
+    },
+  );
+
+  it.each(BROUGHT)("by $by: installs the plugin that nothing lists", async ({ config, files }) => {
+    const { said, ...result } = await add(config, {}, { files });
+
+    expect(result).toEqual({ code: 0, config });
+    expect(said).toContain("Installing @me/pad@1.0.0");
+    const manifest: unknown = JSON.parse(await read("package.json"));
+    expect(manifest).toHaveProperty(["dependencies", "@me/pad"], "^1.0.0");
   });
 
   it("stops with 1 when the install fails, and changes nothing", async () => {
