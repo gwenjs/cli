@@ -17,7 +17,7 @@ const PACKAGES = {
   ),
   "@me/platformer": define(
     `meta: { name: "@me/platformer" },
-  defaults: { gravity: 981, lives: 3, layers: {} },
+  defaults: { gravity: 981, lives: 3, layers: { a: { b: 2 } } },
   modules: (options) => ({
     physics2d: physics2d({ gravity: { x: 0, y: options.gravity } }),
     sky: sky(),
@@ -53,14 +53,15 @@ Modules
 └─ @me/platformer
    │    gravity: 900  (game)
    │    lives: 3  (default)
+   │    layers.a.b: 2  (default)
    │    layers."a.b": 1  (game)
    ├─ @gwenjs/physics2d
-   │       gravity.x: 0  (@me/platformer)
-   │       gravity.y: 900  (@me/platformer)
+   │       gravity.x: 0  (module @me/platformer)
+   │       gravity.y: 900  (module @me/platformer)
    └─ @me/sky
       └─ @me/weather
               rain.heavy: false  (default)
-              winds: ["north","south"]  (@me/sky)
+              winds: ["north","south"]  (module @me/sky)
 
 Config`);
   });
@@ -191,10 +192,11 @@ export default defineGwenModule({
       { name: "@me/sky", broughtBy: "@me/platformer", options: {}, sources: [] },
       {
         name: "@me/platformer",
-        options: { gravity: 900, lives: 3, layers: { "a.b": 1 } },
+        options: { gravity: 900, lives: 3, layers: { a: { b: 2 }, "a.b": 1 } },
         sources: [
           { path: ["gravity"], from: "game", at: "modules.1.gravity" },
           { path: ["lives"], from: "default" },
+          { path: ["layers", "a", "b"], from: "default" },
           { path: ["layers", "a.b"], from: "game", at: "modules.1.layers.a.b" },
         ],
       },
@@ -205,6 +207,29 @@ export default defineGwenModule({
       logger: { minLevel: "warn" },
     };
     expect(info).toEqual({ configFile: `${game}/gwen.config.ts`, modules, config });
+  });
+
+  it("shows a module named game as a module, and a value with no known author", async () => {
+    game = await writeModuleGame("export default {};\n", {
+      "@me/low": define(
+        'meta: { name: "@me/low" }, defaults: { a: 1, loop }',
+        "const loop = {};\nloop.self = loop;\n",
+      ),
+    });
+    await fs.mkdir(`${game}/src/modules`, { recursive: true });
+    await fs.writeFile(
+      `${game}/src/modules/game.ts`,
+      define(
+        'meta: { name: "game" }, modules: () => ({ low: low({ a: 2 }) })',
+        'import low from "@me/low/module";\n',
+      ),
+    );
+
+    const { code, out } = await runGwen(game, "info");
+
+    expect(code).toBe(0);
+    expect(out).toContain(" a: 2  (module game)\n");
+    expect(out).toContain(' loop.self: "[circular]"  (unknown)\n');
   });
 
   it("says that a game with no module has none", async () => {
