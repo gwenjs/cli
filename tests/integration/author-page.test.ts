@@ -249,6 +249,16 @@ describe("the choice of the page", () => {
     await expectPage(tab, GENERATED);
   });
 
+  // Two dev servers that share a cache answer 504 for a file that the other one has just replaced.
+  it("each game of these tests has its own cache of Vite", TIMES, async () => {
+    const dir = await writeGame();
+    const { page: tab } = await newPage();
+    await tab.goto(await serveCommand("dev", dir));
+    await expectPage(tab, GENERATED);
+    const cache = await fs.realpath(path.join(dir, "node_modules/.vite"));
+    expect(path.relative(await fs.realpath(dir), cache)).toBe(path.join("node_modules", ".vite"));
+  });
+
   it("prepare and build leave the file of the author as it is", TIMES, async () => {
     const html = page("<main></main>");
     const dir = await writeGame(html);
