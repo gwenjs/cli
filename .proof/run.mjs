@@ -56,7 +56,9 @@ for (const [name, range] of Object.entries(wanted)) {
   }
   const pkg = read(path.join(dir, "package.json"));
   console.log(`${name}: ${pkg.version} -> ${version}`);
-  write(path.join(dir, "package.json"), { ...pkg, version });
+  // npm runs `prepare` of a folder that it publishes, even with `--ignore-scripts`.
+  const { prepare: _, ...scripts } = pkg.scripts ?? {};
+  write(path.join(dir, "package.json"), { ...pkg, scripts, version });
   publish(dir);
   versions[name] = version;
 }
