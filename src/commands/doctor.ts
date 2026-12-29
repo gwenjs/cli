@@ -21,7 +21,12 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { GwenApp, resolveGwenConfig, type ResolvedGwenConfig } from "@gwenjs/app/resolve";
+import {
+  AppErrorCodes,
+  GwenApp,
+  resolveGwenConfig,
+  type ResolvedGwenConfig,
+} from "@gwenjs/app/resolve";
 import { defineCommand } from "citty";
 import { logger } from "../utils/logger.js";
 import { loadGwenConfig } from "../core/config.js";
@@ -164,11 +169,17 @@ export const CHECKS: HealthCheck[] = [
         return { ok: false, message: "not checked, gwen.config.ts is absent or does not load" };
       }
       const app = new GwenApp();
+      const lines: string[] = [];
       try {
         await app.setupModules(config, { root: cwd });
       } catch (error: unknown) {
-        // What the other modules add is not known: a missing service could be a false report.
-        return { ok: false, message: parseError(error) };
+        const code = error instanceof Error && "code" in error ? error.code : undefined;
+        // This one comes after every `setup`, and the registry knows which package to add. After any
+        // other one, what the modules add is not known: a missing service could be a false report.
+        if (code !== AppErrorCodes.SERVICE_PROVIDER_MISSING) {
+          return { ok: false, message: parseError(error) };
+        }
+        lines.push(parseError(error));
       }
       const configured = app.modules.map(({ name }) => name);
       if (configured.length === 0) {
@@ -177,7 +188,6 @@ export const CHECKS: HealthCheck[] = [
       // A `setup` can add a plugin that the registry does not know.
       const added = new Set<string>(app.pluginDeclarations.flatMap((each) => each.provides ?? []));
       const registry = await getModules();
-      const lines: string[] = [];
       for (const entry of registry.filter((m) => configured.includes(m.npm))) {
         for (const { service, providers } of analyseRequirements(entry, configured, registry)
           .unmet) {
