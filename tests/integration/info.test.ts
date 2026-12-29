@@ -91,6 +91,7 @@ export default {
     define: {
       max: Infinity, only: /^a/, day: new Date(0), page: new URL("http://x.y/"),
       key: Buffer.from("secret"), names: new Map([["a", 1]]),
+      bare: Object.assign(Object.create(Object.create(null)), { b: 2 }), noName: new (class {})(),
     },
   },
 };
@@ -113,10 +114,14 @@ export default {
       page: "http://x.y/",
       key: "[Buffer]",
       names: "[Map]",
+      noName: "[object]",
     };
     const plugins = [plugin, "[circular]"];
     expect(json).toMatchObject({ code: 0, error: "" });
-    expect(JSON.parse(json.out)).toHaveProperty("config.vite", { plugins, define });
+    expect(JSON.parse(json.out)).toHaveProperty("config.vite", {
+      plugins,
+      define: { ...define, bare: { b: 2 } },
+    });
     expect(text.out).toContain(`\n  vite.plugins: ${JSON.stringify(plugins)}\n`);
     for (const [name, value] of Object.entries(define)) {
       expect(text.out).toContain(`\n  vite.define.${name}: ${JSON.stringify(value)}\n`);
