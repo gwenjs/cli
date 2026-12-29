@@ -1,4 +1,4 @@
-/** `gwen dev` or `gwen preview` in its own process, from the sources of the cli. */
+/** `gwen dev`, `gwen preview` or `dev()` in its own process, from the sources of the cli. */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
