@@ -3,16 +3,14 @@
  * `gwen init` puts a full-screen layer on it, as the renderers do. The layer is measured in Chromium.
  */
 
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
 import fs from "node:fs/promises";
-import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { build } from "../../src/index.js";
 import { generateGame } from "../generated-game.js";
+import { serveGwen } from "../gwen-server.js";
 import { serveFolder } from "../static-server.js";
 
 const CLI = fileURLToPath(new URL("../..", import.meta.url));
@@ -76,41 +74,10 @@ async function serveBuild(projectDir: string): Promise<string> {
   return server.url;
 }
 
-async function freePort(): Promise<number> {
-  const server = createServer().listen(0);
-  await once(server, "listening");
-  const address = server.address();
-  server.close();
-  if (address === null || typeof address === "string") throw new Error("no port");
-  return address.port;
-}
-
-/** Runs `gwen dev` in its own process, until it prints its address. */
-async function serveDev(cwd: string): Promise<string> {
-  const child = spawn(
-    process.execPath,
-    [path.join(CLI, "bin.js"), "dev", "--port", String(await freePort())],
-    { cwd, env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1" } },
-  );
-  opened.push(() => stop(child));
-  return new Promise((resolve, reject) => {
-    let printed = "";
-    const read = (chunk: Buffer) => {
-      printed += chunk.toString();
-      const url = /http:\/\/localhost:\d+\//.exec(printed);
-      if (url) resolve(url[0]);
-    };
-    child.stdout.on("data", read);
-    child.stderr.on("data", read);
-    child.once("close", () => reject(new Error(`gwen dev stopped: ${printed}`)));
-  });
-}
-
-async function stop(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const closed = once(child, "close");
-  child.kill();
-  await closed;
+async function serveDev(projectDir: string): Promise<string> {
+  const server = await serveGwen("dev", projectDir);
+  opened.push(() => server.close());
+  return server.url;
 }
 
 async function open(url: string, width: number, height: number, isMobile = false): Promise<Page> {
