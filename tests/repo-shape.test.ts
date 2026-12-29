@@ -60,4 +60,13 @@ describe("repository shape", () => {
       "group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.pull_request.number) || 'pages' }}",
     );
   });
+
+  // Without "packages", release-please reads the config, finds no package and opens no release.
+  it("release-please finds the package, and its tags stay like v0.1.0", () => {
+    expect(JSON.parse(read("release-please-config.json"))).toMatchObject({
+      "include-component-in-tag": false,
+      packages: { ".": { "package-name": JSON.parse(read("package.json")).name } },
+    });
+    expect(Object.keys(JSON.parse(read(".release-please-manifest.json")))).toEqual(["."]);
+  });
 });
