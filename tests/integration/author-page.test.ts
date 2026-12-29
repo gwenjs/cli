@@ -264,6 +264,7 @@ describe("the choice of the page", () => {
       );
       const url = new URL(await serveCommand("preview", dir));
       expect([url.hostname, url.pathname]).toEqual([lan, "/game/"]);
+      expect((await fetch(url)).status).toBe(200);
     },
   );
 
