@@ -26,7 +26,7 @@ export const GWEN_INDEX_HTML = `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>
-      @layer gwen {
+      @media all {
         html,
         body {
           margin: 0;
