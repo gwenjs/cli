@@ -34,6 +34,6 @@ gwen preview -p 8080
 
 ## Notes
 
-- Le port doit être un entier entre 1024 et 65535. Un port invalide provoque une sortie avec le code 2.
+- Le port doit être un entier entre 1024 et 65535. Un port invalide provoque une sortie avec le code 4.
 - Exécuter `gwen build` avant `gwen preview` pour générer le dossier `dist/`.
 - La prévisualisation lit `gwen.config.ts`, comme le build. Elle s'arrête avec une erreur si ce fichier manque ou n'est pas valide. `--port` l'emporte sur `vite.preview.port`. Sans les deux, le port est 4173. Avec `vite: { base: "/game/" }`, le jeu est à l'adresse `http://localhost:4173/game/`.

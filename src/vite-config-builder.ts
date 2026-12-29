@@ -113,10 +113,13 @@ function fromCommandLine({ port, open }: ViteConfigOptions): Plugin {
   return {
     name: "gwen-cli:command-line",
     enforce: "post",
-    config: ({ server }) => {
-      // The game can name the page to open: `--open` opens that one.
-      const page = open === true && typeof server?.open === "string" ? server.open : open;
-      return { server: { port, open: page }, preview: { port } };
+    config: {
+      order: "post",
+      handler: ({ server }) => {
+        // The game can name the page to open: `--open` opens that one.
+        const page = open === true && typeof server?.open === "string" ? server.open : open;
+        return { server: { port, open: page }, preview: { port } };
+      },
     },
   };
 }
