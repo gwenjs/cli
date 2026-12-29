@@ -78,21 +78,70 @@ Config`);
   });
 
   it("shows what JSON cannot say as a text", async () => {
-    game = await writeModuleGame(`const plugin = { name: "own", transform: () => null };
-plugin.self = plugin;
-export default { vite: { plugins: [plugin], define: { max: Infinity, only: /^a/ } } };
+    game = await writeModuleGame(`class Watcher { files = ["a"]; }
+const plugin = {
+  name: "own", transform: () => null, watcher: new Watcher(),
+  get server() { throw new Error("not ready"); },
+};
+const first = { plugin };
+plugin.first = first;
+export default {
+  vite: {
+    plugins: [plugin, first],
+    define: {
+      max: Infinity, only: /^a/, day: new Date(0), page: new URL("http://x.y/"),
+      key: Buffer.from("secret"), names: new Map([["a", 1]]),
+    },
+  },
+};
 `);
 
     const text = await runGwen(game, "info");
     const json = await runGwen(game, "info", "--json");
 
-    const plugin = { name: "own", transform: "[function]", self: "[circular]" };
-    expect(text.out).toContain(`\n  vite.plugins: [${JSON.stringify(plugin)}]\n`);
-    expect(text.out).toContain('\n  vite.define.max: "Infinity"\n  vite.define.only: "/^a/"\n');
-    expect(JSON.parse(json.out)).toHaveProperty("config.vite", {
-      plugins: [plugin],
-      define: { max: "Infinity", only: "/^a/" },
-    });
+    const plugin = {
+      name: "own",
+      transform: "[function]",
+      watcher: "[Watcher]",
+      server: "[getter]",
+      first: { plugin: "[circular]" },
+    };
+    const define = {
+      max: "Infinity",
+      only: "/^a/",
+      day: "1970-01-01T00:00:00.000Z",
+      page: "http://x.y/",
+      key: "[Buffer]",
+      names: "[Map]",
+    };
+    const plugins = [plugin, "[circular]"];
+    expect(json).toMatchObject({ code: 0, error: "" });
+    expect(JSON.parse(json.out)).toHaveProperty("config.vite", { plugins, define });
+    expect(text.out).toContain(`\n  vite.plugins: ${JSON.stringify(plugins)}\n`);
+    for (const [name, value] of Object.entries(define)) {
+      expect(text.out).toContain(`\n  vite.define.${name}: ${JSON.stringify(value)}\n`);
+    }
+  });
+
+  it("keeps stdout for its output when a module writes there", async () => {
+    game = await writeModuleGame(
+      'import loud from "@me/loud/module";\nexport default { modules: [loud()] };\n',
+      {
+        "@me/loud": `import { defineGwenModule } from "@gwenjs/kit/module";
+export default defineGwenModule({
+  meta: { name: "@me/loud" },
+  setup() { console.log("from a log"); process.stdout.write("from a write\\n"); },
+});
+`,
+      },
+    );
+
+    const { code, out, error } = await runGwen(game, "info", "--json");
+
+    expect(code).toBe(0);
+    expect(out).toMatch(/^\{\n/);
+    expect(JSON.parse(out)).toHaveProperty("modules.0.name", "@me/loud");
+    expect(error).toContain("from a log\nfrom a write\n");
   });
 
   it("--json gives the same content", async () => {
