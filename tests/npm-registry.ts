@@ -32,6 +32,20 @@ export async function writePackage(dir: string, pkg: FixturePackage): Promise<vo
   }
 }
 
+/**
+ * Refuses a folder with a link that goes out of it. npm follows the links of `node_modules`, and
+ * removes what the `package.json` does not list: also in the folder of someone else.
+ */
+export async function assertNoLinkOut(dir: string): Promise<void> {
+  const root = await fs.realpath(dir);
+  for (const entry of await fs.readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isSymbolicLink()) continue;
+    const link = path.join(entry.parentPath, entry.name);
+    const target = await fs.realpath(link);
+    if (!target.startsWith(root + path.sep)) throw new Error(`${link} goes out of ${root}`);
+  }
+}
+
 export interface NpmRegistry {
   url: string;
   /** The paths npm asked for. */
