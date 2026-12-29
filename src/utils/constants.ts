@@ -12,8 +12,6 @@ export const GWEN_DIR = ".gwen";
 
 /** The module that starts the game. `@gwenjs/vite` makes it. */
 export const GWEN_ENTRY = "/@gwenjs/gwen-entry";
-/** The entry script that Vite needs in the source HTML to emit the entry chunk. */
-export const GWEN_ENTRY_TAG = `<script type="module" src="${GWEN_ENTRY}"></script>`;
 
 /**
  * Content of `.gwen/index.html`, the page of a game that has no `index.html` of its own.
@@ -38,7 +36,7 @@ export const GWEN_INDEX_HTML = `<!doctype html>
     </style>
   </head>
   <body>
-    ${GWEN_ENTRY_TAG}
+    <script type="module" src="${GWEN_ENTRY}"></script>
   </body>
 </html>
 `;

@@ -10,14 +10,7 @@
 import { existsSync } from "node:fs";
 import * as path from "node:path";
 import type { InlineConfig, Plugin, PluginOption } from "vite";
-import {
-  DEFAULT_PORT_DEV,
-  DEFAULT_PORT_PREVIEW,
-  GWEN_ENTRY,
-  GWEN_ENTRY_TAG,
-  GWEN_INDEX_HTML,
-  VERSION,
-} from "./utils/constants.js";
+import { DEFAULT_PORT_DEV, DEFAULT_PORT_PREVIEW, GWEN_ENTRY, VERSION } from "./utils/constants.js";
 import { logger } from "./utils/logger.js";
 
 export interface ViteConfigOptions {
@@ -70,8 +63,6 @@ export async function buildViteConfig(
             }),
           ]
         : []),
-      addEntryTag(),
-      stripEntryTag(),
       fromCommandLine(options),
     ],
 
@@ -97,7 +88,7 @@ export async function buildViteConfig(
     },
 
     optimizeDeps: {
-      entries: ["/@gwenjs/gwen-entry"],
+      entries: [GWEN_ENTRY],
     },
 
     assetsInclude: ["**/*.wasm"],
@@ -122,44 +113,6 @@ function fromCommandLine({ port, open }: ViteConfigOptions): Plugin {
         const page = open === true && typeof server?.open === "string" ? server.open : open;
         return { server: { port, open: page }, preview: { port } };
       },
-    },
-  };
-}
-
-/** Names the entry in a built page, see `addEntryTag`. */
-const ENTRY_MARK = `<!--${GWEN_ENTRY}-->`;
-
-/**
- * The page of the author needs no entry script: add it, before Vite reads the scripts of the page. A
- * page that has it starts once too: a browser runs a module once. The tag goes at the very end,
- * where the browser still runs it: any place before can be in a comment or a script of the author.
- *
- * `@gwenjs/vite` adds its own tag to a page that does not name the entry, before the first `</body>`
- * of the text, even in a script. A build takes the source tag out of the page: the mark names it.
- */
-function addEntryTag(): PluginOption {
-  return {
-    name: "gwen-cli:add-entry-tag",
-    transformIndexHtml: {
-      order: "pre",
-      handler: (html, { server }) =>
-        html === GWEN_INDEX_HTML ? html : html + GWEN_ENTRY_TAG + (server ? "" : ENTRY_MARK),
-    },
-  };
-}
-
-/**
- * Drops what is left of the entry in a built page: the mark in the page of the author, or the tag
- * that `@gwenjs/vite` adds to the page of GWEN, which would 404.
- */
-function stripEntryTag(): PluginOption {
-  return {
-    name: "gwen-cli:strip-entry-tag",
-    apply: "build",
-    transformIndexHtml: {
-      order: "post",
-      handler: (html: string) =>
-        html.replace(html.includes(ENTRY_MARK) ? ENTRY_MARK : GWEN_ENTRY_TAG, ""),
     },
   };
 }
