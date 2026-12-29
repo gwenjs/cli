@@ -58,10 +58,11 @@ Installing @gwenjs/physics2d@^1.0.0, @gwenjs/input@^0.2.0 …
 
 - The packages go in the `package.json` of the game, in the ranges that the kit asks for. Only the kit goes in `gwen.config.ts`.
 - **A package of the game that does not go with the kit**, out of its range or in two copies: the command asks before it changes the version. `--yes` accepts. Outside a terminal, without `--yes`, it stops with the exit code 1.
-- **npm** refuses the kit itself in this case, with the error `ERESOLVE`, also with `--yes`. Install the two in one command, `npm install <kit> "<package>@<range>"`, then run `gwen add` again.
+- npm refuses the kit itself in this case, and prints `ERESOLVE`. The command then asks the same question, and installs the kit and the new version together.
 - **An optional package** is not installed. The command shows the line that adds it.
-- `gwen.config.ts` is written last. When an install fails, the config does not change, and the command says if the kit is installed. Nothing is removed.
-- A second run installs nothing twice. A module that the game lists and has is not updated: use your package manager for that.
+- `gwen.config.ts` is written last. When an install fails, the config does not change, and the command says what is installed. Nothing is removed.
+- The packages that these packages need are installed too. When two of them ask for versions that do not go together, the command stops.
+- A second run installs nothing twice. A module that the game lists and has is not updated: use your package manager for that. Give the name alone: `gwen add <kit>@1.0.0` stops.
 
 ## A plugin that a kit already brings
 
