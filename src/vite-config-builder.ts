@@ -61,6 +61,8 @@ export async function buildViteConfig(
       ...(gwenPlugin
         ? [
             gwenPlugin({
+              // `build({ projectDir })` can run from another folder than the one of the game.
+              root: projectDir,
               watch: options.mode === "development",
               wasmMode: options.mode === "development" ? "debug" : "release",
               // gwen-vite internal logs are shown only in CLI debug mode.
@@ -165,6 +167,7 @@ function stripEntryTag(): PluginOption {
 // ── Dynamic loading of the gwen vite-plugin ───────────────────────────────────
 
 interface GwenVitePluginOptions {
+  root: string;
   watch: boolean;
   wasmMode: "debug" | "release";
   verbose: boolean;
