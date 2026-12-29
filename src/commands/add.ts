@@ -15,6 +15,9 @@
  * command proposes that module (`--yes` accepts). With several providers it lists them and
  * installs none. An optional service that is not provided prints one info line.
  *
+ * Then the packages that the module needs beside it are installed, in its ranges. A version of the
+ * game changes only after a yes (or `--yes`). The config is written last.
+ *
  * When a kit of the game already brings the module, the config does not change: the command shows
  * the call of the kit where the options of the module go.
  */
@@ -26,11 +29,12 @@ import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
 import { loadProjectModules } from "../core/app-context.js";
-import { bringersOf, versionInUse, type Bringer } from "../core/brought-module.js";
+import { bringersOf, packageDir, versionInUse, type Bringer } from "../core/brought-module.js";
+import { describeIssue, kitPackages, toInstall } from "../core/kit-packages.js";
 import { parseError } from "../core/types/guards.js";
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
-import { runInstall } from "../utils/package-manager.js";
+import { detectPackageManager, installCommand, runInstall } from "../utils/package-manager.js";
 import { appendModuleToConfig, readConfiguredModules } from "../utils/config-writer.js";
 import { getModules, type GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
@@ -93,14 +97,83 @@ async function isListed(name: string): Promise<boolean> {
   return name in { ...dependencies, ...devDependencies, ...optionalDependencies };
 }
 
-async function install(names: string[], dev: boolean): Promise<void> {
+/** @param onError - What to say after the error of the package manager. */
+async function install(
+  names: string[],
+  dev: boolean,
+  onError = () => "The config is unchanged.",
+): Promise<void> {
   logger.info(`Installing ${names.join(", ")} …`);
   try {
     await runInstall(names, { dev });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    logger.error(`[GWEN:add] Failed to install ${names[0]}: ${message}`);
+    logger.error(`[GWEN:add] Failed to install ${names.join(", ")}: ${message}\n${onError()}`);
     process.exit(ExitCode.ERROR_UNKNOWN);
+  }
+}
+
+/** The line to type, for a shell: a range can have a space, a `>` or a `|`. */
+function shellCommand(packages: string[], dev: boolean): string {
+  const { pm, args } = installCommand(packages, { dev });
+  return [pm, ...args.map((arg) => (packages.includes(arg) ? `"${arg}"` : arg))].join(" ");
+}
+
+/**
+ * npm refuses a package when the game has one out of its range, where the others install it. npm
+ * says the range, and takes the two in one command.
+ */
+function onInstallError(kit: string, dev: boolean): string {
+  const unchanged = "The config is unchanged.";
+  if (detectPackageManager() !== "npm") return unchanged;
+  const command = shellCommand([kit, "<package>@<range>"], dev);
+  return (
+    `${unchanged} When npm says ERESOLVE, a package of the game is out of the range of ${kit}: ` +
+    `run ${command}, then this command again.`
+  );
+}
+
+/** Installs what `kit` needs beside it. Ends the command when the kit cannot be complete. */
+async function completeKit(kit: string, dev: boolean, assumeYes: boolean): Promise<void> {
+  const state = `${kit} is installed. The config is unchanged.`;
+  const { missing, clashing } = kitPackages(kit, process.cwd());
+  if (clashing.length > 0) {
+    logger.warn(
+      `[GWEN:add] The game has packages that do not go with ${kit}:\n` +
+        clashing.map((issue) => `  ${describeIssue(issue)}`).join("\n"),
+    );
+    if (!assumeYes && !(await confirmChange())) {
+      const command = `gwen add ${kit}${dev ? " --dev" : ""} --yes`;
+      logger.error(`[GWEN:add] ${state} To change these versions, run "${command}".`);
+      process.exit(ExitCode.ERROR_UNKNOWN);
+    }
+  }
+  const wanted = [...missing, ...clashing].map(toInstall);
+  if (wanted.length === 0) return;
+  await install(wanted, dev, () => state);
+
+  const after = kitPackages(kit, process.cwd());
+  const left = [...after.missing, ...after.clashing];
+  if (left.length === 0) return;
+  logger.error(
+    `[GWEN:add] ${state} After the install, these packages still do not go with it:\n` +
+      left.map((issue) => `  ${describeIssue(issue)}`).join("\n"),
+  );
+  process.exit(ExitCode.ERROR_UNKNOWN);
+}
+
+/** Outside a terminal, nothing is chosen for the author. */
+async function confirmChange(): Promise<boolean> {
+  if (!process.stdin.isTTY) return false;
+  const question = "Change these versions in the game?";
+  return (await consola.prompt(question, { type: "confirm" })) === true;
+}
+
+/** Names the packages that `kit` works without, with the command that adds each one. */
+function showOptional(kit: string, dev: boolean): void {
+  for (const issue of kitPackages(kit, process.cwd()).optional) {
+    const command = shellCommand([toInstall(issue)], dev);
+    logger.info(`${kit} works without ${issue.package}. To add it: ${command}`);
   }
 }
 
@@ -144,7 +217,8 @@ export const addCommand = defineCommand({
     },
     yes: {
       type: "boolean",
-      description: "Install the single official provider of an unmet service without asking",
+      description:
+        "Ask nothing: install the single official provider of an unmet service, and change the versions of the game that a kit refuses",
       default: false,
     },
   },
@@ -191,7 +265,13 @@ export const addCommand = defineCommand({
       assumeYes,
     );
 
-    await install([moduleName, ...providers], isDev);
+    const isInstalled =
+      (await isListed(moduleName)) && (await packageDir(moduleName, process.cwd())) !== undefined;
+    const names = isInstalled ? providers : [moduleName, ...providers];
+    if (names.length > 0) {
+      await install(names, isDev, () => onInstallError(moduleName, isDev));
+    }
+    await completeKit(moduleName, isDev, assumeYes);
 
     logger.info(`Registering ${moduleName} in gwen.config.ts …`);
 
@@ -207,6 +287,7 @@ export const addCommand = defineCommand({
     }
 
     logger.success(`✓ ${moduleName} installed and registered.`);
+    showOptional(moduleName, isDev);
     // The code of the config or of a module can leave a timer, which would keep the command alive.
     process.exit(ExitCode.SUCCESS);
   },

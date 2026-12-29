@@ -16,10 +16,10 @@ gwen add <module> [options]
 
 ## Options
 
-| Option  | Type    | Défaut  | Description                                                                |
-| ------- | ------- | ------- | -------------------------------------------------------------------------- |
-| `--dev` | boolean | `false` | Installer comme `devDependency`                                            |
-| `--yes` | boolean | `false` | Installer sans question l'unique fournisseur officiel d'un service manquant |
+| Option  | Type    | Défaut  | Description                                                                                                                       |
+| ------- | ------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `--dev` | boolean | `false` | Installer comme `devDependency`                                                                                                   |
+| `--yes` | boolean | `false` | Ne rien demander : installer l'unique fournisseur officiel d'un service manquant, et changer les versions du jeu qu'un kit refuse |
 
 ## Exemples
 
@@ -44,9 +44,28 @@ Le registre des modules indique, pour chaque module, les services qu'il fournit 
 
 Un service qu'aucune entrée du registre ne fournit n'est pas signalé : le framework l'installe au build, et le build échoue avec sa propre erreur s'il reste sans fournisseur.
 
+## Les paquets dont un kit a besoin
+
+Un kit est un module qui apporte d'autres modules. Il liste les paquets de ces modules dans ses `peerDependencies`, et c'est au jeu de les installer. `gwen add` le fait, pour un kit comme pour tout autre module :
+
+```
+$ gwen add @me/platformer
+Installing @me/platformer …
+Installing @gwenjs/physics2d@^1.0.0, @gwenjs/input@^0.2.0 …
+✓ @me/platformer installed and registered.
+@me/platformer works without @gwenjs/audio. To add it: pnpm add "@gwenjs/audio@^0.2.0"
+```
+
+- Les paquets vont dans le `package.json` du jeu, dans les plages que le kit demande. Seul le kit va dans `gwen.config.ts`.
+- **Un paquet du jeu qui ne va pas avec le kit**, hors de sa plage ou en deux copies : la commande demande avant de changer la version. `--yes` accepte. Hors terminal, sans `--yes`, elle s'arrête avec le code de sortie 1.
+- **npm** refuse alors le kit lui-même, avec l'erreur `ERESOLVE`, même avec `--yes`. Installer les deux en une commande, `npm install <kit> "<paquet>@<plage>"`, puis relancer `gwen add`.
+- **Un paquet optionnel** n'est pas installé. La commande montre la ligne qui l'ajoute.
+- `gwen.config.ts` est écrit en dernier. Si une installation échoue, la config ne change pas, et la commande dit si le kit est installé. Rien n'est retiré.
+- Une deuxième exécution n'installe rien deux fois. Un module que le jeu liste et possède n'est pas mis à jour : utiliser le gestionnaire de paquets pour cela.
+
 ## Un plugin déjà apporté par un kit
 
-Un kit est un module qui apporte d'autres modules. Quand un kit du jeu apporte déjà le plugin, `gwen add` ne change pas `gwen.config.ts` : une deuxième entrée est inutile. La commande montre où écrire les options du plugin, dans l'appel du kit :
+Quand un kit du jeu apporte déjà le plugin, `gwen add` ne change pas `gwen.config.ts` : une deuxième entrée est inutile. La commande montre où écrire les options du plugin, dans l'appel du kit :
 
 ```
 $ gwen add @gwenjs/input

@@ -78,7 +78,7 @@ export async function versionInUse(
 }
 
 /** The folder of the package `name` for a file of `from`, as Node finds it. */
-async function packageDir(name: string, from: string): Promise<string | undefined> {
+export async function packageDir(name: string, from: string): Promise<string | undefined> {
   const found = await fs.realpath(path.join(from, "node_modules", name)).catch(() => undefined);
   const parent = path.dirname(from);
   return found ?? (parent === from ? undefined : packageDir(name, parent));
