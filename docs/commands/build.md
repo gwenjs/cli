@@ -63,7 +63,7 @@ A game needs no `index.html`: GWEN makes its page. To set a title, an icon or a 
 </html>
 ```
 
-- GWEN adds the script that starts the game. Do not write it, and do not import `/@gwenjs/gwen-entry` in a script: in `gwen dev`, the game would start twice.
+- GWEN adds the script that starts the game: you do not need to write it.
 - Keep the `height`: without it, the page has no room to draw the game.
 - GWEN never writes to this file. Delete it to go back to the page that GWEN makes.
 

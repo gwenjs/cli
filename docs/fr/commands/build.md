@@ -63,7 +63,7 @@ Un jeu n'a pas besoin d'`index.html` : GWEN fabrique sa page. Pour choisir un ti
 </html>
 ```
 
-- GWEN ajoute le script qui démarre le jeu. Ne pas l'écrire, et ne pas importer `/@gwenjs/gwen-entry` dans un script : dans `gwen dev`, le jeu démarrerait deux fois.
+- GWEN ajoute le script qui démarre le jeu : inutile de l'écrire.
 - Garder la hauteur (`height`) : sans elle, la page n'a pas de place pour dessiner le jeu.
 - GWEN n'écrit jamais dans ce fichier. Le supprimer pour revenir à la page de GWEN.
 
