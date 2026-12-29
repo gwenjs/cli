@@ -36,6 +36,15 @@ vi.mock("../../src/utils/config-writer.js", () => ({
   readConfiguredModules: vi.fn().mockResolvedValue([]),
 }));
 
+/** The command ends the process, with the code 0. */
+async function add(module: string): Promise<void> {
+  vi.spyOn(process, "exit").mockImplementation((code) => {
+    throw new Error(`exit ${String(code)}`);
+  });
+  const run = addCommand.run({ args: { module, dev: false }, cmd: addCommand, rawArgs: [] });
+  await expect(run).rejects.toThrow("exit 0");
+}
+
 describe("addCommand — registry validation", () => {
   let warnSpy: ReturnType<typeof vi.spyOn>;
 
@@ -44,27 +53,19 @@ describe("addCommand — registry validation", () => {
   });
 
   afterEach(() => {
-    warnSpy.mockRestore();
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
   it("does not warn when the module is listed in the registry", async () => {
-    await addCommand.run({
-      args: { module: "@gwenjs/physics2d", dev: false },
-      cmd: addCommand,
-      rawArgs: [],
-    });
+    await add("@gwenjs/physics2d");
 
     const warnCalls = warnSpy.mock.calls.map((c) => String(c[0]));
     expect(warnCalls.some((msg) => msg.includes("not in the GWEN module registry"))).toBe(false);
   });
 
   it("warns when the module is not found in the registry", async () => {
-    await addCommand.run({
-      args: { module: "@gwenjs/unknown-pkg", dev: false },
-      cmd: addCommand,
-      rawArgs: [],
-    });
+    await add("@gwenjs/unknown-pkg");
 
     const warnCalls = warnSpy.mock.calls.map((c) => String(c[0]));
     expect(warnCalls.some((msg) => msg.includes("not in the GWEN module registry"))).toBe(true);
@@ -73,11 +74,7 @@ describe("addCommand — registry validation", () => {
   it("still installs the module even when not in registry", async () => {
     const { runInstall } = await import("../../src/utils/package-manager.js");
 
-    await addCommand.run({
-      args: { module: "@gwenjs/unknown-pkg", dev: false },
-      cmd: addCommand,
-      rawArgs: [],
-    });
+    await add("@gwenjs/unknown-pkg");
 
     expect(runInstall).toHaveBeenCalledWith(["@gwenjs/unknown-pkg"], { dev: false });
   });

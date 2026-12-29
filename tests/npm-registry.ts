@@ -53,31 +53,32 @@ export interface NpmRegistry {
   close(): Promise<void>;
 }
 
-/** Packs `pkg` in `workDir`, and serves it on a free port of this machine. */
-export async function serveNpmPackage(workDir: string, pkg: FixturePackage): Promise<NpmRegistry> {
-  const source = path.join(workDir, "package");
-  await writePackage(source, pkg);
-  await run("npm", ["pack", "--ignore-scripts", "--pack-destination", workDir], { cwd: source });
-  const packed = (await fs.readdir(workDir)).find((file) => file.endsWith(".tgz"));
-  if (packed === undefined) throw new Error("npm pack wrote no tarball");
-  const tarball = await fs.readFile(path.join(workDir, packed));
-  const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
+/** Packs the versions of one package in `workDir`, and serves them. The last one is `latest`. */
+export async function serveNpmPackage(
+  workDir: string,
+  pkg: FixturePackage,
+  ...newer: FixturePackage[]
+): Promise<NpmRegistry> {
+  const packed = await Promise.all([pkg, ...newer].map((each) => pack(workDir, each)));
 
   const requests: string[] = [];
   let url = "";
   const server = createServer((req, res) => {
     const asked = decodeURIComponent(req.url ?? "");
     requests.push(asked);
+    const tarball = packed.find(({ version }) => asked === `/${version}.tgz`)?.tarball;
     if (asked === `/${pkg.name}`) {
-      const dist = { tarball: `${url}tarball.tgz`, integrity };
-      const version = { ...pkg.manifest, name: pkg.name, version: pkg.version, dist };
+      const versions = packed.map(({ version, integrity, manifest }) => {
+        const dist = { tarball: `${url}${version}.tgz`, integrity };
+        return [version, { ...manifest, name: pkg.name, version, dist }];
+      });
       const packument = {
         name: pkg.name,
-        "dist-tags": { latest: pkg.version },
-        versions: { [pkg.version]: version },
+        "dist-tags": { latest: packed.at(-1)?.version },
+        versions: Object.fromEntries(versions),
       };
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(packument));
-    } else if (asked === "/tarball.tgz") {
+    } else if (tarball !== undefined) {
       res.writeHead(200, { "content-type": "application/octet-stream" }).end(tarball);
     } else {
       res.writeHead(404, { "content-type": "application/json" }).end('{"error":"not found"}');
@@ -85,6 +86,18 @@ export async function serveNpmPackage(workDir: string, pkg: FixturePackage): Pro
   });
   url = await listen(server);
   return { url, requests, close: closer(server) };
+}
+
+async function pack(workDir: string, pkg: FixturePackage) {
+  const { version, manifest } = pkg;
+  const source = path.join(workDir, "packages", version);
+  await writePackage(source, pkg);
+  await run("npm", ["pack", "--ignore-scripts"], { cwd: source });
+  const file = (await fs.readdir(source)).find((name) => name.endsWith(".tgz"));
+  if (file === undefined) throw new Error("npm pack wrote no tarball");
+  const tarball = await fs.readFile(path.join(source, file));
+  const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
+  return { version, manifest, tarball, integrity };
 }
 
 /** A registry that takes the request and never answers. `asked` ends with the first request. */
