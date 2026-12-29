@@ -1,6 +1,6 @@
 # gwen info
 
-Show what the game really contains: its modules, as a tree with their final options, then the rest of the config.
+Show what the game really contains: its modules, as a tree with their final options and who gave each one, then the rest of the config.
 
 ## Usage
 
@@ -25,12 +25,12 @@ Shortened: the command shows every option.
 
 Modules
 ├─ @gwenjs/input
-│       players: 2
+│       players: 2  (game)
 └─ @me/platformer
-   │    gravity: 900
+   │    gravity: 900  (game)
    └─ @gwenjs/physics2d
-           gravity.x: 0
-           gravity.y: 900
+           gravity.x: 0  (@me/platformer)
+           gravity.y: 900  (@me/platformer)
 
 Config
   engine.maxEntities: 10000
@@ -39,15 +39,32 @@ Config
 
 A module that another one brings is under it. The options are the final ones: the values of the game, over the ones of the kit, over the defaults of the module.
 
+After each option, in brackets, who gave its value:
+
+- `(game)`: `gwen.config.ts`;
+- `(@me/platformer)`: the module of that name, which brings this one;
+- `(default)`: the module itself.
+
 ## JSON
 
 `--json` prints an object with three keys:
 
-| Key          | Content                                                                       |
-| ------------ | ----------------------------------------------------------------------------- |
-| `configFile` | Path of the config                                                            |
-| `modules`    | A list of `{ name, broughtBy?, options }`. A module is after the ones it brings |
-| `config`     | The rest of the config                                                        |
+| Key          | Content                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `configFile` | Path of the config                                                                       |
+| `modules`    | A list of `{ name, broughtBy?, options, sources }`. A module is after the ones it brings |
+| `config`     | The rest of the config                                                                   |
+
+`sources` has one entry for each value of `options`: `{ path, from, module?, at? }`. `path` is the list of its keys, `from` is `"game"`, `"module"` or `"default"`. `at` is the place in the config where the value is written, or where the game writes its own:
+
+```json
+{
+  "path": ["gravity", "y"],
+  "from": "module",
+  "module": "@me/platformer",
+  "at": "modules.1.modules.physics2d.gravity.y"
+}
+```
 
 ```bash
 gwen info --json | jq '.config.engine'
