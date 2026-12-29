@@ -54,8 +54,8 @@ function toJson(
   if (looped.has(value)) return "[circular]";
   const inside = [...parents, value];
   if (Array.isArray(value)) return value.map((item) => toJson(item, inside, looped));
-  const proto: unknown = Object.getPrototypeOf(value);
-  if (proto !== null && proto !== Object.prototype) return `[${value.constructor.name}]`;
+  const made: unknown = Object.getPrototypeOf(value)?.constructor ?? Object;
+  if (made !== Object) return `[${(typeof made === "function" && made.name) || "object"}]`;
   return Object.fromEntries(
     Object.entries(Object.getOwnPropertyDescriptors(value)).flatMap(([key, property]) => {
       if (!property.enumerable) return [];

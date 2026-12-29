@@ -61,4 +61,4 @@ gwen info --json | jq '.modules[] | select(.broughtBy == "@me/platformer") | .na
 - Ce qu'un module change dans la configuration de Vite depuis son `setup` n'est pas affiché.
 - Ce que JSON ne sait pas dire devient un texte court : `"[function]"`, `"[Map]"` pour un objet d'une classe, `"[getter]"`, ou `"[circular]"` pour un objet qui se contient lui-même et qui est déjà écrit.
 - Se termine avec le code 2 si `gwen.config.ts` est introuvable ou n'est pas valide. Le message donne la raison.
-- Les logs vont sur stderr, comme ce qu'un module affiche.
+- Les logs vont sur stderr, comme ce qu'un module affiche. Un programme lancé par un module peut encore écrire sur stdout.
