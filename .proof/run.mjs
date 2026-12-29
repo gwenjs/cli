@@ -90,7 +90,10 @@ const slow = spawn("node", [path.join(import.meta.dirname, "slow.mjs"), outer, i
   stdio: ["ignore", "pipe", "inherit"],
 });
 await once(slow.stdout, "data");
-const totals = async () => (await fetch(`http://127.0.0.1:${inner}/totals`)).json();
+// Its own process and its own connection each time. A connection that is kept is closed by the proxy
+// after 60 s, while this script waits for a step: the next request on it fails (run 52452085948).
+const totals = () =>
+  JSON.parse(execFileSync("curl", ["--silent", "--show-error", "--fail", "--noproxy", "*", "--retry", "3", "--retry-connrefused", `http://127.0.0.1:${inner}/totals`], { encoding: "utf8" }));
 const curl = (args) => execFileSync("curl", ["--silent", "--show-error", "--fail", "--output", os.devNull, ...args], { encoding: "utf8" });
 const through = ["--proxy", proxy, "--noproxy", ""];
 const mbits = (bytesPerSecond) => `${((bytesPerSecond * 8) / 1e6).toFixed(1)} Mbit/s`;
@@ -121,42 +124,56 @@ try {
   );
   const env = { npm_config_userconfig: slowRc, PLAYWRIGHT_BROWSERS_PATH: browsers };
   /** Runs one step, with its time and what came through the slow connection. */
-  const step = async (name, command, args, cwd, more = {}) => {
+  const step = (name, command, args, cwd, more = {}) => {
     say(name);
-    const [before, start] = [await totals(), performance.now()];
+    const before = totals();
+    const start = performance.now();
     run(command, args, cwd, { ...env, ...more });
-    const [seconds, after] = [(performance.now() - start) / 1000, await totals()];
+    const seconds = (performance.now() - start) / 1000;
+    console.log(`TIME of ${name}: ${seconds.toFixed(1)} s`);
+    const after = totals();
     const hosts = Object.entries(after.hosts)
       .map(([host, bytes]) => [host, bytes - (before.hosts[host] ?? 0)])
       .filter(([, bytes]) => bytes > 0)
       .map(([host, bytes]) => `${host} ${(bytes / 1e6).toFixed(1)}`);
     table.push({ name, seconds: seconds.toFixed(1), "MB down": ((after.down - before.down) / 1e6).toFixed(1), "MB up": ((after.up - before.up) / 1e6).toFixed(2), hosts: hosts.join(", ") });
+    console.log("SIZE", JSON.stringify(table.at(-1)));
     return seconds;
   };
 
   const user = path.join(root, "user");
   fs.mkdirSync(user);
   const game = path.join(user, "my-game");
-  const init = await step("npx init", "npx", ["--yes", `@gwenjs/cli@${versions["@gwenjs/cli"]}`, "init", "my-game", "--preset", "platformer-2d"], user, {
+  const init = step("npx init", "npx", ["--yes", `@gwenjs/cli@${versions["@gwenjs/cli"]}`, "init", "my-game", "--preset", "platformer-2d"], user, {
     GWEN_REGISTRY_CACHE_PATH: cache,
     GWEN_REGISTRY_TTL_MS: "3600000",
   });
-  const install = await step("npm install", "npm", ["install"], game);
+  const install = step("npm install", "npm", ["install"], game);
   const held = cacheOf(cacheDir);
   const came = table.reduce((sum, row) => sum + Number(row["MB down"]), 0);
   console.log("the cache of npm holds, in MB on the network:", held);
   console.log(`through the slow connection: ${came.toFixed(1)} MB`);
   if (held.packages + held.lists > came) throw new Error("something went around the slow connection");
-  await step("browser of the test (not needed to play)", "npx", ["playwright", "install", "chromium"], game, { HTTPS_PROXY: proxy });
+  // The game is opened in the browser that its Playwright knows. It is fetched here at full speed, with
+  // no time taken: a player has a browser. The time of this download is measured last.
+  say("a browser for this script, at full speed, not counted");
+  const mine = { PLAYWRIGHT_BROWSERS_PATH: path.join(root, "my-browsers") };
+  // Not by npx: it gives the proxy of npm to what it runs.
+  run("node", ["node_modules/@playwright/test/cli.js", "install", "--only-shell", "chromium"], game, mine);
   fs.copyFileSync(path.join(import.meta.dirname, "play-dev.mjs"), path.join(game, "play-dev.mjs"));
   const timeFile = path.join(root, "playable");
-  await step("npm run dev", "node", ["play-dev.mjs"], game, { PROOF_TIME: timeFile });
+  step("npm run dev", "node", ["play-dev.mjs"], game, { ...mine, PROOF_TIME: timeFile });
   const dev = Number(fs.readFileSync(timeFile, "utf8")) / 1000;
+  console.log(`TIME of npm run dev, until the page says its keys: ${dev.toFixed(1)} s`);
+  console.log(`TO PLAY: ${init.toFixed(1)} + ${install.toFixed(1)} + ${dev.toFixed(1)} = ${(init + install + dev).toFixed(1)} s`);
   witness("after");
+  try {
+    step("browser of the test (not needed to play)", "npx", ["playwright", "install", "chromium"], game, { HTTPS_PROXY: proxy });
+  } catch (error) {
+    console.log(`THE BROWSER OF THE TEST WAS NOT MEASURED: ${error.message}`);
+  }
   say("the result");
   console.table(table);
-  console.log(`npm run dev, until the page says its keys: ${dev.toFixed(1)} s`);
-  console.log(`TO PLAY: ${init.toFixed(1)} + ${install.toFixed(1)} + ${dev.toFixed(1)} = ${(init + install + dev).toFixed(1)} s`);
 } finally {
   slow.kill();
 }
