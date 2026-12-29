@@ -246,6 +246,19 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       entry: "mine",
       call: "kit(",
     },
+    {
+      how: "a function of its own",
+      head: `${imported("kit")}const make = () => kit();\n`,
+      entry: "make()",
+      call: "",
+    },
+    {
+      how: "a function around the config that adds a module",
+      head: `${imported("kit")}${imported("open", "@me/open/module")}const preset = ({ modules }) => ({ modules: [kit(), ...modules] });\n`,
+      entry: "open()",
+      call: "",
+      define: "preset",
+    },
     { how: "a condition", head: imported("kit"), entry: "true && kit()", call: "" },
     {
       how: "a path",
@@ -280,6 +293,10 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
 
   it.each([
     { how: "a constant", tail: "const config = OBJECT;\nexport default config;\n" },
+    {
+      how: "an exported constant",
+      tail: "export const config = OBJECT;\nexport default config;\n",
+    },
     { how: "`satisfies`", tail: "export default OBJECT satisfies object;\n" },
     { how: "`as`", tail: "export default (OBJECT as object);\n" },
     { how: "its own list", tail: "const modules = [kit()];\nexport default { modules };\n" },
