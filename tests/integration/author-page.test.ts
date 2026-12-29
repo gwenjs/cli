@@ -210,7 +210,8 @@ const BUILT_PAGE = `<!doctype html>
 describe("the choice of the page", () => {
   it("gwen preview shows the page of the author", TIMES, async () => {
     const dir = await writeGame(page("<main></main>"));
-    await buildGame(dir);
+    const dist = await buildGame(dir);
+    expect(await fs.readFile(path.join(dist, "index.html"), "utf8")).not.toContain("gwen-entry");
     const opening = await newPage();
     await opening.page.goto(await serveCommand("preview", dir));
     await expectPage(opening.page, AUTHOR);
