@@ -16,10 +16,10 @@ gwen add <module> [options]
 
 ## Options
 
-| Option  | Type    | Default | Description                                                         |
-| ------- | ------- | ------- | ------------------------------------------------------------------- |
-| `--dev` | boolean | `false` | Install as a `devDependency`                                        |
-| `--yes` | boolean | `false` | Install the single official provider of an unmet service, no prompt |
+| Option  | Type    | Default | Description                                                                                                                   |
+| ------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `--dev` | boolean | `false` | Install as a `devDependency`                                                                                                  |
+| `--yes` | boolean | `false` | Ask nothing: install the single official provider of an unmet service, and change the versions of the game that a kit refuses |
 
 ## Examples
 
@@ -44,9 +44,28 @@ The module registry lists, for each module, the services it provides and the ser
 
 A service that no registry entry provides is not reported: the framework installs it at build time, and the build fails with its own error if it is still unprovided.
 
+## The packages that a kit needs
+
+A kit is a module that brings other modules. It lists the packages of these modules in its `peerDependencies`, and the game has to install them. `gwen add` does it, for a kit and for any other module:
+
+```
+$ gwen add @me/platformer
+Installing @me/platformer …
+Installing @gwenjs/physics2d@^1.0.0, @gwenjs/input@^0.2.0 …
+✓ @me/platformer installed and registered.
+@me/platformer works without @gwenjs/audio. To add it: pnpm add "@gwenjs/audio@^0.2.0"
+```
+
+- The packages go in the `package.json` of the game, in the ranges that the kit asks for. Only the kit goes in `gwen.config.ts`.
+- **A package of the game that does not go with the kit**, out of its range or in two copies: the command asks before it changes the version. `--yes` accepts. Outside a terminal, without `--yes`, it stops with the exit code 1.
+- **npm** refuses the kit itself in this case, with the error `ERESOLVE`, also with `--yes`. Install the two in one command, `npm install <kit> "<package>@<range>"`, then run `gwen add` again.
+- **An optional package** is not installed. The command shows the line that adds it.
+- `gwen.config.ts` is written last. When an install fails, the config does not change, and the command says if the kit is installed. Nothing is removed.
+- A second run installs nothing twice. A module that the game lists and has is not updated: use your package manager for that.
+
 ## A plugin that a kit already brings
 
-A kit is a module that brings other modules. When a kit of the game already brings the plugin, `gwen add` does not change `gwen.config.ts`: a second entry is not needed. It shows where the options of the plugin go, in the call of the kit:
+When a kit of the game already brings the plugin, `gwen add` does not change `gwen.config.ts`: a second entry is not needed. It shows where the options of the plugin go, in the call of the kit:
 
 ```
 $ gwen add @gwenjs/input

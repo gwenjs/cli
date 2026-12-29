@@ -60,7 +60,7 @@ export interface RunInstallOptions {
 }
 
 /**
- * Runs an install command for the detected package manager.
+ * The install command of the detected package manager.
  *
  * Maps to:
  * - pnpm: `pnpm add [--save-dev] <packages>`
@@ -71,29 +71,21 @@ export interface RunInstallOptions {
  * @param packages - List of package names to install.
  * @param options  - Optional install flags and cwd override.
  */
+export function installCommand(
+  packages: string[],
+  { dev = false, cwd }: RunInstallOptions = {},
+): { pm: PackageManager; args: string[] } {
+  const pm = detectPackageManager(cwd);
+  const args = [pm === "npm" ? "install" : "add", ...packages];
+  if (dev) args.push(pm === "npm" || pm === "pnpm" ? "--save-dev" : "--dev");
+  return { pm, args };
+}
+
+/** Runs the {@link installCommand}. */
 export async function runInstall(
   packages: string[],
   options: RunInstallOptions = {},
 ): Promise<void> {
-  const { dev = false, cwd = process.cwd() } = options;
-  const pm = detectPackageManager(cwd);
-
-  const devFlag: Record<PackageManager, string> = {
-    pnpm: "--save-dev",
-    npm: "--save-dev",
-    yarn: "--dev",
-    bun: "--dev",
-  };
-
-  const addSubCommand: Record<PackageManager, string> = {
-    pnpm: "add",
-    npm: "install",
-    yarn: "add",
-    bun: "add",
-  };
-
-  const args = [addSubCommand[pm], ...packages];
-  if (dev) args.push(devFlag[pm]);
-
-  await execa(pm, args, { cwd, stdio: "inherit" });
+  const { pm, args } = installCommand(packages, options);
+  await execa(pm, args, { cwd: options.cwd ?? process.cwd(), stdio: "inherit" });
 }
