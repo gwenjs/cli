@@ -17,7 +17,7 @@ const run = promisify(execFile);
 const KIT = "@gwenjs/platformer-2d";
 const BIN = path.resolve(import.meta.dirname, "../../bin.js");
 
-/** Every file under `dir`: its text, or the bytes of a picture in base64. */
+/** Every file under `dir`. `latin1` keeps each byte, of a picture or a sound too. */
 async function read(dir: string): Promise<Record<string, string>> {
   const items = await fs.readdir(dir, { recursive: true, withFileTypes: true });
   const files = items
@@ -25,10 +25,7 @@ async function read(dir: string): Promise<Record<string, string>> {
     .map((item) => path.join(item.parentPath, item.name));
   return Object.fromEntries(
     await Promise.all(
-      files.map(async (file) => [
-        path.relative(dir, file),
-        await fs.readFile(file, file.endsWith(".png") ? "base64" : "utf8"),
-      ]),
+      files.map(async (file) => [path.relative(dir, file), await fs.readFile(file, "latin1")]),
     ),
   );
 }
@@ -72,14 +69,15 @@ describe.runIf(inStack)("gwen init with the preset of the platformer kit", () =>
       cwd: root,
     });
 
-    const { _gitignore: gitignore, ...template } = await read(path.join(kit, "template"));
-    const pkg = template["package.json"];
-    const named = pkg?.replace('"name": "my-platformer"', '"name": "my-game"');
-    expect(named).not.toBe(pkg);
-    expect(await read(path.join(root, "my-game"))).toEqual({
-      ...template,
-      ".gitignore": gitignore,
-      "package.json": named,
-    });
+    const commit = await run("git", ["rev-parse", "HEAD"], { cwd: kit });
+    const {
+      _gitignore,
+      "package.json": pkg = "",
+      ...files
+    } = await read(path.join(kit, "template"));
+    const { "package.json": gamePkg = "", ...game } = await read(path.join(root, "my-game"));
+    const at = `the kit at ${commit.stdout.trim()}`;
+    expect(game, at).toEqual({ ...files, ".gitignore": _gitignore });
+    expect(JSON.parse(gamePkg), at).toEqual({ ...JSON.parse(pkg), name: "my-game" });
   }, 60_000);
 });
