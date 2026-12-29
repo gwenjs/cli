@@ -14,10 +14,18 @@
  * When the module declares a hard service that one official registry module provides, the
  * command proposes that module (`--yes` accepts). With several providers it lists them and
  * installs none. An optional service that is not provided prints one info line.
+ *
+ * When a kit of the game already brings the module, the config does not change: the command shows
+ * the call of the kit where the options of the module go.
  */
 
+import fs from "node:fs/promises";
+import path from "node:path";
 import { consola } from "consola";
 import { defineCommand } from "citty";
+import { readPackageJSON } from "pkg-types";
+import { loadProjectModules } from "../core/app-context.js";
+import { bringersOf, type Bringer } from "../core/brought-module.js";
 import { logger } from "../utils/logger.js";
 import { runInstall } from "../utils/package-manager.js";
 import { appendModuleToConfig, readConfiguredModules } from "../utils/config-writer.js";
@@ -75,6 +83,33 @@ async function confirmProvider(consumer: string, service: string, provider: stri
   return (await consola.prompt(question, { type: "confirm" })) === true;
 }
 
+/** The `package.json` of the game lists `name`. */
+async function isListed(name: string): Promise<boolean> {
+  const manifest = await readPackageJSON(process.cwd()).catch(() => undefined);
+  const { dependencies, devDependencies, optionalDependencies } = manifest ?? {};
+  return name in { ...dependencies, ...devDependencies, ...optionalDependencies };
+}
+
+async function install(names: string[], dev: boolean): Promise<void> {
+  logger.info(`Installing ${names.join(", ")} …`);
+  try {
+    await runInstall(names, { dev });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error(`[GWEN:add] Failed to install ${names[0]}: ${message}`);
+    process.exit(ExitCode.ERROR_UNKNOWN);
+  }
+}
+
+/** Says who brings `plugin`, and where its options go. */
+function showBringers(plugin: string, bringers: readonly Bringer[]): void {
+  const names = bringers.map(({ by }) => by).join(", ");
+  logger.success(`${plugin} is already in the game, brought by ${names}. The config is unchanged.`);
+  const calls = bringers.flatMap(({ call }) => (call === undefined ? [] : [`  ${call}`]));
+  if (calls.length === 0) return;
+  logger.info(`To set its options, write them in gwen.config.ts:\n\n${calls.join("\n")}\n`);
+}
+
 /** Named export consumed by bin.ts and tests. */
 export const addCommand = defineCommand({
   meta: {
@@ -103,6 +138,18 @@ export const addCommand = defineCommand({
     const isDev = args.dev as boolean;
     const assumeYes = args.yes as boolean;
 
+    const modules = await loadProjectModules(process.cwd());
+    if (modules.length > 0) {
+      const configPath = path.join(process.cwd(), "gwen.config.ts");
+      const text = await fs.readFile(configPath, "utf8").catch(() => "");
+      const bringers = bringersOf(moduleName, modules, text);
+      if (bringers.length > 0) {
+        if (!(await isListed(moduleName))) await install([moduleName], isDev);
+        showBringers(moduleName, bringers);
+        process.exit(0);
+      }
+    }
+
     // Validate against the module registry (non-fatal — unofficial packages are allowed).
     const registryModules = await getModules();
     const isKnown = registryModules.some((m) => m.npm === moduleName);
@@ -118,15 +165,7 @@ export const addCommand = defineCommand({
       assumeYes,
     );
 
-    logger.info(`Installing ${[moduleName, ...providers].join(", ")} …`);
-
-    try {
-      await runInstall([moduleName, ...providers], { dev: isDev });
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      logger.error(`[GWEN:add] Failed to install ${moduleName}: ${message}`);
-      process.exit(ExitCode.ERROR_UNKNOWN);
-    }
+    await install([moduleName, ...providers], isDev);
 
     logger.info(`Registering ${moduleName} in gwen.config.ts …`);
 
@@ -142,5 +181,7 @@ export const addCommand = defineCommand({
     }
 
     logger.success(`✓ ${moduleName} installed and registered.`);
+    // The `setup` of a module can leave a timer, which would keep the command alive.
+    if (modules.length > 0) process.exit(0);
   },
 });

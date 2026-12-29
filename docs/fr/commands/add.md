@@ -44,6 +44,24 @@ Le registre des modules indique, pour chaque module, les services qu'il fournit 
 
 Un service qu'aucune entrée du registre ne fournit n'est pas signalé : le framework l'installe au build, et le build échoue avec sa propre erreur s'il reste sans fournisseur.
 
+## Un plugin déjà apporté par un kit
+
+Un kit est un module qui apporte d'autres modules. Quand un kit du jeu apporte déjà le plugin, `gwen add` ne change pas `gwen.config.ts` : une deuxième entrée est inutile. La commande montre où écrire les options du plugin, dans l'appel du kit :
+
+```
+$ gwen add @gwenjs/input
+@gwenjs/input is already in the game, brought by @me/platformer. The config is unchanged.
+To set its options, write them in gwen.config.ts:
+
+  platformer({ modules: { input: { /* options */ } } })
+```
+
+- Garder les options déjà présentes dans l'appel, et y ajouter `modules`.
+- Si deux kits apportent le plugin, il y a une ligne pour chacun.
+- Si un module de `src/modules` l'apporte, la commande nomme ce module et ne montre pas de ligne : écrire les options dans son fichier.
+- Le paquet n'est installé que si le `package.json` du jeu ne le liste pas.
+- Pour le savoir, la commande exécute le `setup` de chaque module, comme un build. Si la config ne se charge pas, `gwen add` y écrit le plugin comme d'habitude.
+
 ## Notes
 
 - Le gestionnaire de paquets est détecté automatiquement (npm / pnpm / yarn / bun).

@@ -44,6 +44,24 @@ The module registry lists, for each module, the services it provides and the ser
 
 A service that no registry entry provides is not reported: the framework installs it at build time, and the build fails with its own error if it is still unprovided.
 
+## A plugin that a kit already brings
+
+A kit is a module that brings other modules. When a kit of the game already brings the plugin, `gwen add` does not change `gwen.config.ts`: a second entry is not needed. It shows where the options of the plugin go, in the call of the kit:
+
+```
+$ gwen add @gwenjs/input
+@gwenjs/input is already in the game, brought by @me/platformer. The config is unchanged.
+To set its options, write them in gwen.config.ts:
+
+  platformer({ modules: { input: { /* options */ } } })
+```
+
+- Keep the options that the call already has, and add `modules` to them.
+- With two kits that bring the plugin, there is one line for each.
+- When a module of `src/modules` brings it, the command names that module and shows no line: set the options in its file.
+- The package is installed only when the `package.json` of the game does not list it.
+- To know this, the command runs the `setup` of each module, as a build does. When the config does not load, `gwen add` writes the plugin in it as usual.
+
 ## Notes
 
 - The package manager is auto-detected (npm / pnpm / yarn / bun).
