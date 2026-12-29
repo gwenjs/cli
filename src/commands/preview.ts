@@ -11,6 +11,7 @@
  */
 
 import { defineCommand } from "citty";
+import type { Plugin } from "vite";
 import { setLogLevel, logger } from "../utils/logger.js";
 import { GLOBAL_ARGS, parsePort } from "../utils/args.js";
 import { DEFAULT_PORT_PREVIEW, ExitCode } from "../utils/constants.js";
@@ -51,20 +52,17 @@ export default defineCommand({
       // The config of the build: it holds the `base` that the built page is made for.
       const projectDir = process.cwd();
       const { configPath } = await loadGwenConfig(projectDir);
-      const server = await preview(
-        await buildViteConfig(projectDir, configPath, { mode: "production", port }),
-      );
+      const config = await buildViteConfig(projectDir, configPath, { mode: "production", port });
+      // Last, or a `vite.preview.port` of the game would win over `--port`.
+      const askedPort: Plugin = {
+        name: "gwen-cli:preview-port",
+        enforce: "post",
+        config: () => ({ preview: { port } }),
+      };
+      const server = await preview({ ...config, plugins: [config.plugins, askedPort] });
 
-      const localUrls = server.resolvedUrls?.local ?? [];
-      if (localUrls.length > 0) {
-        logger.success(`Preview ready at ${localUrls[0]}`);
-      } else {
-        const addr = server.httpServer?.address();
-        if (addr && typeof addr === "object") {
-          const host = addr.address === "::" ? "localhost" : addr.address;
-          logger.success(`Preview ready at http://${host}:${addr.port}`);
-        }
-      }
+      logger.success("Preview is ready.");
+      server.printUrls();
     } catch (error: unknown) {
       logger.error(`Failed to start preview server: ${parseError(error)}`);
       process.exit(ExitCode.ERROR_UNKNOWN);
