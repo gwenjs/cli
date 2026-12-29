@@ -5,6 +5,9 @@
  * install/config-write to the correct utilities (mocked here).
  */
 
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { vi } from "vitest";
 import { addCommand } from "../../src/commands/add.js";
@@ -47,14 +50,19 @@ async function add(module: string): Promise<void> {
 
 describe("addCommand — registry validation", () => {
   let warnSpy: ReturnType<typeof vi.spyOn>;
+  let project: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Not the cli, which lists @gwenjs/physics2d and not what it needs.
+    project = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-add-"));
+    vi.spyOn(process, "cwd").mockReturnValue(project);
     warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
+    await fs.rm(project, { recursive: true, force: true });
   });
 
   it("does not warn when the module is listed in the registry", async () => {

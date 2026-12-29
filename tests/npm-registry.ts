@@ -53,28 +53,29 @@ export interface NpmRegistry {
   close(): Promise<void>;
 }
 
-/** Packs the versions of one package in `workDir`, and serves them. The last one is `latest`. */
+/** Packs packages in `workDir`, and serves them. The last version of a package is its `latest`. */
 export async function serveNpmPackage(
   workDir: string,
-  pkg: FixturePackage,
-  ...newer: FixturePackage[]
+  ...packages: FixturePackage[]
 ): Promise<NpmRegistry> {
-  const packed = await Promise.all([pkg, ...newer].map((each) => pack(workDir, each)));
+  const packed = await Promise.all(packages.map((each) => pack(workDir, each)));
 
   const requests: string[] = [];
   let url = "";
   const server = createServer((req, res) => {
     const asked = decodeURIComponent(req.url ?? "");
     requests.push(asked);
-    const tarball = packed.find(({ version }) => asked === `/${version}.tgz`)?.tarball;
-    if (asked === `/${pkg.name}`) {
-      const versions = packed.map(({ version, integrity, manifest }) => {
-        const dist = { tarball: `${url}${version}.tgz`, integrity };
-        return [version, { ...manifest, name: pkg.name, version, dist }];
+    const tarball = packed.find(({ file }) => asked === `/${file}`)?.tarball;
+    const same = packed.filter(({ name }) => asked === `/${name}`);
+    if (same.length > 0) {
+      const name = asked.slice(1);
+      const versions = same.map(({ version, file, integrity, manifest }) => {
+        const dist = { tarball: `${url}${file}`, integrity };
+        return [version, { ...manifest, name, version, dist }];
       });
       const packument = {
-        name: pkg.name,
-        "dist-tags": { latest: packed.at(-1)?.version },
+        name,
+        "dist-tags": { latest: same.at(-1)?.version },
         versions: Object.fromEntries(versions),
       };
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(packument));
@@ -89,15 +90,15 @@ export async function serveNpmPackage(
 }
 
 async function pack(workDir: string, pkg: FixturePackage) {
-  const { version, manifest } = pkg;
-  const source = path.join(workDir, "packages", version);
+  const { name, version, manifest } = pkg;
+  const source = path.join(workDir, "packages", name, version);
   await writePackage(source, pkg);
   await run("npm", ["pack", "--ignore-scripts"], { cwd: source });
-  const file = (await fs.readdir(source)).find((name) => name.endsWith(".tgz"));
+  const file = (await fs.readdir(source)).find((each) => each.endsWith(".tgz"));
   if (file === undefined) throw new Error("npm pack wrote no tarball");
   const tarball = await fs.readFile(path.join(source, file));
   const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
-  return { version, manifest, tarball, integrity };
+  return { name, version, file, manifest, tarball, integrity };
 }
 
 /** A registry that takes the request and never answers. `asked` ends with the first request. */
