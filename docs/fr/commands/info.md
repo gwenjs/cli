@@ -29,8 +29,8 @@ Modules
 └─ @me/platformer
    │    gravity: 900  (game)
    └─ @gwenjs/physics2d
-           gravity.x: 0  (@me/platformer)
-           gravity.y: 900  (@me/platformer)
+           gravity.x: 0  (module @me/platformer)
+           gravity.y: 900  (module @me/platformer)
 
 Config
   engine.maxEntities: 10000
@@ -42,8 +42,9 @@ Un module apporté par un autre est placé sous lui. Les options sont les option
 Après chaque option, entre parenthèses, l'auteur de sa valeur :
 
 - `(game)` : `gwen.config.ts` ;
-- `(@me/platformer)` : le module de ce nom, qui apporte celui-ci ;
-- `(default)` : le module lui-même.
+- `(module @me/platformer)` : le module de ce nom, qui apporte celui-ci ;
+- `(default)` : le module lui-même ;
+- `(unknown)` : gwen ne le dit pas. C'est le cas d'un objet qui se contient lui-même.
 
 ## JSON
 
@@ -55,7 +56,7 @@ Après chaque option, entre parenthèses, l'auteur de sa valeur :
 | `modules`    | Une liste de `{ name, broughtBy?, options, sources }`. Un module vient après ceux qu'il apporte |
 | `config`     | Le reste de la configuration                                                                    |
 
-`sources` a une entrée pour chaque valeur de `options` : `{ path, from, module?, at? }`. `path` est la liste de ses clés, `from` vaut `"game"`, `"module"` ou `"default"`. `at` est l'endroit de la configuration où la valeur est écrite, ou celui où le jeu écrit la sienne :
+`sources` a une entrée pour chaque valeur de `options` dont l'auteur est connu : `{ path, from, module?, at? }`. `path` est la liste de ses clés, `from` vaut `"game"`, `"module"` ou `"default"`. `module` n'est là que si `from` vaut `"module"`. `at` est là sauf pour `"default"` : c'est l'endroit de la configuration où la valeur est écrite, ou celui où le jeu écrit la sienne. Pour un module apporté par un fichier de `src/modules`, `at` commence par le nom de ce module local (`my-kit.modules.pad.players`), et n'est pas un endroit de la configuration :
 
 ```json
 {
