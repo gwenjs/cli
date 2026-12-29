@@ -1,5 +1,5 @@
 /**
- * `--port` and `--open`: what the player asks wins over the config of the game, and the config of
+ * `--port` and `--open`: what the command line says wins over the config of the game, and the config of
  * the game wins over the default of the command. The real commands, and the address that answers.
  */
 

@@ -12,15 +12,14 @@ import { prepare } from "./prepare/index.js";
 import { buildViteConfig } from "../vite-config-builder.js";
 import { loadGwenConfig } from "./config.js";
 import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
-import { DEFAULT_PORT_DEV } from "../utils/constants.js";
 import { loadFrameworkContext } from "./app-context.js";
 import { parseError } from "./types/guards.js";
 
 /**
  * Options for dev server
  *
- * @property {number} [port] - Port to listen on (default: 3000)
- * @property {boolean} [open] - Auto-open browser on start
+ * @property {number} [port] - Port to listen on (default: `vite.server.port` of the game, or 3000)
+ * @property {boolean} [open] - Auto-open browser on start (default: `vite.server.open` of the game)
  * @property {boolean} [verbose] - Enable verbose logging
  * @property {boolean} [debug] - Enable debug mode
  */
@@ -47,10 +46,8 @@ export interface DevOptions {
  */
 export async function dev(opts: DevOptions = {}): Promise<void> {
   const projectDir = resolve(opts.projectDir ?? process.cwd());
-  const port = opts.port ?? DEFAULT_PORT_DEV;
-  const open = opts.open ?? false;
 
-  logger.info(`Starting dev server on port ${port}...`);
+  logger.info("Starting dev server...");
 
   // 1. Load config to ensure it exists and get path
   let configPath: string;
@@ -92,8 +89,8 @@ export async function dev(opts: DevOptions = {}): Promise<void> {
   // 3. Build Vite config
   const viteConfig = await buildViteConfig(projectDir, configPath, {
     mode: "development",
-    port,
-    open,
+    port: opts.port,
+    open: opts.open,
     debug: opts.debug,
   });
 
@@ -103,7 +100,7 @@ export async function dev(opts: DevOptions = {}): Promise<void> {
     await server.listen();
 
     logger.success("Dev server is running.");
-    if (open) {
+    if (server.config.server.open) {
       logger.debug("Opening browser...");
     }
 

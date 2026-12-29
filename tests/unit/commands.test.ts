@@ -35,7 +35,8 @@ describe("Command definitions", () => {
 
     it("should have port option", () => {
       expect(devCommand.args.port).toBeDefined();
-      expect(devCommand.args.port.default).toBe("3000");
+      // In the help only: a `default` would hide the port that the game sets.
+      expect(devCommand.args.port.description).toContain("3000");
     });
 
     it("should have open flag", () => {

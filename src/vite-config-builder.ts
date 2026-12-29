@@ -9,12 +9,20 @@
 
 import { existsSync } from "node:fs";
 import * as path from "node:path";
-import type { InlineConfig, PluginOption } from "vite";
-import { GWEN_ENTRY, GWEN_ENTRY_TAG, GWEN_INDEX_HTML, VERSION } from "./utils/constants.js";
+import type { InlineConfig, Plugin, PluginOption } from "vite";
+import {
+  DEFAULT_PORT_DEV,
+  DEFAULT_PORT_PREVIEW,
+  GWEN_ENTRY,
+  GWEN_ENTRY_TAG,
+  GWEN_INDEX_HTML,
+  VERSION,
+} from "./utils/constants.js";
 import { logger } from "./utils/logger.js";
 
 export interface ViteConfigOptions {
   mode: "development" | "production";
+  /** From the command line: it wins over the config of the game. Leave it out to keep the one of the game. */
   port?: number;
   open?: boolean;
   outDir?: string;
@@ -62,17 +70,17 @@ export async function buildViteConfig(
         : []),
       addEntryTag(),
       stripEntryTag(),
+      fromCommandLine(options),
     ],
 
     resolve: {},
 
     server: {
-      port: options.port ?? 3000,
-      open: options.open ?? false,
+      port: DEFAULT_PORT_DEV,
     },
 
     preview: {
-      port: options.port ?? 4173,
+      port: DEFAULT_PORT_PREVIEW,
     },
 
     build: {
@@ -94,6 +102,23 @@ export async function buildViteConfig(
   };
 
   return config;
+}
+
+/**
+ * `@gwenjs/vite` gives the config of the game from a plugin, and Vite lets a plugin win over the
+ * inline config. This one is the last, and what the command line does not say stays `undefined`: Vite then
+ * keeps the value of the game.
+ */
+function fromCommandLine({ port, open }: ViteConfigOptions): Plugin {
+  return {
+    name: "gwen-cli:command-line",
+    enforce: "post",
+    config: ({ server }) => {
+      // The game can name the page to open: `--open` opens that one.
+      const page = open === true && typeof server?.open === "string" ? server.open : open;
+      return { server: { port, open: page }, preview: { port } };
+    },
+  };
 }
 
 /** Names the entry in a built page, see `addEntryTag`. */

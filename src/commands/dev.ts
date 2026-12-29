@@ -44,8 +44,8 @@ export default defineCommand({
     port: {
       type: "string",
       alias: "p",
-      description: "HTTP server port",
-      default: String(DEFAULT_PORT_DEV),
+      // No `default`: it would hide the port that the game sets.
+      description: `HTTP server port (default: the one of the game, or ${DEFAULT_PORT_DEV})`,
     },
     open: {
       type: "boolean",
@@ -57,9 +57,9 @@ export default defineCommand({
     setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
 
     // Validate port with lightweight runtime checks
-    let port: number;
+    let port: number | undefined;
     try {
-      port = parsePort(args.port);
+      if (args.port !== undefined) port = parsePort(args.port);
     } catch (error: unknown) {
       logger.error("Invalid port:", parseError(error));
       process.exit(ExitCode.ERROR_VALIDATION);
@@ -70,7 +70,7 @@ export default defineCommand({
 
     await coreDev({
       port,
-      open: args.open as boolean,
+      open: args.open,
       debug: args.debug as boolean,
       verbose: args.verbose as boolean,
     });
