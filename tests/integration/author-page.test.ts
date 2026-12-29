@@ -160,6 +160,11 @@ describe.each([
       html: page("<!-- all goes before </body> --><script>window.end = '</body>';</script>"),
       base: "/",
     },
+    {
+      name: "with a script after its body",
+      html: `${HEAD}<body></body><script>window.end = '</body>';</script></html>`,
+      base: "/",
+    },
     { name: "with no </body>", html: `${HEAD}<main></main>`, base: "/" },
   ])("starts the game once: $name", TIMES, async ({ html, base }) => {
     const { page, failures } = await newPage();
