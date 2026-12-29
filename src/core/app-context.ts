@@ -8,7 +8,6 @@
 
 import { GwenApp, resolveGwenConfig, type ResolvedGwenConfig } from "@gwenjs/app/resolve";
 import type { PluginDeclaration } from "@gwenjs/schema";
-import { logger } from "../utils/logger.js";
 
 /**
  * Resolved module-first framework context.
@@ -47,15 +46,17 @@ export async function loadFrameworkContext(projectDir: string): Promise<GwenFram
 }
 
 /**
- * The modules of the project, from `GwenApp.modules`. Empty when the config does not load. The ones of
- * a project where a `setup` throws are there: a missing plugin is a common cause.
+ * The modules of the project, from `GwenApp.modules`, and the error that stopped the load. A `setup`
+ * that throws comes after the modules are known: a missing plugin is a common cause.
  */
-export async function loadProjectModules(projectDir: string): Promise<GwenApp["modules"]> {
+export async function loadProjectModules(
+  projectDir: string,
+): Promise<{ modules: GwenApp["modules"]; error?: unknown }> {
   const app = new GwenApp();
   try {
     await app.setupModules(await resolveGwenConfig(projectDir), { root: projectDir });
+    return { modules: app.modules };
   } catch (error: unknown) {
-    logger.debug("The project does not load:", error);
+    return { modules: app.modules, error };
   }
-  return app.modules;
 }

@@ -21,11 +21,14 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { loadRawGwenConfig } from "@gwenjs/app/resolve";
 import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
 import { loadProjectModules } from "../core/app-context.js";
-import { bringersOf, type Bringer } from "../core/brought-module.js";
+import { bringersOf, versionInUse, type Bringer } from "../core/brought-module.js";
+import { parseError } from "../core/types/guards.js";
+import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
 import { runInstall } from "../utils/package-manager.js";
 import { appendModuleToConfig, readConfiguredModules } from "../utils/config-writer.js";
@@ -102,12 +105,22 @@ async function install(names: string[], dev: boolean): Promise<void> {
 }
 
 /** Says who brings `plugin`, and where its options go. */
-function showBringers(plugin: string, bringers: readonly Bringer[]): void {
+async function showBringers(plugin: string, bringers: readonly Bringer[]): Promise<void> {
   const names = bringers.map(({ by }) => by).join(", ");
   logger.success(`${plugin} is already in the game, brought by ${names}. The config is unchanged.`);
-  const calls = bringers.flatMap(({ call }) => (call === undefined ? [] : [`  ${call}`]));
-  if (calls.length === 0) return;
-  logger.info(`To set its options, write them in gwen.config.ts:\n\n${calls.join("\n")}\n`);
+  const places = bringers.flatMap(({ place }) => place ?? []);
+  if (places.length === 0) return;
+  const { configFile } = await loadRawGwenConfig(process.cwd());
+  const text = await fs.readFile(path.resolve(configFile), "utf8");
+  const calls = places.map(({ kit, index, options }) => {
+    const name = entryName(text, index);
+    return name === undefined ? `  ${kit}: ${options}` : `  ${name}(${options})`;
+  });
+  const where = calls.length === 1 ? "in this call" : "in one of these calls";
+  logger.info(
+    `To set its options, write them in ${path.basename(configFile)}, ${where}. ` +
+      `Keep the options that the call already has.\n\n${calls.join("\n")}\n`,
+  );
 }
 
 /** Named export consumed by bin.ts and tests. */
@@ -138,24 +151,29 @@ export const addCommand = defineCommand({
     const isDev = args.dev as boolean;
     const assumeYes = args.yes as boolean;
 
-    const modules = await loadProjectModules(process.cwd());
-    if (modules.length > 0) {
-      const configPath = path.join(process.cwd(), "gwen.config.ts");
-      const text = await fs.readFile(configPath, "utf8").catch(() => "");
-      const bringers = bringersOf(moduleName, modules, text);
-      if (bringers.length > 0) {
-        if (!(await isListed(moduleName))) await install([moduleName], isDev);
-        showBringers(moduleName, bringers);
-        process.exit(0);
-      }
-    }
-
     // Validate against the module registry (non-fatal — unofficial packages are allowed).
     const registryModules = await getModules();
     const isKnown = registryModules.some((m) => m.npm === moduleName);
     if (!isKnown) {
       logger.warn(
         `[GWEN:add] "${moduleName}" is not in the GWEN module registry. Proceeding anyway.`,
+      );
+    }
+
+    const { modules, error } = await loadProjectModules(process.cwd());
+    const bringers = bringersOf(moduleName, modules);
+    if (bringers.length > 0) {
+      if (!(await isListed(moduleName))) {
+        const version = await versionInUse(moduleName, modules, process.cwd());
+        await install([version === undefined ? moduleName : `${moduleName}@${version}`], isDev);
+      }
+      await showBringers(moduleName, bringers);
+      process.exit(ExitCode.SUCCESS);
+    }
+    if (modules.length === 0 && error !== undefined) {
+      logger.warn(
+        `[GWEN:add] The config has an error, so a kit that brings ${moduleName} is not seen: ` +
+          parseError(error),
       );
     }
 
@@ -181,7 +199,7 @@ export const addCommand = defineCommand({
     }
 
     logger.success(`✓ ${moduleName} installed and registered.`);
-    // The `setup` of a module can leave a timer, which would keep the command alive.
-    if (modules.length > 0) process.exit(0);
+    // The code of the config or of a module can leave a timer, which would keep the command alive.
+    process.exit(ExitCode.SUCCESS);
   },
 });
