@@ -8,6 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const BIN = fileURLToPath(new URL("../bin.js", import.meta.url));
+const API = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+const TESTS = fileURLToPath(new URL(".", import.meta.url));
 
 export interface GwenServer {
   url: string;
@@ -31,7 +33,26 @@ export async function serveGwen(
     throw new Error("this game shares the cache of Vite with others: use linkModules()");
   }
   const asked = args ?? ["--port", String(await freePort())];
-  const child = spawn(process.execPath, [BIN, command, ...asked], {
+  return start(`gwen ${command}`, [BIN, command, ...asked], cwd, env);
+}
+
+/** Runs `dev({ projectDir })` of the public API, from the folder of the tests. */
+export async function serveFromTests(projectDir: string): Promise<GwenServer> {
+  const options = JSON.stringify({ projectDir, port: await freePort() });
+  const code = `import { createJiti } from "jiti";
+const { dev } = await createJiti(${JSON.stringify(BIN)}).import(${JSON.stringify(API)});
+await dev(${options});`;
+  const args = ["--import", "jiti/register", "--input-type=module", "--eval", code];
+  return start("dev()", args, TESTS);
+}
+
+async function start(
+  name: string,
+  args: string[],
+  cwd: string,
+  env: Record<string, string> = {},
+): Promise<GwenServer> {
+  const child = spawn(process.execPath, args, {
     cwd,
     env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", BROWSER: "none", ...env },
   });
@@ -45,9 +66,7 @@ export async function serveGwen(
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
-    child.once("close", (code) =>
-      reject(new Error(`gwen ${command} stopped with ${code}: ${printed}`)),
-    );
+    child.once("close", (code) => reject(new Error(`${name} stopped with ${code}: ${printed}`)));
   }).finally(() => clearTimeout(limit));
   return { url, close: () => stop(child) };
 }
