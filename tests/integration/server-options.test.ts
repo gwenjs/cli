@@ -7,7 +7,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ExitCode } from "../../src/utils/constants.js";
 import { freePort, serveGwen } from "../gwen-server.js";
 import { linkModules } from "../link-modules.js";
 
@@ -41,11 +40,12 @@ afterEach(async () => {
   await fs.rm(game, { recursive: true, force: true });
 });
 
-const configure = (vite: object) =>
+const writeVite = (vite: string) =>
   fs.writeFile(
     path.join(game, "gwen.config.ts"),
-    `export default { modules: [], vite: ${JSON.stringify(vite)} };\n`,
+    `export default { modules: [], vite: ${vite} };\n`,
   );
+const configure = (vite: object) => writeVite(JSON.stringify(vite));
 
 /** Runs the command, and gives the address that it prints and that answers. */
 async function serve(command: "dev" | "preview", args: string[]): Promise<URL> {
@@ -68,6 +68,15 @@ describe.each([
     expect((await serve(command, ["--port", String(asked)])).port).toBe(String(asked));
   });
 
+  it("is the one of --port, before a late plugin of the game", TIMES, async () => {
+    const [asked, written] = [await freePort(), await freePort()];
+    const handler = `() => ({ ${section}: { port: ${written} } })`;
+    await writeVite(
+      `{ plugins: [{ name: "late", config: { order: "post", handler: ${handler} } }] }`,
+    );
+    expect((await serve(command, ["--port", String(asked)])).port).toBe(String(asked));
+  });
+
   it("is the one of the game with no --port", TIMES, async () => {
     const written = await freePort();
     await configure({ [section]: { port: written } });
@@ -85,7 +94,7 @@ describe.each([
   it.each(["abc", "1023", "65536", ""])("--port %j stops the command", TIMES, async (port) => {
     await configure({ [section]: { port: await freePort() } });
     const stopped = serve(command, [`--port=${port}`]);
-    await expect(stopped).rejects.toThrow(`stopped with ${ExitCode.ERROR_VALIDATION}: `);
+    await expect(stopped).rejects.toThrow("stopped with 4: ");
     await expect(stopped).rejects.toThrow("Port must be between 1024 and 65535");
   });
 });
