@@ -66,6 +66,8 @@ beforeEach(async () => {
       peerDependenciesMeta: { "@me/sound": { optional: true } },
     }),
     plugin("@me/duo", "1.0.0", { peerDependencies: { "@me/pad": RANGE, "@me/wide": "^1.0.0" } }),
+    plugin("@me/moved", "1.0.0", { peerDependencies: { "@me/wide": "^1.0.0" } }),
+    plugin("@me/moved", "2.0.0", { peerDependencies: { "@me/wide": "^2.0.0" } }),
     plugin("@me/world", "1.0.0", { peerDependencies: { "@me/pad": RANGE } }),
     plugin("@me/adventure", "1.0.0", { peerDependencies: { "@me/world": "^1.0.0" } }),
     plugin("@me/stuck", "1.0.0", { peerDependencies: { "@me/gone": "^1.0.0" } }),
@@ -407,6 +409,23 @@ describe(
       expect(said).not.toContain("--yes");
       expect(code).toBe(1);
       expect(await read("gwen.config.ts")).toBe(CONFIG);
+    });
+
+    it("npm refuses a kit that the game lists: reads the ranges of the version that it lists", async () => {
+      await start("npm", { "@me/moved": "1.0.0", "@me/wide": "1.0.0" });
+      const manifest = await read("package.json");
+      const changed = manifest.replace('"@me/wide":"1.0.0"', '"@me/wide":"2.0.0"');
+      await fs.writeFile(path.join(game, "package.json"), changed);
+      await fs.rm(path.join(game, "node_modules"), { recursive: true });
+      await fs.rm(path.join(game, "package-lock.json")); // With it, npm only warns.
+
+      const { said } = await add("@me/moved");
+      const { code } = await add("@me/moved", "--yes");
+
+      expect(said).toContain("@me/wide is in version 2.0.0 (not installed), @me/moved@1.0.0 asks");
+      expect(await versionOf("@me/wide")).toBe("1.0.0");
+      expect(await versionOf("@me/moved")).toBe("1.0.0");
+      expect(code).toBe(0);
     });
 
     it("a tag and a version, with npm, that refuses the kit: --yes changes the version", async () => {
