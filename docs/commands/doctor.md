@@ -15,6 +15,7 @@ gwen doctor
 | Node.js version         | Node.js ≥ 18 is installed                               |
 | `gwen.config.ts` exists | Config file is present in the current directory         |
 | `gwen.config.ts` parses | Config can be loaded without errors                     |
+| Packages of the modules | Each plugin that a module asks for is installed, in one copy, in the range of the module |
 | WASM binary             | Every WASM file that the installed `@gwenjs/core` exports is present |
 | Contract requirements   | The modules of the game install, and each hard service that one requires has a provider among them |
 
@@ -24,11 +25,27 @@ gwen doctor
 ✓ Node.js version: v22.0.0
 ✓ gwen.config.ts exists: /my-game/gwen.config.ts
 ✓ gwen.config.ts parses: /my-game/gwen.config.ts
+✓ packages of the modules: 2 module(s) checked
 ✓ WASM binary: ./wasm/light/gwen_core_bg.wasm, ./wasm/physics2d/gwen_core_bg.wasm, ./wasm/physics3d/gwen_core_bg.wasm
 ✓ contract requirements satisfied: 2 module(s) checked
 
 All checks passed ✓
 ```
+
+## Repair the packages
+
+A kit asks the game for its plugins. When one is missing, is out of the range of the kit, or is there in two copies, the check names it, and gives the commands that repair the game:
+
+```
+✗ packages of the modules: @me/pad is in version 2.0.0, @me/kit asks for ^1.0.0
+    To repair, run:
+      npm install "@me/pad@^1.0.0"
+```
+
+- Run the commands in the order given, then `gwen doctor` again. They change versions in `package.json`: read them first. npm can refuse them when the game chose a version out of range itself, as for `gwen add`.
+- This check works when `gwen.config.ts` does not load too: a missing plugin is a common cause. It then reads the modules that are written out in the `modules` list.
+- When another module asks for another range, the line says it. If no version goes with both, change the version of one of the modules.
+- A version out of range that the game chose itself, by a path or an override, is not reported, nor is an optional package that is absent. Two copies are, and the line says when the repair takes the place of a path.
 
 ## Notes
 

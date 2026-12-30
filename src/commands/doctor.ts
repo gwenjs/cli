@@ -8,8 +8,9 @@
  *  1. Node.js version  — must be >= 18
  *  2. gwen.config.ts   — must exist in cwd
  *  3. gwen.config.ts   — must parse with module-first rules
- *  4. WASM binary      — every WASM file the installed @gwenjs/core exports must exist
- *  5. Contract requirements — the modules install, the ones a kit brings too, and every hard
+ *  4. Packages of the modules — installed, in one copy and in the range that each module asks for
+ *  5. WASM binary      — every WASM file the installed @gwenjs/core exports must exist
+ *  6. Contract requirements — the modules install, the ones a kit brings too, and every hard
  *     service of a module has a provider among them
  *
  * @example
@@ -21,15 +22,12 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import {
-  AppErrorCodes,
-  GwenApp,
-  resolveGwenConfig,
-  type ResolvedGwenConfig,
-} from "@gwenjs/app/resolve";
+import { AppErrorCodes, GwenPackageError } from "@gwenjs/app/resolve";
 import { defineCommand } from "citty";
 import { logger } from "../utils/logger.js";
 import { loadGwenConfig } from "../core/config.js";
+import { loadProject, type LoadedProject } from "../core/app-context.js";
+import { checkPackages, isTold } from "../core/package-check.js";
 import { parseError } from "../core/types/guards.js";
 import { getModules } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
@@ -43,11 +41,14 @@ export interface HealthCheck {
   /**
    * Executes the check and returns a result object.
    *
+   * @param project - The game, loaded once for all the checks: a load runs each `setup`.
    * @returns `{ ok: true, message }` on success, `{ ok: false, message }` on
    *          failure where `message` describes the finding.
    */
-  run(): Promise<{ ok: boolean; message: string }>;
+  run(project?: Promise<LoadedProject>): Promise<{ ok: boolean; message: string }>;
 }
+
+const NOT_LOADED = "not checked, gwen.config.ts is absent or does not load";
 
 /** The `.wasm` targets of the `exports` of a package.json, as written there. */
 function wasmTargets(manifest: unknown): string[] {
@@ -107,6 +108,25 @@ export const CHECKS: HealthCheck[] = [
     },
   },
   {
+    name: "packages of the modules",
+    async run(project = loadProject(process.cwd())) {
+      const { app, config, error } = await project;
+      const { problems, commands } = await checkPackages(await project, process.cwd());
+      if (problems.length > 0) {
+        const lines = [...problems, "To repair, run:", ...commands.map((each) => `  ${each}`)];
+        return { ok: false, message: lines.join("\n    ") };
+      }
+      if (config === undefined) return { ok: false, message: NOT_LOADED };
+      const count = app.modules.length || config.modules.length;
+      if (count === 0) return { ok: true, message: "the game has no module to check" };
+      // The error of a package comes after a look at each one, the one of a `setup` too.
+      if (error !== undefined && !(error instanceof GwenPackageError) && app.modules.length === 0) {
+        return { ok: false, message: "not checked, the modules do not load" };
+      }
+      return { ok: true, message: `${count} module(s) checked` };
+    },
+  },
+  {
     name: "WASM binary",
     async run() {
       // The package says where its WASM files are, through its `exports`: ask the copy the
@@ -160,24 +180,19 @@ export const CHECKS: HealthCheck[] = [
   },
   {
     name: "contract requirements satisfied",
-    async run() {
-      const cwd = process.cwd();
-      let config: ResolvedGwenConfig;
-      try {
-        config = await resolveGwenConfig(cwd);
-      } catch {
-        return { ok: false, message: "not checked, gwen.config.ts is absent or does not load" };
-      }
-      const app = new GwenApp();
+    async run(project = loadProject(process.cwd())) {
+      const { app, config, error } = await project;
+      if (config === undefined) return { ok: false, message: NOT_LOADED };
       const lines: string[] = [];
-      try {
-        await app.setupModules(config, { root: cwd });
-      } catch (error: unknown) {
+      if (error !== undefined) {
         const code = error instanceof Error && "code" in error ? error.code : undefined;
         // This one comes after every `setup`, and the registry knows which package to add. When a
         // `setup` throws, the next ones do not run: a missing service could be a false report.
         if (code !== AppErrorCodes.SERVICE_PROVIDER_MISSING) {
-          return { ok: false, message: parseError(error) };
+          const message = isTold(await project)
+            ? "not checked, the packages above come first"
+            : parseError(error);
+          return { ok: false, message };
         }
         lines.push(parseError(error));
       }
@@ -216,9 +231,10 @@ export const doctorCommand = defineCommand({
     logger.info("Running GWEN project health checks…\n");
 
     let allOk = true;
+    const project = loadProject(process.cwd());
 
     for (const check of CHECKS) {
-      const result = await check.run();
+      const result = await check.run(project);
       if (result.ok) {
         logger.success(`✓ ${check.name}: ${result.message}`);
       } else {

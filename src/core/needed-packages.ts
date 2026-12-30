@@ -32,7 +32,7 @@ export async function withTheirNeeds(modules: string[], projectDir: string): Pro
   for (const name of all) {
     const dir = await packageDir(name, projectDir);
     const { peerDependencies = {} } = dir === undefined ? {} : await readPackageJSON(dir);
-    for (const peer of Object.keys(peerDependencies)) all.add(peer);
+    for (const peer of Object.keys(peerDependencies ?? {})) all.add(peer);
   }
   return [...all];
 }
@@ -64,13 +64,19 @@ export async function toInstallBeside(issue: PackageIssue, projectDir: string): 
   return version ? `${issue.package}@${version}` : toInstall(issue);
 }
 
-/** The problem, on one line. */
-export function describeIssue({ package: name, askedBy, range, problem }: PackageIssue): string {
+/**
+ * The problem, on one line.
+ *
+ * @param isThere - The package is installed, and the game does not list it.
+ */
+export function describeIssue(issue: PackageIssue, isThere = false): string {
+  const { package: name, askedBy, range, problem } = issue;
   const asked = range ? `, ${askedBy} asks for ${range}` : "";
   if (problem.kind === "range") return `${name} is in version ${problem.installed}${asked}`;
   if (problem.kind === "copies") {
     const copies = problem.copies.map(({ version, dir }) => `${version} in ${dir}`).join(" and ");
     return `${name} has two copies, ${copies}${asked}`;
   }
-  return `${name} is not installed${asked}`;
+  const isUnlisted = problem.kind === "missing" && isThere;
+  return `${name} is not ${isUnlisted ? "listed in package.json" : "installed"}${asked}`;
 }

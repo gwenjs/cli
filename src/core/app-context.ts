@@ -45,21 +45,41 @@ export async function loadFrameworkContext(projectDir: string): Promise<GwenFram
   };
 }
 
+export interface LoadedProject {
+  readonly app: GwenApp;
+  /** Absent when `gwen.config.ts` does not load. */
+  readonly config?: ResolvedGwenConfig;
+  /** What stopped the load of the config, or of the modules. */
+  readonly error?: unknown;
+}
+
 /**
- * The modules of the project, from `GwenApp.modules`, and the error that stopped the load. A `setup`
- * that throws comes after the modules are known: a missing plugin is a common cause.
+ * Loads the project, and runs the `setup` of its modules. Never throws.
  *
  * @param options.fresh - Reads the config again. A process loads it once without this.
  */
-export async function loadProjectModules(
+export async function loadProject(
   projectDir: string,
   options: { readonly fresh?: boolean } = {},
-): Promise<{ modules: GwenApp["modules"]; error?: unknown }> {
+): Promise<LoadedProject> {
   const app = new GwenApp();
+  let config: ResolvedGwenConfig | undefined;
   try {
-    await app.setupModules(await resolveGwenConfig(projectDir, options), { root: projectDir });
-    return { modules: app.modules };
+    config = await resolveGwenConfig(projectDir, options);
+    await app.setupModules(config, { root: projectDir });
+    return { app, config };
   } catch (error: unknown) {
-    return { modules: app.modules, error };
+    return { app, ...(config && { config }), error };
   }
+}
+
+/**
+ * The modules of the project, from `GwenApp.modules`, and the error that stopped the load. A `setup`
+ * that throws comes after the modules are known: a missing plugin is a common cause.
+ */
+export async function loadProjectModules(
+  ...args: Parameters<typeof loadProject>
+): Promise<{ modules: GwenApp["modules"]; error?: unknown }> {
+  const { app, ...rest } = await loadProject(...args);
+  return { modules: app.modules, ...rest };
 }
