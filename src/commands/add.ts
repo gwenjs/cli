@@ -145,6 +145,26 @@ async function isInConfig(name: string): Promise<boolean> {
   return (await indexInConfig(name, process.cwd())) !== undefined;
 }
 
+/**
+ * Ends with an error when the config, read again after the write, does not have these modules.
+ *
+ * @param isSound - The config loaded before the write. Else its error is older, and is said already.
+ */
+async function checkConfig(names: readonly string[], isSound: boolean): Promise<void> {
+  try {
+    await resolveGwenConfig(process.cwd(), { fresh: true });
+  } catch (error: unknown) {
+    if (!isSound) return;
+    throw new Error(`The config does not load with it: ${parseError(error)}`, { cause: error });
+  }
+  const lost: string[] = [];
+  for (const name of names) {
+    const index = await indexInConfig(name, process.cwd(), { fresh: true });
+    if (index === undefined) lost.push(name);
+  }
+  if (lost.length > 0) throw new Error(`The code of the config removes ${lost.join(", ")}`);
+}
+
 /** Names each package that the install changed and that is not in `names`. */
 async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[]): Promise<void> {
   const after = await readCopies(process.cwd());
@@ -520,9 +540,16 @@ export const addCommand = defineCommand({
     const shown = isNew ? moduleName : added.join(", ");
     if (added.length > 0) logger.info(`Registering ${shown} in gwen.config.ts …`);
 
+    const isSound = await resolveGwenConfig(process.cwd(), { fresh: true }).then(
+      () => true,
+      () => false,
+    );
     try {
       // It writes at the start of the array: every provider ends up before the module.
-      await appendModuleToConfig(added, { moduleOptions });
+      await appendModuleToConfig(added, {
+        moduleOptions,
+        verify: () => checkConfig(added, isSound),
+      });
     } catch (error: unknown) {
       const lines =
         error instanceof ConfigWriteError
@@ -532,7 +559,10 @@ export const addCommand = defineCommand({
       stop(`${message}\n${installedState(installed)}${lines}`);
     }
 
-    logger.success(`✓ ${moduleName} ${isNew ? "installed and registered" : "is in the config"}.`);
+    const written = isSound
+      ? "installed and registered"
+      : "installed, and written in the config, which does not load: the game is not checked";
+    logger.success(`✓ ${moduleName} ${isNew ? written : "is in the config"}.`);
     const all = await withTheirNeeds([moduleName, ...providers], process.cwd());
     showChosen(neededBy(all, process.cwd()).chosen);
     showOptional(request, slots);
