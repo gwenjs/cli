@@ -44,6 +44,18 @@ export function toInstall({ package: name, range, problem }: PackageIssue): stri
   return version ? `${name}@${version}` : name;
 }
 
+/**
+ * The same for a plugin that a kit of the game brings: when the game does not list it and the kit has
+ * a copy, as pnpm installs it, the version of that copy.
+ */
+export async function toInstallBeside(issue: PackageIssue, projectDir: string): Promise<string> {
+  if (issue.problem.kind !== "missing") return toInstall(issue);
+  const kit = await packageDir(issue.askedBy, projectDir);
+  const dir = kit && (await packageDir(issue.package, kit));
+  const version = dir && (await readPackageJSON(dir)).version;
+  return version ? `${issue.package}@${version}` : toInstall(issue);
+}
+
 /** The problem, on one line. */
 export function describeIssue({ package: name, askedBy, range, problem }: PackageIssue): string {
   const asked = range ? `, ${askedBy} asks for ${range}` : "";
