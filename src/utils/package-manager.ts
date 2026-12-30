@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { gameFolders } from "@gwenjs/app/resolve";
 import { execa } from "execa";
+import { readPackageJSON } from "pkg-types";
 
 /** Supported package managers. */
 export type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
@@ -106,6 +107,33 @@ async function installFlags(pm: PackageManager, cwd: string): Promise<string[]> 
 async function isYarn1(cwd: string): Promise<boolean> {
   const { stdout } = await execa("yarn", ["--version"], { cwd });
   return stdout.startsWith("1.");
+}
+
+/**
+ * Its package manager installs the game alone: it has a lock file, and no root takes its packages. npm,
+ * bun and yarn 1 install in the root of a `package.json` whose `workspaces` list the game, also when the
+ * game has a lock file. pnpm and a yarn after 1 do not.
+ */
+export async function isApart(cwd: string): Promise<boolean> {
+  const lock = findLock(cwd);
+  if (lock === undefined || lock.isAbove) return false;
+  if (lock.manager === "pnpm" || !(await isInWorkspaces(cwd, lock.game))) return true;
+  // The machine can have no yarn.
+  return lock.manager === "yarn" && !(await isYarn1(cwd).catch(() => true));
+}
+
+/** The `package.json` of the root lists the game, `game` from there. */
+async function isInWorkspaces(cwd: string, game: string): Promise<boolean> {
+  const root = path.join(gameFolders(cwd).at(-1) ?? cwd, "package.json");
+  // For a file that is absent, `readPackageJSON` reads one above it.
+  if (game === "" || !fs.existsSync(root)) return false;
+  const { workspaces = [] } = await readPackageJSON(root).catch(() => ({ workspaces: [] }));
+  // yarn 1 and bun read `{ packages: [] }` too.
+  const patterns = Array.isArray(workspaces) ? workspaces : (workspaces.packages ?? []);
+  const lists = (pattern: string) =>
+    path.matchesGlob(game, path.posix.normalize(pattern).replace(/\/$/, ""));
+  const isOut = patterns.some((each) => each.startsWith("!") && lists(each.slice(1)));
+  return !isOut && patterns.some(lists);
 }
 
 const readText = (cwd: string, file: string) =>

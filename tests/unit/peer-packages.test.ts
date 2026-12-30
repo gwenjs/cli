@@ -35,6 +35,14 @@ describe("peerFolder", () => {
       locks: ["games/one/yarn.lock"],
     },
     {
+      what: "the game is apart, and the root installs it",
+      // yarn 1 installs in the root of a workspace that lists the game.
+      root: { workspaces: ["apps/*"], dependencies: PEER.peerDependencies },
+      own: PEER,
+      locks: ["games/one/yarn.lock"],
+      folder: "game",
+    },
+    {
       what: "the game is apart, below another package manager",
       root: PEER,
       own: {},
@@ -72,7 +80,7 @@ describe("peerFolder", () => {
     },
     { what: "none lists it", root: {}, own: {}, locks: AT_ROOT },
   ])("$what: $folder", async ({ root, own, locks, folder }) => {
-    const manifest = JSON.stringify({ ...root, workspaces: ["games/*"] });
+    const manifest = JSON.stringify({ workspaces: ["games/*"], ...root });
     await fs.writeFile(path.join(top, "package.json"), manifest);
     await fs.writeFile(path.join(game, "package.json"), JSON.stringify(own));
     for (const lock of locks) await fs.writeFile(path.join(top, lock), "");
