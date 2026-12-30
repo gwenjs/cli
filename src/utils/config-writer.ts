@@ -36,13 +36,15 @@ export interface ConfigWriterOptions {
 
 type ModuleOptions = Readonly<Record<string, string>>;
 
-/** The config cannot be written. `lines` is what to write in it by hand. */
+/** The config cannot be written. `lines` is what to write in it by hand, or to take out of it. */
 export class ConfigWriteError extends Error {
   override name = "ConfigWriteError";
   constructor(
     message: string,
     readonly lines: string,
     options?: ErrorOptions,
+    /** The lines are in the file, and its old text could not be put back. */
+    readonly isLeftChanged = false,
   ) {
     super(message, options);
   }
@@ -85,14 +87,25 @@ export async function appendModuleToConfig(
 
   const before = content ?? "";
   let text = before;
+  let isWritten = false;
   try {
     for (const name of missing) text = await withModule(text, name, moduleOptions);
-    if (text !== before) await replaceFile(configPath, text);
+    if (text !== before) {
+      await replaceFile(configPath, text);
+      isWritten = true;
+    }
     await options.verify?.();
   } catch (error: unknown) {
-    if (text !== before) await replaceFile(configPath, before).catch(() => undefined);
-    const lines = linesOf(asked, config, moduleOptions);
-    throw new ConfigWriteError(parseError(error), lines, { cause: error });
+    const because = { cause: error };
+    if (isWritten) {
+      await replaceFile(configPath, before).catch((failure: unknown) => {
+        const state = `${configPath} is changed, and its old text could not be put back`;
+        const reason = `${parseError(error)}\n${state}: ${parseError(failure)}`;
+        const lines = linesOf(missing, config, moduleOptions);
+        throw new ConfigWriteError(reason, lines, because, true);
+      });
+    }
+    throw new ConfigWriteError(parseError(error), linesOf(asked, config, moduleOptions), because);
   }
 }
 

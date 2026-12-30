@@ -551,12 +551,14 @@ export const addCommand = defineCommand({
         verify: () => checkConfig(added, isSound),
       });
     } catch (error: unknown) {
-      const lines =
-        error instanceof ConfigWriteError
-          ? `\nWrite these lines in your config:\n\n${error.lines}`
-          : "";
       const message = `Failed to register ${shown} in config: ${parseError(error)}`;
-      stop(`${message}\n${installedState(installed)}${lines}`);
+      if (!(error instanceof ConfigWriteError)) stop(`${message}\n${installedState(installed)}`);
+      const { isLeftChanged, lines } = error;
+      const state = isLeftChanged ? "The config is changed." : UNCHANGED;
+      const todo = isLeftChanged
+        ? "Take these lines out of it"
+        : "Write these lines in your config";
+      stop(`${message}\n${installedState(installed, state)}\n${todo}:\n\n${lines}`);
     }
 
     const written = isSound

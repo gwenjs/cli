@@ -13,8 +13,8 @@ export interface AddRequest {
 }
 
 export const UNCHANGED = "The config is unchanged.";
-export const installedState = (names: readonly string[]) =>
-  `Installed: ${[...new Set(names)].join(", ")}. ${UNCHANGED}`;
+export const installedState = (names: readonly string[], config = UNCHANGED) =>
+  `Installed: ${[...new Set(names)].join(", ")}. ${config}`;
 
 /** The command to type again, with `answer`, `--yes` or `--without camera`. */
 export const again = ({ module, dev }: AddRequest, answer: string) =>
