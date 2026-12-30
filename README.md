@@ -91,7 +91,7 @@ The package root exports what the `gwen` binary uses, for scripts and tests.
 | Logging and constants       | `logger`, `setLogLevel`, `LogLevelConfig`, `GLOBAL_ARGS`, `VERSION`, `PACKAGE_NAME`, `ExitCode`                                                                                           |
 | Package manager             | `detectPackageManager`, `runInstall`, `PackageManager`, `RunInstallOptions`                                                                                                               |
 | Results                     | `Result`, `ok`, `err`, `isOk`, `isErr`, `unwrap`, `map`, `mapErr`, `getOrElse`                                                                                                            |
-| Errors                      | `GwenCliError`, `ConfigError`, `BuildError`, `ValidationError`, `DevServerError`, `PrepareError`, `createError`                                                                           |
+| Errors                      | `GwenCliError`, `ConfigError`, `ConfigWriteError`, `BuildError`, `ValidationError`, `DevServerError`, `PrepareError`, `createError`                                                       |
 
 ## Development
 

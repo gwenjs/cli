@@ -51,10 +51,15 @@ import { parseError } from "../core/types/guards.js";
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
 import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
-import { appendModuleToConfig, readConfiguredModules } from "../utils/config-writer.js";
+import {
+  appendModuleToConfig,
+  ConfigWriteError,
+  readConfiguredModules,
+} from "../utils/config-writer.js";
 import { getModules, type GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
 import { ExitCode } from "../utils/constants.js";
+import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 
 /**
  * Decide which provider packages to install next to `entry`, and tell the user about the rest.
@@ -109,20 +114,6 @@ async function confirmProvider(consumer: string, service: string, provider: stri
 /** The game lists `name`, or its workspace does. */
 const isListed = (name: string) => readListedPackages(process.cwd()).has(name);
 const isOnDisk = async (name: string) => (await packageDir(name, process.cwd())) !== undefined;
-
-/** What the author typed. */
-interface AddRequest {
-  readonly module: string;
-  readonly dev: boolean;
-  readonly yes: boolean;
-}
-
-const UNCHANGED = "The config is unchanged.";
-
-function stop(message: string): never {
-  logger.error(`[GWEN:add] ${message}`);
-  process.exit(ExitCode.ERROR_UNKNOWN);
-}
 
 /** Names each package that the install changed and that is not in `names`. */
 async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[]): Promise<void> {
@@ -211,7 +202,7 @@ async function completeModules(modules: string[], request: AddRequest): Promise<
   const installed = new Set(modules);
   const tried = new Set<string>();
   for (;;) {
-    const state = `Installed: ${[...installed].join(", ")}. ${UNCHANGED}`;
+    const state = installedState([...installed]);
     const { missing, clashing } = neededBy(
       await withTheirNeeds(modules, process.cwd()),
       process.cwd(),
@@ -221,16 +212,26 @@ async function completeModules(modules: string[], request: AddRequest): Promise<
     if (needed.some((issue) => tried.has(toInstall(issue)))) {
       stop(`${state} These packages still do not go together:\n${describe(needed)}`);
     }
-    await acceptChanges(clashing, request, state);
-    const peers = await peersToName();
-    const named = needed.filter(
-      (issue) => issue.problem.kind !== "not-installed" || peers.has(issue.package),
-    );
-    const taken = needed.filter((issue) => !named.includes(issue)).map((issue) => issue.package);
-    await install(specs(named), request.dev, state, taken);
+    await installNeeded(needed, request, state);
     for (const issue of needed) tried.add(toInstall(issue));
     for (const issue of needed) installed.add(issue.package);
   }
+}
+
+/** Installs these packages. Asks first when a version of the game has to change. */
+async function installNeeded(
+  needed: readonly PackageIssue[],
+  request: AddRequest,
+  state: string,
+): Promise<void> {
+  const clashing = needed.filter((issue) => !isAbsent(issue));
+  await acceptChanges(clashing, request, state);
+  const peers = await peersToName();
+  const named = needed.filter(
+    (issue) => issue.problem.kind !== "not-installed" || peers.has(issue.package),
+  );
+  const taken = needed.filter((issue) => !named.includes(issue)).map((issue) => issue.package);
+  await install(specs(named), request.dev, state, taken);
 }
 
 /** What to install, once for each package: when two modules disagree, the next check says it. */
@@ -256,15 +257,15 @@ const describe = (issues: readonly PackageIssue[]) =>
 /** Asks before a version of the game changes. Outside a terminal, nothing is chosen for the author. */
 async function acceptChanges(
   clashing: readonly PackageIssue[],
-  { module, dev, yes }: AddRequest,
+  request: AddRequest,
   state: string,
 ): Promise<void> {
   if (clashing.length === 0) return;
   logger.warn(`[GWEN:add] A version of the game has to change:\n${describe(clashing)}`);
-  if (yes) return;
+  if (request.yes) return;
   const ask = () => consola.prompt("Change it?", { type: "confirm" });
   if (process.stdin.isTTY && (await ask()) === true) return;
-  stop(`${state} To accept, run "gwen add ${module}${dev ? " --dev" : ""} --yes".`);
+  stop(`${state} To accept, run ${again(request, "--yes")}.`);
 }
 
 /** Names the copies that the game chose, out of a range. They stay. */
@@ -317,7 +318,7 @@ async function loadModules(request: AddRequest) {
   }
   if (issue !== undefined || issues.some(({ askedBy }) => askedBy === module)) {
     const installed = await completeModules([module], request);
-    state = `Installed: ${installed.join(", ")}. ${UNCHANGED}`;
+    state = installedState(installed);
     game = await loadProjectModules(process.cwd());
   }
   // The game does not say who brings `module`: the config must not get what a kit brings.
@@ -424,19 +425,20 @@ export const addCommand = defineCommand({
       if (await isOnDisk(name)) continue;
       stop(`node_modules has no "${name}" after the install. ${UNCHANGED}`);
     }
-    await completeModules([moduleName, ...providers], request);
+    const installed = await completeModules([moduleName, ...providers], request);
 
     logger.info(`Registering ${moduleName} in gwen.config.ts …`);
 
     try {
-      // `appendModuleToConfig` writes at the start of the array: the consumer first, then each
-      // provider, so every provider ends up listed before the module that requires it.
-      await appendModuleToConfig(moduleName);
-      for (const provider of providers) await appendModuleToConfig(provider);
+      // It writes at the start of the array: every provider ends up before the module.
+      await appendModuleToConfig([moduleName, ...providers]);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      logger.error(`[GWEN:add] Failed to register ${moduleName} in config: ${message}`);
-      process.exit(ExitCode.ERROR_UNKNOWN);
+      const lines =
+        error instanceof ConfigWriteError
+          ? `\nWrite these lines in your config:\n\n${error.lines}`
+          : "";
+      const message = `Failed to register ${moduleName} in config: ${parseError(error)}`;
+      stop(`${message}\n${installedState(installed)}${lines}`);
     }
 
     logger.success(`✓ ${moduleName} installed and registered.`);
