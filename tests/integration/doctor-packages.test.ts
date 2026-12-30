@@ -66,6 +66,8 @@ const list = (...names: string[]) =>
 
 let registry: string;
 let game: string;
+/** What the tests with a real package manager leave: a folder, a registry. */
+let leftovers: (() => Promise<void>)[] = [];
 
 beforeEach(async () => {
   registry = await useRegistry({ modules: [] });
@@ -75,6 +77,8 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await releaseRegistry(registry);
   await fs.rm(game, { recursive: true, force: true });
+  for (const clean of leftovers) await clean();
+  leftovers = [];
 });
 
 const doctor = async () => {
@@ -274,75 +278,127 @@ export default wrap([kit()]);`,
   });
 });
 
+const run = promisify(execFile);
+
+/** Makes `game`, installs it with `manager`, and gives the folder of its caches. */
+async function install(manager: string, packages: FixturePackage[], files: Record<string, string>) {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-doctor-"));
+  leftovers.push(() => fs.rm(work, { recursive: true, force: true }));
+  await fs.mkdir(GENERATED, { recursive: true });
+  game = await fs.mkdtemp(path.join(GENERATED, "doctor-"));
+  const npm = await serveNpmPackage(work, ...packages);
+  leftovers.push(() => npm.close());
+  const caches = {
+    npm_config_cache: "npm",
+    npm_config_store_dir: "pnpm",
+    npm_config_cache_dir: "pnpm-cache",
+    YARN_CACHE_FOLDER: "yarn",
+    BUN_INSTALL_CACHE_DIR: "bun",
+  };
+  for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
+  vi.stubEnv("PATH", machinePath());
+  // Without these, npm asks the public registry.
+  vi.stubEnv("npm_config_audit", "false");
+  vi.stubEnv("npm_config_update_notifier", "false");
+  const workspace = "packages: ['packages/*']\nautoInstallPeers: false\n";
+  const all = {
+    ".npmrc": `@me:registry=${npm.url}\n`,
+    ...(manager === "pnpm" ? { "pnpm-workspace.yaml": workspace } : {}),
+    ...files,
+  };
+  for (const [name, text] of Object.entries(all)) {
+    await fs.mkdir(path.dirname(path.join(game, name)), { recursive: true });
+    await fs.writeFile(path.join(game, name), text);
+  }
+  // The game of an author who made npm accept it.
+  const env = { ...process.env, npm_config_legacy_peer_deps: "true" };
+  await run(manager, ["install"], { cwd: game, env });
+  await assertNoLinkOut(game);
+}
+
+const commandsOf = (said: string) =>
+  [...said.matchAll(/^ {6}(\S.*)$/gm)].map(([, command]) => command);
+
 describe("the commands of gwen doctor", { timeout: 90_000 }, () => {
-  it.each(["npm", "pnpm", "yarn", "bun"])("repair the game with %s", async (manager) => {
+  const MANAGERS = ["npm", "pnpm", "yarn", "bun"];
+
+  it.each(MANAGERS)("repair the game with %s", async (manager) => {
     if (isAbsent(manager)) return;
-    const work = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-doctor-"));
-    await fs.mkdir(GENERATED, { recursive: true });
-    game = await fs.mkdtemp(path.join(GENERATED, "doctor-"));
     const own = { dependencies: { "@me/two": "1.0.0" } };
-    const npm = await serveNpmPackage(
-      work,
+    const packages = [
       ...[PAD, PAD_2, KIT, pack("@me/two"), pack("@me/two", {}, {}, "1.1.0")],
       ...[pack("@me/twin", { "@me/two": "^1.0.0" }, own), pack("@me/gone")],
       ...[pack("@me/late", { "@me/miss": "^1.0.0", "@me/lost": "^1.0.0" })],
       ...[pack("@me/miss"), pack("@me/lost")],
-    );
-    const caches = {
-      npm_config_cache: "npm",
-      npm_config_store_dir: "pnpm",
-      npm_config_cache_dir: "pnpm-cache",
-      YARN_CACHE_FOLDER: "yarn",
-      BUN_INSTALL_CACHE_DIR: "bun",
-    };
-    for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
-    vi.stubEnv("PATH", machinePath());
-    // Without these, npm asks the public registry.
-    vi.stubEnv("npm_config_audit", "false");
-    vi.stubEnv("npm_config_update_notifier", "false");
+    ];
     const modules = { "@me/kit": "1.0.0", "@me/late": "1.0.0", "@me/twin": "1.0.0" };
     // Out of range, in two copies, listed and then gone. The late kit misses one that is not listed.
     const plugins = { "@me/pad": "2.0.0", "@me/two": "1.1.0", "@me/lost": "1.0.0" };
-    const files = {
-      "package.json": JSON.stringify({
-        type: "module",
-        private: true,
-        dependencies: { ...modules, ...plugins },
-      }),
-      ".npmrc": `@me:registry=${npm.url}\n`,
+    const dependencies = { ...modules, ...plugins };
+    await install(manager, packages, {
+      "package.json": JSON.stringify({ type: "module", private: true, dependencies }),
       "gwen.config.ts": list(...Object.keys(modules), "@me/gone"),
-      ...(manager === "pnpm" ? { "pnpm-workspace.yaml": "autoInstallPeers: false\n" } : {}),
-    };
-    try {
-      await Promise.all(
-        Object.entries(files).map(([name, text]) => fs.writeFile(path.join(game, name), text)),
-      );
-      const run = promisify(execFile);
-      // The game of an author who made npm accept it.
-      const env = { ...process.env, npm_config_legacy_peer_deps: "true" };
-      await run(manager, ["install"], { cwd: game, env });
-      await assertNoLinkOut(game);
-      await fs.rm(path.join(game, "node_modules/@me/miss"), { recursive: true, force: true });
-      await fs.rm(path.join(game, "node_modules/@me/lost"), { recursive: true });
+    });
+    await fs.rm(path.join(game, "node_modules/@me/miss"), { recursive: true, force: true });
+    await fs.rm(path.join(game, "node_modules/@me/lost"), { recursive: true });
 
-      const before = await doctor();
-      const commands = [...before.said.matchAll(/^ {6}(\S.*)$/gm)].map(([, command]) => command);
-      expect(before.code).toBe(1);
-      expect(commands).toHaveLength(3);
-      // The two others give the copy of the game to the kit.
-      if (manager === "npm" || manager === "bun") expect(before.said).toContain("two copies");
+    const before = await doctor();
+    const commands = commandsOf(before.said);
+    expect(before.code).toBe(1);
+    expect(commands).toHaveLength(3);
+    // The two others give the copy of the game to the kit.
+    if (manager === "npm" || manager === "bun") expect(before.said).toContain("two copies");
 
-      for (const command of commands) {
-        const added = /^gwen add (.+)$/.exec(command)?.[1];
-        if (added === undefined) await run("sh", ["-c", command], { cwd: game });
-        else await runGwen(game, "add", added, "--yes");
-      }
-      const after = await doctor();
-      expect(after.said).toContain(`${PASSED}8 module(s) checked`);
-      expect(after.code).toBe(0);
-    } finally {
-      await npm.close();
-      await fs.rm(work, { recursive: true, force: true });
+    for (const command of commands) {
+      const added = /^gwen add (.+)$/.exec(command)?.[1];
+      if (added === undefined) await run("sh", ["-c", command], { cwd: game });
+      else await runGwen(game, "add", added, "--yes");
     }
+    const after = await doctor();
+    expect(after.said).toContain(`${PASSED}8 module(s) checked`);
+    expect(after.code).toBe(0);
+  });
+
+  const inBoth = MANAGERS.flatMap((manager) => [
+    { manager, by: "the workspace", own: false },
+    { manager, by: "the workspace and the game", own: true },
+  ]);
+  it.each(inBoth)("repair, with $manager, a plugin listed by $by", async ({ manager, own }) => {
+    if (isAbsent(manager)) return;
+    const files = (pad: string) => ({
+      "package.json": JSON.stringify({
+        ...{ name: "root", private: true, workspaces: ["packages/*"] },
+        dependencies: { "@me/kit": "1.0.0", "@me/pad": pad },
+      }),
+      "packages/game/package.json": JSON.stringify({
+        ...{ name: "game", version: "1.0.0", type: "module" },
+        dependencies: own ? { "@me/pad": pad } : {},
+      }),
+    });
+    const config = { "packages/game/gwen.config.ts": list("@me/kit") };
+    await install(manager, [PAD, PAD_2, KIT], { ...files("2.0.0"), ...config });
+    const root = await fs.realpath(game);
+    const cwd = path.join(root, "packages/game");
+    const before = await runGwen(cwd, "doctor");
+    const named = [...(own ? [`${cwd}/package.json`] : []), `${root}/package.json`];
+    expect(before.error).toContain(
+      `@me/kit asks for ^1.0.0. Write version "^1.0.0" of @me/pad in ${named.join(" and in ")} first\n`,
+    );
+
+    for (const [name, text] of Object.entries(files("^1.0.0"))) {
+      await fs.writeFile(path.join(root, name), text);
+    }
+    const commands = commandsOf(before.error);
+    expect(commands).toEqual([expect.not.stringContaining("@me/pad")]);
+    await run("sh", ["-c", commands[0]], { cwd });
+    const after = await runGwen(cwd, "doctor");
+    expect(after.out).toContain(`${PASSED}2 module(s) checked`);
+    expect(after.code).toBe(0);
+
+    for (const folder of [root, cwd]) {
+      await fs.rm(path.join(folder, "node_modules/@me/pad"), { recursive: true, force: true });
+    }
+    const gone = await runGwen(cwd, "doctor");
+    expect(gone.error).toContain("@me/pad is not installed, @me/kit asks for ^1.0.0\n");
   });
 });
