@@ -1,0 +1,184 @@
+/** The optional slots of a kit, as `gwen add` reads them. Real: the kits, and the reader of gwen. */
+
+import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  isWithin,
+  optionsWithout,
+  readSlots,
+  type OptionalSlot,
+} from "../../src/core/optional-slots.js";
+import { writePackage } from "../npm-registry.js";
+import { KIT, optionalPackages } from "../optional-kits.js";
+
+const GENERATED = fileURLToPath(new URL("../.generated/add", import.meta.url));
+
+let game: string;
+
+beforeEach(async () => {
+  await fs.mkdir(GENERATED, { recursive: true });
+  game = await fs.mkdtemp(path.join(GENERATED, "slots-"));
+  await install();
+  await config("export default { modules: [] };\n");
+});
+
+afterEach(() => fs.rm(game, { recursive: true, force: true }));
+
+const config = (text: string) => fs.writeFile(path.join(game, "gwen.config.ts"), text);
+/** Gives the game these packages alone, in the first version of the fixtures. */
+async function install(...names: string[]): Promise<void> {
+  for (const name of names) {
+    const found = optionalPackages.find((each) => each.name === name);
+    if (found === undefined) throw new Error(`no ${name}`);
+    await writePackage(path.join(game, "node_modules", name), found);
+  }
+  const dependencies = Object.fromEntries(names.map((name) => [name, "^1.0.0"]));
+  const manifest = JSON.stringify({ type: "module", dependencies });
+  await fs.writeFile(path.join(game, "package.json"), manifest);
+}
+const read = async (kit: string, left: OptionalSlot[] = []) =>
+  (await readSlots(kit, game, left)).slots;
+const states = (slots: readonly OptionalSlot[]) =>
+  Object.fromEntries(slots.map(({ name, state }) => [name, state]));
+const named = (slots: readonly OptionalSlot[], ...names: string[]) =>
+  slots.filter(({ name }) => names.includes(name));
+
+describe("readSlots", () => {
+  it("gives the slots that are on, and what the others miss", async () => {
+    await install(KIT, "@me/pad", "@me/camera");
+
+    const { slots, listedAt } = await readSlots(KIT, game, []);
+
+    expect(listedAt).toBeUndefined();
+    expect(slots).toMatchObject([
+      { name: "camera", package: "@me/camera", state: "on", problem: undefined },
+      { name: "sound", package: "@me/sound", state: "missing", issue: { askedBy: KIT } },
+    ]);
+    expect(slots[1]?.problem).toContain("@me/sound is not installed");
+  });
+
+  it("turns off the slots that are left out, in the kit that holds them", async () => {
+    await install("@me/world", KIT, "@me/pad", "@me/camera", "@me/sound");
+    const before = await read("@me/world");
+    expect(states(before)).toEqual({ "my-kit": "on", "my-kit.camera": "on", "my-kit.sound": "on" });
+
+    const camera = named(before, "my-kit.camera");
+    expect(states(await read("@me/world", camera))).toMatchObject({
+      "my-kit.camera": "off",
+      "my-kit.sound": "on",
+    });
+    expect(states(await read("@me/world", named(before, "my-kit")))).toEqual({ "my-kit": "off" });
+  });
+
+  it("a kit that comes by two slots: its slots move, and keep their id", async () => {
+    await install("@me/diamond", KIT, "@me/diver", "@me/pad", "@me/camera", "@me/sound");
+    const before = await read("@me/diamond");
+
+    const after = await read("@me/diamond", named(before, "a"));
+
+    const [camera] = named(before, "a.camera");
+    const [moved] = named(after, "b.kit.camera");
+    expect(camera).toBeDefined();
+    expect(moved?.id).toBe(camera?.id);
+    expect(moved?.at).not.toBe(camera?.at);
+  });
+
+  it("two kits with a slot of the same name: each slot has its id", async () => {
+    await install("@me/pair", KIT, "@me/pad");
+
+    const slots = await read("@me/pair");
+
+    expect(slots.map(({ name }) => name)).toEqual(["camera", "kit", "kit.camera", "kit.sound"]);
+    expect(new Set(slots.map(({ id }) => id)).size).toBe(4);
+  });
+
+  it("a kit of the config: reads the call of the author, and gives its index", async () => {
+    await install(KIT, "@me/pad", "@me/base", "@me/sound");
+    await config(
+      `import base from "@me/base/module";\nimport platformer from "${KIT}/module";\n` +
+        "export default { modules: [base(), platformer({ modules: { camera: false } })] };\n",
+    );
+
+    const { slots, listedAt } = await readSlots(KIT, game, []);
+
+    expect(listedAt).toBe(1);
+    expect(states(slots)).toEqual({ camera: "off", sound: "on" });
+  });
+
+  it("another kit misses the same package: gives what this kit asks for", async () => {
+    await install("@me/film", KIT, "@me/pad");
+    await config('import film from "@me/film/module";\nexport default { modules: [film()] };\n');
+
+    const [camera] = named(await read(KIT), "camera");
+
+    expect(camera?.issue).toMatchObject({ package: "@me/camera", askedBy: KIT });
+    expect(camera?.problem).toContain("^1.0.0");
+  });
+
+  it("the module of a slot throws: says why", async () => {
+    await install(KIT, "@me/pad", "@me/camera", "@me/sound");
+    const file = path.join(game, "node_modules/@me/camera/module.js");
+    await fs.writeFile(file, 'throw new Error("no lens");');
+
+    const [camera] = named(await read(KIT), "camera");
+
+    expect(camera?.problem).toContain("no lens");
+  });
+
+  it("the kit is in the node_modules of a folder above", async () => {
+    await install(KIT, "@me/pad", "@me/camera", "@me/sound");
+    const inner = path.join(game, "games/one");
+    await fs.mkdir(inner, { recursive: true });
+    for (const file of ["package.json", "gwen.config.ts"]) {
+      await fs.copyFile(path.join(game, file), path.join(inner, file));
+    }
+
+    expect(states((await readSlots(KIT, inner, [])).slots)).toEqual({ camera: "on", sound: "on" });
+  });
+
+  it("a package whose module entry is no module value has no slot", async () => {
+    await install("@me/base");
+    await fs.writeFile(path.join(game, "node_modules/@me/base/module.js"), "export default {};");
+
+    expect(await read("@me/base")).toEqual([]);
+  });
+
+  it("throws when the package is not there", async () => {
+    await expect(read("@me/nothing")).rejects.toThrow("@me/nothing");
+  });
+
+  it("throws when the config does not load", async () => {
+    await install("@me/pad");
+    await config("nope();");
+
+    await expect(read("@me/pad")).rejects.toThrow("nope is not defined");
+  });
+});
+
+describe("optionsWithout", () => {
+  it("writes each slot in the kit that holds it, with quotes when the name needs them", async () => {
+    await install("@me/world", KIT, "@me/pad");
+    const slots = await read("@me/world");
+
+    expect(optionsWithout([])).toBe("");
+    expect(optionsWithout(named(slots, "my-kit.camera", "my-kit.sound"))).toBe(
+      '{ modules: { "my-kit": { modules: { camera: false, sound: false } } } }',
+    );
+    expect(optionsWithout(slots)).toBe('{ modules: { "my-kit": false } }');
+  });
+});
+
+describe("isWithin", () => {
+  it("takes the slot and what it holds, not a slot whose name starts with its name", async () => {
+    await install("@me/dots", "@me/world", KIT, "@me/pad");
+    const [a, ab] = await read("@me/dots");
+    const [kit, camera] = await read("@me/world");
+    if (!a || !ab || !kit || !camera) throw new Error("a slot is not there");
+
+    expect([a.name, ab.name, camera.name]).toEqual(["a", "a.b", "my-kit.camera"]);
+    expect([isWithin(a, a), isWithin(ab, a)]).toEqual([true, false]);
+    expect([isWithin(camera, kit), isWithin(kit, camera)]).toEqual([true, false]);
+  });
+});
