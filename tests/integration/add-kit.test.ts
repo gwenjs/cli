@@ -65,6 +65,7 @@ beforeEach(async () => {
       peerDependencies: { "@me/pad": RANGE, "@me/sound": "^1.0.0" },
       peerDependenciesMeta: { "@me/sound": { optional: true } },
     }),
+    plugin("@me/duo", "1.0.0", { peerDependencies: { "@me/pad": RANGE, "@me/wide": "^1.0.0" } }),
     plugin("@me/world", "1.0.0", { peerDependencies: { "@me/pad": RANGE } }),
     plugin("@me/adventure", "1.0.0", { peerDependencies: { "@me/world": "^1.0.0" } }),
     plugin("@me/stuck", "1.0.0", { peerDependencies: { "@me/gone": "^1.0.0" } }),
@@ -183,6 +184,48 @@ for (const manager of MANAGERS) {
         expect(npm.requests).toEqual([]);
         expect(await read("package.json")).toBe(manifest);
         expect(await read("gwen.config.ts")).toBe(config);
+      });
+
+      it.each([
+        { adds: KIT, own: { [KIT]: "1.0.0", "@me/pad": "~1.0.0" }, gone: "@me/pad" },
+        { adds: "@me/pad", own: { "@me/pad": "~1.0.0" }, gone: "@me/pad" },
+        { adds: KIT, own: { [KIT]: "latest", "@me/pad": "~1.0.0" }, gone: KIT },
+      ])("$gone is listed and its folder is gone: $adds gives it back", async (each) => {
+        await start(manager, each.own);
+        await fs.rm(path.join(game, "node_modules", each.gone), { recursive: true });
+
+        const { code } = await add(each.adds);
+
+        expect(await versionOf(each.gone)).toBe("1.0.0");
+        expect(await listed()).toEqual({ "@me/base": "1.0.0", ...each.own });
+        expect(code).toBe(0);
+      });
+
+      it("a listed package has a broken package.json: adds the kit", async () => {
+        await start(manager, { "@me/schema": "1.0.0" });
+        const broken = path.join(game, "node_modules/@me/schema/package.json");
+        await fs.rm(broken); // pnpm shares the file with its store.
+        await fs.writeFile(broken, "{");
+
+        const { code } = await add(KIT);
+
+        expect(await read("gwen.config.ts")).toContain("platformer()");
+        expect(code).toBe(0);
+      });
+
+      it("a version that the author changed: the warning blames only the manager", async () => {
+        await start(manager, { "@me/wide": "1.0.0" });
+        const manifest = await read("package.json");
+        const changed = manifest.replace('"@me/wide":"1.0.0"', '"@me/wide":"2.0.0"');
+        await fs.writeFile(path.join(game, "package.json"), changed);
+
+        const { code, said } = await add(KIT);
+
+        expect(await versionOf("@me/wide")).toBe("2.0.0");
+        expect(said).toContain(
+          `${manager} changed @me/wide, which gwen add did not ask for: it was 1.0.0`,
+        );
+        expect(code).toBe(0);
       });
 
       it("changes a version of the game only with --yes", async () => {
@@ -331,7 +374,7 @@ describe(
 
         const after = await packageDir("@me/pad", game);
         expect(said).toContain(
-          `[warn] [GWEN:add] ${manager} changed @me/pad, which nothing asked to change: ` +
+          `[warn] [GWEN:add] ${manager} changed @me/pad, which gwen add did not ask for: ` +
             `it was ${version} in ${before}, it is 1.1.0 in ${after}.`,
         );
         expect(await listed()).toMatchObject(own);
@@ -349,9 +392,36 @@ describe(
 
         expect(code).toBe(0);
         expect(await versionOf("@me/pad")).toBe("1.1.0");
-        expect(said).not.toContain("nothing asked to change");
+        expect(said).not.toContain("did not ask for");
       },
     );
+
+    it("a folder and a version, with npm, that refuses the kit: does not advise --yes", async () => {
+      await writePad();
+      await start("npm", { "@me/pad": "file:./pad", "@me/wide": "2.0.0" });
+
+      const { code, said } = await add("@me/duo");
+
+      expect(said).toContain("The game chose this copy");
+      expect(said).toContain("Failed to install @me/duo");
+      expect(said).not.toContain("--yes");
+      expect(code).toBe(1);
+      expect(await read("gwen.config.ts")).toBe(CONFIG);
+    });
+
+    it("a tag and a version, with npm, that refuses the kit: --yes changes the version", async () => {
+      await start("npm", { "@me/pad": "integration", "@me/wide": "2.0.0" });
+
+      const { said } = await add("@me/duo");
+      const { code } = await add("@me/duo", "--yes");
+
+      expect(said).toContain("@me/wide is in version 2.0.0, @me/duo asks for ^1.0.0");
+      expect(said).toContain('"gwen add @me/duo --yes"');
+      expect(said).not.toContain("The game chose this copy"); // npm changes a tag.
+      expect(await versionOf("@me/wide")).toBe("1.0.0");
+      expect(await listed()).toMatchObject({ "@me/pad": "integration" });
+      expect(code).toBe(0);
+    });
 
     it.each([[], ["--yes"]])(
       "a folder, with npm, that refuses the kit: says why (%s)",

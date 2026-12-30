@@ -156,11 +156,11 @@ describe("gwen add of a kit, at a terminal", () => {
     await gameWithKit("^1.0.0");
     await pad("1.0.0");
     await fs.rm(path.join(game, "node_modules/@me/kit"), { recursive: true });
-    vi.mocked(runInstall).mockImplementationOnce((names) => fakeInstall(names));
+    vi.mocked(runInstall).mockImplementationOnce(() => fakeInstall(["@me/kit"]));
 
     expect(await add()).toBe("exit 0");
 
-    expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/kit"], { dev: false }]]);
+    expect(vi.mocked(runInstall).mock.calls).toEqual([[[], { dev: false }]]);
   });
 
   it("stops when the kit keeps its own copy, and names the two", async () => {
@@ -201,6 +201,16 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@^1.0.0"], { dev: false }]]);
     expect(said).toContain("@me/pad is not installed, @me/kit asks for ^1.0.0");
     expect(await config()).toBe(CONFIG);
+  });
+
+  it("stops when the install did not give a package that the game lists", async () => {
+    await gameWithKit("~1.2.0");
+    vi.mocked(runInstall).mockResolvedValueOnce().mockRejectedValue(new Error("a second install"));
+
+    expect(await add()).toBe("exit 1");
+
+    expect(runInstall).toHaveBeenCalledTimes(1);
+    expect(said).toContain("These packages still do not go together");
   });
 
   it("stops when the module is not on the disk after its install", async () => {

@@ -143,17 +143,19 @@ describe("runInstall", () => {
   it.each([
     { pm: "npm", lock: "package-lock.json", args: ["install"] },
     { pm: "pnpm", lock: "pnpm-lock.yaml", args: ["install", "--no-frozen-lockfile"] },
-    { pm: "yarn", lock: "yarn.lock", args: ["install"] },
+    // Without the flag, yarn 1 does not see that a folder of `node_modules` is gone. yarn 4 refuses it.
+    { pm: "yarn", version: "1.22.22", lock: "yarn.lock", args: ["install", "--check-files"] },
+    { pm: "yarn", version: "4.19.0", lock: "yarn.lock", args: ["install"] },
     { pm: "bun", lock: "bun.lock", args: ["install"] },
   ])(
-    "with no package, $pm installs what the game lists, dev or not",
-    async ({ pm, lock, args }) => {
+    "with no package, $pm $version installs what the game lists, dev or not",
+    async ({ pm, version, lock, args }) => {
       await fs.writeFile(path.join(tmpDir, lock), "", "utf8");
-      const execaMock = vi.fn().mockResolvedValue(undefined);
+      const execaMock = vi.fn().mockResolvedValue({ stdout: version });
       vi.doMock("execa", () => ({ execa: execaMock }));
       const { runInstall } = await import("../../src/utils/package-manager.js");
       await runInstall([], { dev: true, cwd: tmpDir });
-      expect(execaMock.mock.calls).toEqual([[pm, args, { cwd: tmpDir, stdio: "inherit" }]]);
+      expect(execaMock).toHaveBeenLastCalledWith(pm, args, { cwd: tmpDir, stdio: "inherit" });
     },
   );
 
