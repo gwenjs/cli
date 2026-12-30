@@ -59,6 +59,8 @@ Installing @gwenjs/physics2d@^1.0.0, @gwenjs/input@^0.2.0 …
 - Les paquets vont dans le `package.json` du jeu, dans les plages que le kit demande. Seul le kit va dans `gwen.config.ts`.
 - **Un paquet du jeu qui ne va pas avec le kit**, hors de sa plage ou en deux copies : la commande demande avant de changer la version. `--yes` accepte. Hors terminal, sans `--yes`, elle s'arrête avec le code de sortie 1.
 - npm refuse alors le kit lui-même, et affiche `ERESOLVE`. La commande pose alors la même question, et installe ensemble le kit et la nouvelle version.
+- **Une copie que le jeu a choisie lui-même**, par un chemin, une adresse, `workspace:`, un tag ou un override, reste telle quelle, même avec `--yes`. Si elle est hors de la plage du kit, une ligne le dit, et le build l'accepte. npm refuse le kit pour un chemin ou une adresse : la commande dit alors pourquoi, et s'arrête.
+- Un paquet que le jeu liste et n'a pas est installé comme le jeu le liste.
 - **Un paquet optionnel** n'est pas installé. La commande montre la ligne qui l'ajoute.
 - `gwen.config.ts` est écrit en dernier. Si une installation échoue, la config ne change pas, et la commande dit ce qui est installé. Rien n'est retiré.
 - Les paquets dont ces paquets ont besoin sont installés aussi. Si deux d'entre eux demandent des versions qui ne vont pas ensemble, la commande s'arrête.

@@ -7,7 +7,9 @@ import { packageDir } from "./brought-module.js";
 export interface NeededPackages {
   /** Needed, and not installed. */
   readonly missing: readonly PackageIssue[];
-  /** Installed by the game in a version that does not go with the module. */
+  /** Installed by the game in a version that does not go with the module, and the game chose it. */
+  readonly chosen: readonly PackageIssue[];
+  /** The same, and nothing says that the game wants this one. */
   readonly clashing: readonly PackageIssue[];
   /** Not installed, and the module works without them. */
   readonly optional: readonly PackageIssue[];
@@ -18,7 +20,8 @@ export function neededBy(modules: readonly string[], projectDir: string): Needed
   const absent = issues.filter(isAbsent);
   return {
     missing: absent.filter(({ optional }) => !optional),
-    clashing: issues.filter((issue) => !isAbsent(issue)),
+    chosen: issues.filter(isChosen),
+    clashing: issues.filter((issue) => !isAbsent(issue) && !isChosen(issue)),
     optional: absent.filter(({ optional }) => optional),
   };
 }
@@ -36,6 +39,11 @@ export async function withTheirNeeds(modules: string[], projectDir: string): Pro
 
 export function isAbsent({ problem }: PackageIssue): boolean {
   return problem.kind === "missing" || problem.kind === "not-installed";
+}
+
+/** The game named that copy itself: a path, an address, a tag, an override. It is no error. */
+export function isChosen({ problem }: PackageIssue): boolean {
+  return problem.kind === "range" && problem.chosen === true;
 }
 
 /** What to give to the package manager: what the game lists already, else the range of the module. */

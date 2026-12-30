@@ -68,6 +68,8 @@ export interface RunInstallOptions {
  * - yarn: `yarn add [--dev] <packages>`
  * - bun:  `bun add [--dev] <packages>`
  *
+ * With no package: `<manager> install`, which takes what the game lists.
+ *
  * @param packages - List of package names to install.
  * @param options  - Optional install flags and cwd override.
  */
@@ -92,8 +94,8 @@ export async function runInstall(
     bun: "add",
   };
 
-  const args = [addSubCommand[pm], ...packages];
-  if (dev) args.push(devFlag[pm]);
+  const args = packages.length === 0 ? ["install"] : [addSubCommand[pm], ...packages];
+  if (dev && packages.length > 0) args.push(devFlag[pm]);
 
   await execa(pm, args, { cwd, stdio: "inherit" });
 }

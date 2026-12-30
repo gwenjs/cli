@@ -38,6 +38,7 @@ import { bringersOf, packageDir, versionInUse, type Bringer } from "../core/brou
 import {
   describeIssue,
   isAbsent,
+  isChosen,
   neededBy,
   toInstall,
   toInstallBeside,
@@ -123,12 +124,13 @@ function stop(message: string): never {
 
 /** Runs the package manager. Gives its error, when it has one. */
 async function tryInstall(names: string[], dev: boolean): Promise<string | undefined> {
-  logger.info(`Installing ${names.join(", ")} …`);
+  const what = names.length === 0 ? "what the game lists" : names.join(", ");
+  logger.info(`Installing ${what} …`);
   try {
     await runInstall(names, { dev });
     return undefined;
   } catch (error: unknown) {
-    return `Failed to install ${names.join(", ")}: ${parseError(error)}`;
+    return `Failed to install ${what}: ${parseError(error)}`;
   }
 }
 
@@ -144,7 +146,9 @@ async function installModules(names: string[], request: AddRequest): Promise<voi
   if (failure === undefined) return;
   const asked = detectPackageManager() === "npm" ? names : [];
   const refusals = asked.map((name) => npmRefusals(name, process.cwd()));
-  const clashing = (await Promise.all(refusals).catch(() => [])).flat();
+  const issues = (await Promise.all(refusals).catch(() => [])).flat();
+  showChosen(issues.filter(isChosen));
+  const clashing = issues.filter((issue) => !isChosen(issue));
   if (clashing.length === 0) stop(`${failure}\n${UNCHANGED}`);
   await acceptChanges(clashing, request, `Nothing is installed. ${UNCHANGED}`);
   await install([...names, ...specs(clashing)], request.dev);
@@ -171,16 +175,22 @@ async function completeModules(modules: string[], request: AddRequest): Promise<
       stop(`${state} These packages still do not go together:\n${describe(needed)}`);
     }
     await acceptChanges(clashing, request, state);
-    const wanted = specs(needed);
-    await install(wanted, request.dev, state);
-    for (const spec of wanted) tried.add(spec);
+    await install(specs(needed), request.dev, state);
+    for (const issue of needed) tried.add(toInstall(issue));
     for (const issue of needed) installed.add(issue.package);
   }
 }
 
-/** What to install, once for each package: when two modules disagree, the next check says it. */
+/**
+ * What to install, once for each package: when two modules disagree, the next check says it. An
+ * install takes what the game lists too. To name it would change how the game lists it.
+ */
 const specs = (issues: readonly PackageIssue[]) => [
-  ...new Map(issues.map((issue) => [issue.package, toInstall(issue)])).values(),
+  ...new Map(
+    issues
+      .filter(({ problem }) => problem.kind !== "not-installed")
+      .map((issue) => [issue.package, toInstall(issue)]),
+  ).values(),
 ];
 const describe = (issues: readonly PackageIssue[]) =>
   issues.map((issue) => `  ${describeIssue(issue)}`).join("\n");
@@ -197,6 +207,13 @@ async function acceptChanges(
   const ask = () => consola.prompt("Change it?", { type: "confirm" });
   if (process.stdin.isTTY && (await ask()) === true) return;
   stop(`${state} To accept, run "gwen add ${module}${dev ? " --dev" : ""} --yes".`);
+}
+
+/** Names the copies that the game chose, out of a range. They stay. */
+function showChosen(issues: readonly PackageIssue[]): void {
+  for (const issue of issues) {
+    logger.info(`${describeIssue(issue)}. The game chose this copy: it stays as it is.`);
+  }
 }
 
 /** Names the packages that `module` works without, with the command that adds each one. */
@@ -234,7 +251,8 @@ async function loadModules(request: AddRequest) {
   const issue = issues.find((each) => each.package === module);
   if (issue !== undefined) {
     if (!isAbsent(issue)) await acceptChanges([issue], request, UNCHANGED);
-    await installModules([await toInstallBeside(issue, process.cwd())], request);
+    const isMissing = issue.problem.kind !== "not-installed";
+    await installModules(isMissing ? [await toInstallBeside(issue, process.cwd())] : [], request);
   }
   if (issue !== undefined || issues.some(({ askedBy }) => askedBy === module)) {
     const installed = await completeModules([module], request);
@@ -361,6 +379,8 @@ export const addCommand = defineCommand({
     }
 
     logger.success(`✓ ${moduleName} installed and registered.`);
+    const all = await withTheirNeeds([moduleName, ...providers], process.cwd());
+    showChosen(neededBy(all, process.cwd()).chosen);
     showOptional(request);
     // The code of the config or of a module can leave a timer, which would keep the command alive.
     process.exit(ExitCode.SUCCESS);
