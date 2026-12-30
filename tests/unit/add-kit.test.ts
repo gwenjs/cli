@@ -78,7 +78,7 @@ async function gameWithKit(spec: string | undefined, { optional = false } = {}):
       peerDependencies: { "@me/pad": "^1.0.0" },
       peerDependenciesMeta: { "@me/pad": { optional } },
     },
-    files: {},
+    files: { "module.js": "export default {};\n" },
   });
   const dependencies = { "@me/kit": "1.0.0", ...(spec === undefined ? {} : { "@me/pad": spec }) };
   await fs.writeFile(path.join(game, "package.json"), JSON.stringify({ dependencies }));
