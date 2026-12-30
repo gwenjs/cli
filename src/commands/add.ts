@@ -38,7 +38,13 @@ import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
 import { loadProjectModules } from "../core/app-context.js";
-import { bringersOf, packageDir, versionInUse, type Bringer } from "../core/brought-module.js";
+import {
+  bringersOf,
+  packageDir,
+  versionInUse,
+  type Bringer,
+  type Place,
+} from "../core/brought-module.js";
 import {
   describeIssue,
   isAbsent,
@@ -349,7 +355,11 @@ async function loadModules(request: AddRequest) {
 async function showBringers(plugin: string, bringers: readonly Bringer[]): Promise<void> {
   const names = [...new Set(bringers.map(({ by }) => by))].join(", ");
   logger.success(`${plugin} is already in the game, brought by ${names}. The config is unchanged.`);
-  const places = bringers.flatMap(({ place }) => place ?? []);
+  await showPlaces(bringers.flatMap(({ place }) => place ?? []));
+}
+
+/** Shows the options to write in the config, in the call of the kit that takes them. */
+async function showPlaces(places: readonly Place[]): Promise<void> {
   if (places.length === 0) return;
   const { configFile } = await loadRawGwenConfig(process.cwd());
   const text = await fs.readFile(path.resolve(configFile), "utf8");
@@ -414,6 +424,8 @@ export const addCommand = defineCommand({
     const { modules, error } = await loadModules(request);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
+      const names = bringers.map(({ by }) => by).join(", ");
+      if (without) stop(`${names} brings ${moduleName}: leave out its slots there. ${UNCHANGED}`);
       if (!isListed(moduleName)) {
         const version = await versionInUse(moduleName, modules, process.cwd());
         if (version !== undefined) await install([`${moduleName}@${version}`], isDev);
@@ -427,7 +439,8 @@ export const addCommand = defineCommand({
       await showBringers(moduleName, bringers);
       process.exit(ExitCode.SUCCESS);
     }
-    if (modules.length === 0 && error !== undefined) {
+    const isInConfig = (await readConfiguredModules()).includes(moduleName);
+    if (modules.length === 0 && error !== undefined && !isInConfig) {
       logger.warn(
         `[GWEN:add] The config has an error, so a kit that brings ${moduleName} is not seen: ` +
           parseError(error),
@@ -448,14 +461,15 @@ export const addCommand = defineCommand({
       stop(`node_modules has no "${name}" after the install. ${UNCHANGED}`);
     }
     const installed = await completeModules([moduleName, ...providers], request);
-    const { left, slots } = await addSlots(installed, request, installSlots);
+    const { left, slots, listedAt } = await addSlots(installed, request, installSlots);
     const moduleOptions = { [moduleName]: optionsWithout(left) };
 
     logger.info(`Registering ${moduleName} in gwen.config.ts …`);
 
     try {
       // It writes at the start of the array: every provider ends up before the module.
-      await appendModuleToConfig([moduleName, ...providers], { moduleOptions });
+      const added = listedAt === undefined ? [moduleName, ...providers] : providers;
+      await appendModuleToConfig(added, { moduleOptions });
     } catch (error: unknown) {
       const lines =
         error instanceof ConfigWriteError
@@ -469,6 +483,14 @@ export const addCommand = defineCommand({
     const all = await withTheirNeeds([moduleName, ...providers], process.cwd());
     showChosen(neededBy(all, process.cwd()).chosen);
     showOptional(request, slots);
+    if (listedAt !== undefined && left.length > 0) {
+      const names = left.map((slot) => slot.name).join(", ");
+      logger.error(
+        `[GWEN:add] The config has ${moduleName} already. Leave out ${names} there, and run it again.`,
+      );
+      await showPlaces([{ kit: moduleName, index: listedAt, options: optionsWithout(left) }]);
+      process.exit(ExitCode.ERROR_UNKNOWN);
+    }
     // The code of the config or of a module can leave a timer, which would keep the command alive.
     process.exit(ExitCode.SUCCESS);
   },
