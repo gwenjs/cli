@@ -29,7 +29,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  GwenPackageError,
   loadRawGwenConfig,
   readListedPackages,
   resolveGwenConfig,
@@ -39,16 +38,9 @@ import {
 import { isGwenModuleCall } from "@gwenjs/kit/module";
 import { consola } from "consola";
 import { defineCommand } from "citty";
-import { readPackageJSON } from "pkg-types";
 import { isReady, issuesAbove, withKits } from "../core/apart-game.js";
 import { loadProjectModules } from "../core/app-context.js";
-import {
-  bringersOf,
-  packageDir,
-  versionInUse,
-  type Bringer,
-  type Place,
-} from "../core/brought-module.js";
+import { bringersOf, versionInUse, type Bringer, type Place } from "../core/brought-module.js";
 import {
   describeIssue,
   isAbsent,
@@ -76,51 +68,13 @@ import {
   installCommand,
   runInstall,
 } from "../utils/package-manager.js";
-import {
-  appendModuleToConfig,
-  ConfigWriteError,
-  readConfiguredModules,
-} from "../utils/config-writer.js";
+import { appendModuleToConfig, ConfigWriteError } from "../utils/config-writer.js";
 import { getModules } from "../utils/module-registry.js";
 import { ExitCode } from "../utils/constants.js";
 import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { addSlots, checkNames, readWithout } from "./add-slots.js";
+import { checkConfig, isInConfig, isListed, isOnDisk, isPeer, packagesOf } from "./add-game.js";
 import { resolveProviders } from "./add-providers.js";
-
-/** The game lists `name`, or its workspace does. */
-const isListed = (name: string) => readListedPackages(process.cwd()).has(name);
-const isOnDisk = async (name: string) => (await packageDir(name, process.cwd())) !== undefined;
-
-/**
- * The config has the module. Its text says it only when it does not load. A copy that the game does not
- * list is not loaded: the install can replace it, and Node would keep the old one.
- */
-async function isInConfig(name: string): Promise<boolean> {
-  const config = await resolveGwenConfig(process.cwd()).catch(() => undefined);
-  if (config === undefined) return (await readConfiguredModules()).includes(name);
-  if (!isListed(name) || !(await isOnDisk(name))) return false;
-  return (await indexInConfig(name, process.cwd())) !== undefined;
-}
-
-/**
- * Ends with an error when the config, read again after the write, does not have these modules.
- *
- * @param isSound - The config loaded before the write. Else its error is older, and is said already.
- */
-async function checkConfig(names: readonly string[], isSound: boolean): Promise<void> {
-  try {
-    await resolveGwenConfig(process.cwd(), { fresh: true });
-  } catch (error: unknown) {
-    if (!isSound) return;
-    throw new Error(`The config does not load with it: ${parseError(error)}`, { cause: error });
-  }
-  const lost: string[] = [];
-  for (const name of names) {
-    const index = await indexInConfig(name, process.cwd(), { fresh: true });
-    if (index === undefined) lost.push(name);
-  }
-  if (lost.length > 0) throw new Error(`The code of the config removes ${lost.join(", ")}`);
-}
 
 /** Names each package that the install changed and that is not in `names`. */
 async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[]): Promise<void> {
@@ -315,19 +269,6 @@ async function showOptional(
     const command = await installCommand([toInstall(issue)], place);
     logger.info(`${module} works without ${issue.package}. To add it: ${command}`);
   }
-}
-
-/** The packages for which the build refuses the game. */
-const packagesOf = (error: unknown) => (error instanceof GwenPackageError ? error.packages : []);
-
-/** A package that the game lists asks for `name`, as a kit does for the plugins that it brings. */
-async function isPeer(name: string): Promise<boolean> {
-  for (const listed of readListedPackages(process.cwd()).keys()) {
-    const dir = await packageDir(listed, process.cwd());
-    const { peerDependencies = {} } = dir === undefined ? {} : await readPackageJSON(dir);
-    if (name in peerDependencies) return true;
-  }
-  return false;
 }
 
 /**
