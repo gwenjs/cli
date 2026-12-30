@@ -41,6 +41,33 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
     expect(await config()).toContain("platformer({ modules: { sound: false } })");
   });
 
+  it.each([
+    { game: "loads", text: CONFIG },
+    {
+      game: "does not load",
+      text: 'import zoom from "@me/zoom/module";\nexport default { modules: [zoom()] };\n',
+    },
+  ])(
+    "an old copy that the game does not list, and the game $game: reads the new one",
+    async (row) => {
+      await fs.writeFile(path.join(game, "gwen.config.ts"), row.text);
+      await install([KIT, "@me/pad", "@me/zoom"]);
+      const file = path.join(game, "node_modules", KIT, "module.js");
+      const code = await fs.readFile(file, "utf8");
+      await fs.writeFile(
+        file,
+        code.replace(/optionalModule\(.*?package: "[^"]*" \}\)/g, "undefined"),
+      );
+      const dependencies = { "@me/zoom": "^1.0.0" };
+      const manifest = JSON.stringify({ type: "module", dependencies });
+      await fs.writeFile(path.join(game, "package.json"), manifest);
+
+      expect(await add(KIT, "--yes")).toBe("exit 0");
+
+      expect(installs().flat()).toContain("@me/camera@^1.0.0");
+    },
+  );
+
   it("none is chosen: no third install", async () => {
     answer([]);
 
