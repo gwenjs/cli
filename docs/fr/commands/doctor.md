@@ -15,6 +15,7 @@ gwen doctor
 | Version Node.js           | Node.js ≥ 18 est installé                                          |
 | `gwen.config.ts` existe   | Le fichier de configuration est présent dans le répertoire courant |
 | `gwen.config.ts` se parse | La configuration peut être chargée sans erreur                     |
+| Paquets des modules       | Chaque plugin demandé par un module est installé, en une seule copie, dans la plage du module |
 | Binaire WASM              | Chaque fichier WASM que le `@gwenjs/core` installé exporte est présent |
 | Exigences du contrat      | Les modules du jeu s'installent, et chaque service obligatoire demandé par l'un d'eux a un fournisseur parmi eux |
 
@@ -24,11 +25,27 @@ gwen doctor
 ✓ Node.js version: v22.0.0
 ✓ gwen.config.ts exists: /my-game/gwen.config.ts
 ✓ gwen.config.ts parses: /my-game/gwen.config.ts
+✓ packages of the modules: 2 module(s) checked
 ✓ WASM binary: ./wasm/light/gwen_core_bg.wasm, ./wasm/physics2d/gwen_core_bg.wasm, ./wasm/physics3d/gwen_core_bg.wasm
 ✓ contract requirements satisfied: 2 module(s) checked
 
 All checks passed ✓
 ```
+
+## Réparer les paquets
+
+Un kit demande ses plugins au jeu. Quand l'un d'eux manque, est hors de la plage du kit, ou est là en deux copies, la vérification le nomme, et donne les commandes qui réparent le jeu :
+
+```
+✗ packages of the modules: @me/pad is in version 2.0.0, @me/kit asks for ^1.0.0
+    To repair, run:
+      npm install "@me/pad@^1.0.0"
+```
+
+- Lancer les commandes dans l'ordre donné, puis `gwen doctor` à nouveau. Elles changent des versions dans `package.json` : les lire d'abord. npm peut les refuser quand le jeu a choisi lui-même une version hors de la plage, comme pour `gwen add`.
+- Cette vérification marche aussi quand `gwen.config.ts` ne se charge pas : un plugin manquant en est une cause fréquente. Elle lit alors les modules écrits en toutes lettres dans la liste `modules`.
+- Quand un autre module demande une autre plage, la ligne le dit. Si aucune version ne va aux deux, changer la version de l'un des modules.
+- Une version hors de la plage que le jeu a choisie lui-même, par un chemin ou un override, n'est pas signalée, ni un paquet optionnel absent. Deux copies le sont, et la ligne dit quand la réparation prend la place d'un chemin.
 
 ## Notes
 

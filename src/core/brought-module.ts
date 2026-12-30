@@ -86,9 +86,18 @@ export async function versionInUse(
   return manifest.name === plugin ? manifest.version : undefined;
 }
 
-/** The folder of the package `name` for a file of `from`, as Node finds it. */
+/**
+ * The folder of the package `name` for a file of `from`, as Node finds it. None for a package that is
+ * half installed: its `package.json` is not a JSON object.
+ */
 export async function packageDir(name: string, from: string): Promise<string | undefined> {
-  const found = await fs.realpath(path.join(from, "node_modules", name)).catch(() => undefined);
+  const dir = path.join(from, "node_modules", name);
+  const text = fs.readFile(path.join(dir, "package.json"), "utf8");
+  const isRead = await text.then(JSON.parse).then(
+    (json: unknown) => typeof json === "object" && json !== null,
+    () => false,
+  );
+  if (isRead) return fs.realpath(dir);
   const parent = path.dirname(from);
-  return found ?? (parent === from ? undefined : packageDir(name, parent));
+  return parent === from ? undefined : packageDir(name, parent);
 }

@@ -140,3 +140,15 @@ export async function runInstall(
 
   await execa(pm, args, { cwd, stdio: "inherit" });
 }
+
+/** What {@link runInstall} runs, for an author to copy. Quotes: a range can have a space or a `>`. */
+export async function installCommand(packages: string[], cwd: string): Promise<string> {
+  const pm = detectPackageManager(cwd);
+  if (packages.length === 0) {
+    // The machine can have no yarn, whose version gives the flag.
+    const flags = await installFlags(pm, cwd).catch(() => []);
+    return [pm, "install", ...flags].join(" ");
+  }
+  const names = packages.map((name) => `"${name}"`).join(" ");
+  return `${pm} ${pm === "npm" ? "install" : "add"} ${names}`;
+}
