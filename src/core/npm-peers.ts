@@ -4,7 +4,7 @@
  * registry, and npm compares them.
  */
 
-import type { PackageIssue } from "@gwenjs/app/resolve";
+import { readListedPackages, type PackageIssue } from "@gwenjs/app/resolve";
 import { execa } from "execa";
 import { readPackageJSON } from "pkg-types";
 import { packageDir } from "./brought-module.js";
@@ -23,22 +23,31 @@ export async function npmRefusals(spec: string, projectDir: string, seen = new S
   const fields = ["version", "peerDependencies", "peerDependenciesMeta"];
   const answer: Manifest | Manifest[] = JSON.parse((await npm("view", spec, ...fields)) || "{}");
   const { peerDependencies = {}, peerDependenciesMeta = {} } = [answer].flat().at(-1) ?? {};
+  const listed = readListedPackages(projectDir);
+  const versions = async (each: string): Promise<unknown[]> =>
+    [JSON.parse((await npm("view", each, "version")) || "[]")].flat();
   const issues: PackageIssue[] = [];
   for (const [name, range] of Object.entries(peerDependencies)) {
     const peer = `${name}@${range}`;
     if (seen.has(peer)) continue;
     seen.add(peer);
-    const inGame = async (each: string) =>
-      (await npm("ls", each, "--depth=0")).includes(`"${name}"`);
-    if (!(await inGame(name))) {
+    const own = listed.get(name);
+    if (own === undefined) {
       if (peerDependenciesMeta[name]?.optional) continue;
       issues.push(...(await npmRefusals(peer, projectDir, seen)));
-    } else if (!(await inGame(peer))) {
-      const dir = await packageDir(name, projectDir);
-      const { version: installed = "" } = dir === undefined ? {} : await readPackageJSON(dir);
-      const problem = { kind: "range", installed } as const;
-      issues.push({ package: name, askedBy: spec, range, optional: false, problem });
+      continue;
     }
+    const dir = await packageDir(name, projectDir);
+    // Not on the disk: npm refuses the version that it would install.
+    const installed = dir
+      ? (await readPackageJSON(dir)).version
+      : (await versions(`${name}@${own}`)).at(-1);
+    const fits = dir
+      ? (await npm("ls", peer, "--depth=0")).includes(`"${name}"`)
+      : (await versions(peer)).includes(installed);
+    if (fits || typeof installed !== "string") continue;
+    const problem = { kind: "range", installed } as const;
+    issues.push({ package: name, askedBy: spec, range, optional: false, problem });
   }
   return issues;
 }

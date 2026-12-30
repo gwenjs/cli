@@ -79,12 +79,13 @@ To set its options, write them in gwen.config.ts. Keep the options that are alre
 - With two kits that bring the plugin, there is one line for each. Write each option in one of them only.
 - When a module of `src/modules` brings it, the command names that module and shows no line: set the options in its file.
 - When the command does not find the call of the kit in the text, as with `...kits`, the line is `{ modules: … }  // for @me/platformer`: put it in the options of that kit.
-- When the game loads, the package is installed only when the `package.json` of the game does not list it, in the version that the kit runs: another one would be a second copy. When the command does not find that version, it says so and installs nothing. pnpm writes that exact version in the `package.json`: change it there when an update of the kit asks for another one.
+- When the game loads, the package is installed only when nothing lists it, in the version that the kit runs: another one would be a second copy. When the command does not find that version, it says so and installs nothing. pnpm writes that exact version in the `package.json`: change it there when an update of the kit asks for another one.
 - When the build refuses the game because a kit misses the plugin, the command installs it first, with what it needs itself: in the version that the game lists, else the one that the kit runs, else in the range of the kit. The config is unchanged when a kit of the config brings the plugin. If the game still does not load after that, the command stops with the reason and leaves the config as it is. If the plugin is there in a version that the kit refuses, the command asks before it changes that version, or takes `--yes`.
 - To know this, the command runs the `setup` of each module, as a build does. For any other error of the config, the command says it, and writes the plugin in the config as usual.
 
 ## Notes
 
+- A package is listed when the `package.json` of the game has it in a dependency field, `peerDependencies` included, or when one above it does, up to the root of the workspace.
 - The package manager is auto-detected (npm / pnpm / yarn / bun).
 - The module is registered in `gwen.config.ts` automatically, as an imported value: `gwen add @gwenjs/physics2d` adds `import physics2d from '@gwenjs/physics2d/module'` and puts `physics2d()` first in the `modules` array. The entries already there stay as they are. Pass the options of the module as the argument of the call: `physics2d({ gravity: 0 })`.
 - Run `gwen prepare` after adding a module to regenerate `.gwen/` type definitions.

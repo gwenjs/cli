@@ -103,13 +103,8 @@ async function confirmProvider(consumer: string, service: string, provider: stri
   return (await consola.prompt(question, { type: "confirm" })) === true;
 }
 
-/** The `package.json` of the game lists `name`. */
-async function isListed(name: string): Promise<boolean> {
-  const manifest = await readPackageJSON(process.cwd()).catch(() => undefined);
-  const { dependencies, devDependencies, optionalDependencies } = manifest ?? {};
-  return name in { ...dependencies, ...devDependencies, ...optionalDependencies };
-}
-
+/** The game lists `name`, or its workspace does. */
+const isListed = (name: string) => readListedPackages(process.cwd()).has(name);
 const isOnDisk = async (name: string) => (await packageDir(name, process.cwd())) !== undefined;
 
 /** What the author typed. */
@@ -317,7 +312,7 @@ export const addCommand = defineCommand({
     const { modules, error } = await loadModules(request);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
-      if (!(await isListed(moduleName))) {
+      if (!isListed(moduleName)) {
         const version = await versionInUse(moduleName, modules, process.cwd());
         if (version !== undefined) await install([`${moduleName}@${version}`], isDev);
         else {
@@ -343,7 +338,7 @@ export const addCommand = defineCommand({
       assumeYes,
     );
 
-    const isInstalled = (await isListed(moduleName)) && (await isOnDisk(moduleName));
+    const isInstalled = isListed(moduleName) && (await isOnDisk(moduleName));
     const names = isInstalled ? providers : [moduleName, ...providers];
     if (names.length > 0) await installModules(names, request);
     for (const name of names) {
