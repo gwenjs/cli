@@ -56,6 +56,8 @@ export default defineCommand({
 
       // Vite gives no local address when the game sets a host of the network.
       const { local = [], network = [] } = server.resolvedUrls ?? {};
+      // Other repositories wait for "Preview ready at" on stdout before they open the game (Playwright,
+      // `wait: { stdout: /Preview ready at/ }`). Do not change this text, nor send it to stderr.
       for (const url of [...local, ...network]) logger.success(`Preview ready at ${url}`);
     } catch (error: unknown) {
       logger.error(`Failed to start preview server: ${parseError(error)}`);
