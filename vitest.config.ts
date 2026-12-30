@@ -4,6 +4,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    globalSetup: "tests/isolate-games.ts",
     typecheck: {
       tsconfig: "./tsconfig.test.json",
     },
