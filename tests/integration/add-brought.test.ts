@@ -422,37 +422,78 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
     });
 
-    it("another package is missing too: installs the plugin, and says what is left", async () => {
+    it("another package is missing too: installs the plugin, says what is left, at each run", async () => {
+      const needs = { "@me/pad": "^1.0.0", "@me/bell": "^1.0.0" };
+
       const { said, ...result } = await add(
         config,
         {},
-        {
-          files: kitThatNeeds({ "@me/pad": "^1.0.0", "@me/bell": "^1.0.0" }),
-          absent: PAD_ONLY,
-        },
+        { files: kitThatNeeds(needs), absent: PAD_ONLY },
       );
 
       expect(result).toEqual({ code: 1, config });
       expect(said).toContain("Installed: @me/pad. The config is unchanged.");
       expect(said).toContain('"@me/platformer" needs "@me/bell"');
-      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
+      const manifest = await read("package.json");
+      expect(JSON.parse(manifest)).toHaveProperty(["dependencies", "@me/pad"], "^1.0.0");
+
+      npm.requests.length = 0;
+      const again = await runGwen(game, "add", "@me/pad");
+
+      expect(await read("gwen.config.ts")).toBe(config);
+      expect(again.error + again.out).toContain('"@me/platformer" needs "@me/bell"');
+      expect(again.code).toBe(1);
+      expect(await read("package.json")).toBe(manifest);
+      expect(npm.requests).toEqual([]);
     });
 
-    it("the plugin is out of the range of the kit: says it, and changes nothing", async () => {
-      const pad = { name: "@me/pad", version: "2.0.0", type: "module" };
-      const manifest = JSON.stringify({ ...pad, exports: { "./module": "./module.js" } });
-
-      const { said, ...result } = await add(
-        config,
-        { "@me/pad": "^2.0.0" },
-        {
-          files: { ...files, "kits/pad/package.json": manifest },
-        },
-      );
+    it("another kit misses a package: does not write the plugin that a kit brings", async () => {
+      const { said, ...result } = await add(config, INSTALLED, {
+        files: { ...files, ...kitThatNeeds({ "@me/bell": "^1.0.0" }, "controls") },
+      });
 
       expect(result).toEqual({ code: 1, config });
-      expect(said).toContain('"@me/platformer" asks for "@me/pad" ^1.0.0, and 2.0.0 is installed');
+      expect(said).toContain('"@me/controls" needs "@me/bell"');
       expect(npm.requests).toEqual([]);
+    });
+
+    const PAD_2 = {
+      "kits/pad/package.json": JSON.stringify({
+        name: "@me/pad",
+        version: "2.0.0",
+        type: "module",
+        exports: { "./module": "./module.js" },
+      }),
+    };
+    it.each([
+      { what: "the plugin", adds: "@me/pad", start: config, absent: [], needs: files },
+      {
+        what: "a plugin of the kit to add",
+        adds: "@me/controls",
+        start: list("@me/adventure"),
+        absent: ["@me/controls"],
+        needs: kitThatNeeds({ "@me/controls": "^1.0.0" }, "adventure"),
+      },
+    ])("$what is out of the range of its kit: changes it only with --yes", async (each) => {
+      const own = { "@me/pad": "^2.0.0" };
+
+      const { said, ...result } = await add(each.start, own, {
+        files: { ...each.needs, ...PAD_2 },
+        absent: each.absent,
+        adds: each.adds,
+      });
+
+      expect(result).toEqual({ code: 1, config: each.start });
+      expect(said).toMatch(/@me\/pad is in version 2\.0\.0, @me\/\S+ asks for \^1\.0\.0/);
+      expect(said).toContain(`gwen add ${each.adds} --yes`);
+      expect(await listed()).toHaveProperty(["@me/pad"], "^2.0.0");
+
+      const accepted = await runGwen(game, "add", each.adds, "--yes");
+
+      expect(accepted.code).toBe(0);
+      expect(accepted.out + accepted.error).toContain("/* options */");
+      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
+      expect(await read("gwen.config.ts")).toBe(each.start);
     });
 
     it("for another plugin than the one to add: says it, and adds that one alone", async () => {
