@@ -59,7 +59,7 @@ import {
 } from "../core/needed-packages.js";
 import { isChanged, readCopies, type Copy } from "../core/listed-copies.js";
 import { npmRefusals } from "../core/npm-peers.js";
-import { addPeer, peerFolder, type PeerSpecs } from "../core/peer-packages.js";
+import { addPeer, peerFolder, withoutPeers, type PeerSpecs } from "../core/peer-packages.js";
 import { parseError } from "../core/types/guards.js";
 import {
   indexInConfig,
@@ -257,7 +257,8 @@ async function installModules(modules: string[], request: AddRequest): Promise<v
   showChosen(chosen);
   if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
   await acceptChanges(issues, request, `Nothing is installed. ${UNCHANGED}`);
-  await install({ names: [...names, ...specs(issues)], listed }, request.dev);
+  const left = withoutPeers(peers, issues);
+  await install({ names: [...names, ...specs(issues)], peers: left, listed }, request.dev);
 }
 
 /**

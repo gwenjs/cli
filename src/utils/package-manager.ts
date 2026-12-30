@@ -166,17 +166,25 @@ export async function runInstall(
   await execa(pm, args, { cwd, stdio: "inherit" });
 }
 
+/** Before the folder where a package manager works. With a space, bun reads `add` as a script. */
+const FOLDER_FLAGS = {
+  pnpm: "--dir ",
+  npm: "--prefix ",
+  yarn: "--cwd ",
+  bun: "--cwd=",
+} as const;
+
 /**
  * What {@link runInstall} runs, for an author to copy. Quotes: a range can have a space or a `>`.
  *
- * @param options.from - Where the author runs it, for a command of pnpm or yarn that installs in `cwd`.
+ * @param options.from - Where the author runs it, for a command that installs in `cwd`.
  */
 export async function installCommand(
   packages: string[],
   { cwd, dev = false, from = cwd }: { cwd: string; dev?: boolean; from?: string },
 ): Promise<string> {
   const pm = detectPackageManager(cwd);
-  const place = from === cwd ? [] : [pm === "pnpm" ? "--dir" : "--cwd", `"${cwd}"`];
+  const place = from === cwd ? [] : [`${FOLDER_FLAGS[pm]}"${cwd}"`];
   const isPlain = packages.length === 0;
   // The machine can have no yarn, whose version gives the flag.
   const flags = await (isPlain ? installFlags(pm, cwd) : addFlags(pm, cwd)).catch(() => []);
