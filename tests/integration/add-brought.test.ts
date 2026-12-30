@@ -36,6 +36,12 @@ const PACKAGES = {
   "@me/sound": define("@me/sound"),
   "@me/broken": define("@me/broken", "", "", 'throw new Error("no pad service");'),
 };
+/** What a kit asks its game to install, as its `package.json` says it. */
+const PEERS: Record<string, Record<string, string>> = {
+  "@me/controls": { "@me/pad": "^1.0.0" },
+  "@me/platformer": { "@me/pad": "^1.0.0" },
+  "@me/adventure": { "@me/controls": "^1.0.0" },
+};
 const GENERATED = fileURLToPath(new URL("../.generated", import.meta.url));
 
 /** The text of a config that lists the modules of these packages, as an author writes it. */
@@ -61,7 +67,8 @@ beforeEach(async () => {
     manifest: { type: "module", exports: { "./module": "./module.js" } },
     files: { "module.js": PAD },
   });
-  npm = await serveNpmPackage(work, pad("1.0.0"), pad("2.0.0"));
+  const bell = { ...pad("1.0.0"), name: "@me/bell" };
+  npm = await serveNpmPackage(work, pad("1.0.0"), pad("2.0.0"), bell);
   vi.stubEnv("npm_config_@me:registry", npm.url);
   // Without these, npm asks the public registry, and writes in the cache of the user.
   vi.stubEnv("npm_config_audit", "false");
@@ -78,12 +85,15 @@ afterEach(async () => {
 });
 
 const read = (file: string) => fs.readFile(path.join(game, file), "utf8");
+const listed = async (): Promise<unknown> => JSON.parse(await read("package.json")).dependencies;
 
 interface AddOptions {
   files?: Record<string, string>;
   configFile?: string;
   /** The folder of the game that has the plugin in its `node_modules`. */
   padIn?: string;
+  /** What `gwen add` adds. */
+  adds?: string;
 }
 
 /**
@@ -94,7 +104,7 @@ interface AddOptions {
 async function add(
   config: string,
   dependencies: Record<string, string>,
-  { files = {}, configFile = "gwen.config.ts", padIn = "." }: AddOptions = {},
+  { files = {}, configFile = "gwen.config.ts", padIn = ".", adds = "@me/pad" }: AddOptions = {},
 ) {
   await fs.mkdir(GENERATED, { recursive: true });
   game = await fs.mkdtemp(path.join(GENERATED, "add-"));
@@ -105,7 +115,11 @@ async function add(
     await writePackage(path.join(game, folder), {
       name,
       version: "1.0.0",
-      manifest: { type: "module", exports: { "./module": "./module.js" } },
+      manifest: {
+        type: "module",
+        exports: { "./module": "./module.js" },
+        peerDependencies: PEERS[name],
+      },
       files: { "module.js": code },
     });
     const link = path.join(game, name === "@me/pad" ? padIn : ".", "node_modules", name);
@@ -120,7 +134,7 @@ async function add(
     await fs.writeFile(path.join(game, name), text);
   }
   await assertNoLinkOut(game);
-  const { code, out, error } = await runGwen(game, "add", "@me/pad");
+  const { code, out, error } = await runGwen(game, "add", adds);
   return { code, said: out + error, config: await read(configFile) };
 }
 
@@ -319,6 +333,79 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     expect(JSON.parse(await read("node_modules/@me/pad/package.json")).version).toBe("1.0.0");
   });
 
+  describe("when the build refuses the game", () => {
+    /** The `package.json` of a kit for the build: it reads what the game misses before it runs. */
+    const kitThatNeeds = (peerDependencies: Record<string, string>) => ({
+      "kits/platformer/package.json": JSON.stringify({
+        name: "@me/platformer",
+        version: "1.0.0",
+        type: "module",
+        exports: { "./module": "./module.js" },
+        gwen: { type: "kit" },
+        peerDependencies,
+      }),
+    });
+    const files = kitThatNeeds({ "@me/pad": "^1.0.0" });
+    const config = list("@me/platformer");
+    const NOWHERE = "kits/none";
+
+    it.each([
+      { state: "not listed", dependencies: {} },
+      { state: "listed and not on the disk", dependencies: INSTALLED },
+    ])("the plugin is $state: installs it, and shows how to set it", async ({ dependencies }) => {
+      const { said, ...result } = await add(config, dependencies, { files, padIn: NOWHERE });
+
+      expect(result).toEqual({ code: 0, config });
+      expect(said).toContain("Installing @me/pad@^1.0.0");
+      expect(said).toContain("platformer({ modules: { input: { /* options */ } } })");
+      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
+      expect(JSON.parse(await read("node_modules/@me/pad/package.json")).version).toBe("1.0.0");
+    });
+
+    it("another package is missing too: installs the plugin, and says what is left", async () => {
+      const { said, ...result } = await add(
+        config,
+        {},
+        {
+          files: kitThatNeeds({ "@me/pad": "^1.0.0", "@me/bell": "^1.0.0" }),
+          padIn: NOWHERE,
+        },
+      );
+
+      expect(result).toEqual({ code: 1, config });
+      expect(said).toContain("Installed: @me/pad. The config is unchanged.");
+      expect(said).toContain('"@me/platformer" needs "@me/bell"');
+      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
+    });
+
+    it("the plugin is out of the range of the kit: says it, and changes nothing", async () => {
+      const pad = { name: "@me/pad", version: "2.0.0", type: "module" };
+      const manifest = JSON.stringify({ ...pad, exports: { "./module": "./module.js" } });
+
+      const { said, ...result } = await add(
+        config,
+        { "@me/pad": "^2.0.0" },
+        {
+          files: { ...files, "kits/pad/package.json": manifest },
+        },
+      );
+
+      expect(result).toEqual({ code: 1, config });
+      expect(said).toContain('"@me/platformer" asks for "@me/pad" ^1.0.0, and 2.0.0 is installed');
+      expect(npm.requests).toEqual([]);
+    });
+
+    it("the kit itself, as the build asks: installs what it misses", async () => {
+      const adds = "@me/platformer";
+
+      const { said, ...result } = await add(config, {}, { files, padIn: NOWHERE, adds });
+
+      expect(result).toEqual({ code: 0, config });
+      expect(said).not.toContain("is not seen");
+      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
+    });
+  });
+
   it("installs nothing when the version of the kit is not found", async () => {
     // The kit does not have the name of its package, so its folder is not known.
     const files = { "kits/platformer/module.js": kit("platformer", "input", "@me/pad") };
@@ -377,6 +464,22 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     expect(said).not.toContain("/* options */");
   });
 
+  /** The kit works without the plugin, so the game can turn its slot off. */
+  const OPTIONAL_INPUT = {
+    "kits/platformer/module.js": define(
+      "@me/platformer",
+      'modules: () => ({ input: optionalModule(() => import("@me/pad/module").then((pad) => pad.default())) }),',
+      'import { optionalModule } from "@gwenjs/kit/module";\n',
+    ),
+    "kits/platformer/package.json": JSON.stringify({
+      name: "@me/platformer",
+      version: "1.0.0",
+      type: "module",
+      exports: { "./module": "./module.js" },
+      peerDependencies: { "@me/pad": "^1.0.0" },
+      peerDependenciesMeta: { "@me/pad": { optional: true } },
+    }),
+  };
   it.each([
     { which: "no kit brings", config: "export default { modules: [] };\n" },
     {
@@ -385,6 +488,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
         "platformer()",
         "platformer({ modules: { input: false } })",
       ),
+      files: OPTIONAL_INPUT,
     },
     { which: "no kit brings, with a module that leaves a timer", config: list("@me/open") },
     {
@@ -393,7 +497,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       says: "not ready",
     },
   ])("writes in the config a plugin that $which, as before", async (start) => {
-    const { code, config, said } = await add(start.config, {});
+    const { code, config, said } = await add(start.config, {}, { files: start.files });
 
     expect(code).toBe(0);
     expect(config).toMatch(/^import pad from ['"]@me\/pad\/module['"]/m);
