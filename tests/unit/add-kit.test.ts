@@ -141,6 +141,17 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(await config()).toContain("kit()");
   });
 
+  it("does not install again a kit that the game lists in its peerDependencies", async () => {
+    await gameWithKit("^1.0.0");
+    await pad("1.0.0");
+    const peerDependencies = { "@me/kit": "1.0.0", "@me/pad": "^1.0.0" };
+    await fs.writeFile(path.join(game, "package.json"), JSON.stringify({ peerDependencies }));
+
+    expect(await add()).toBe("exit 0");
+
+    expect(runInstall).not.toHaveBeenCalled();
+  });
+
   it("installs again a kit that the game lists and does not have", async () => {
     await gameWithKit("^1.0.0");
     await pad("1.0.0");
