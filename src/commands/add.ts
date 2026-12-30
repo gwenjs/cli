@@ -32,8 +32,10 @@ import {
   GwenPackageError,
   loadRawGwenConfig,
   readListedPackages,
+  type GwenApp,
   type PackageIssue,
 } from "@gwenjs/app/resolve";
+import { isGwenModuleCall } from "@gwenjs/kit/module";
 import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
@@ -57,7 +59,12 @@ import {
 import { isChanged, readCopies, type Copy } from "../core/listed-copies.js";
 import { npmRefusals } from "../core/npm-peers.js";
 import { parseError } from "../core/types/guards.js";
-import { optionsWithout, type OptionalSlot } from "../core/optional-slots.js";
+import {
+  indexInConfig,
+  optionsWithout,
+  readBroughtSlots,
+  type OptionalSlot,
+} from "../core/optional-slots.js";
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
 import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
@@ -70,7 +77,7 @@ import { getModules, type GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
 import { ExitCode } from "../utils/constants.js";
 import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
-import { addSlots, readWithout } from "./add-slots.js";
+import { addSlots, checkNames, readWithout } from "./add-slots.js";
 
 /**
  * Decide which provider packages to install next to `entry`, and tell the user about the rest.
@@ -345,7 +352,10 @@ async function loadModules(request: AddRequest) {
     game = await loadProjectModules(process.cwd());
   }
   // The game does not say who brings `module`: the config must not get what a kit brings.
-  const isRefused = packagesOf(game.error).length > 0 && (await isPeer(module));
+  const isRefused =
+    packagesOf(game.error).length > 0 &&
+    (await isPeer(module)) &&
+    (await indexInConfig(module, process.cwd())) === undefined;
   const isLost = issue !== undefined && game.error !== undefined && game.modules.length === 0;
   if (isRefused || isLost) stop(`${state}\n${parseError(game.error)}`);
   return game;
@@ -361,11 +371,11 @@ async function showBringers(plugin: string, bringers: readonly Bringer[]): Promi
 /** Shows the options to write in the config, in the call of the kit that takes them. */
 async function showPlaces(places: readonly Place[]): Promise<void> {
   if (places.length === 0) return;
-  const { configFile } = await loadRawGwenConfig(process.cwd());
+  const { config, configFile } = await loadRawGwenConfig(process.cwd());
   const text = await fs.readFile(path.resolve(configFile), "utf8");
   const lines = await Promise.all(
     places.map(async ({ kit, index, options }) => {
-      const name = await entryName(text, index);
+      const name = await entryName(text, index, isGwenModuleCall(config.modules?.[index]));
       return name === undefined ? `  ${options}  // for ${kit}` : `  ${name}(${options})`;
     }),
   );
@@ -374,6 +384,32 @@ async function showPlaces(places: readonly Place[]): Promise<void> {
       `${lines.length === 1 ? "" : ", in one of these places"}. ` +
       `Keep the options that are already there.\n\n${lines.join("\n")}\n`,
   );
+}
+
+/** Stops for slots that only the author can turn off, in a call of the config. Shows what to write. */
+async function stopToLeaveOut(
+  why: string,
+  slots: readonly OptionalSlot[],
+  places: readonly Place[],
+  state: string,
+): Promise<never> {
+  await showPlaces(places);
+  const names = slots.map((slot) => slot.name).join(", ");
+  return stop(`${why}. Leave out ${names} there, and run it again. ${state}`);
+}
+
+/** `--without` for a module that a kit brings: its slots are in the call of the kit of the config. */
+async function leaveOutInKit(request: AddRequest, modules: GwenApp["modules"]): Promise<void> {
+  const { module, without = [] } = request;
+  const slots = await readBroughtSlots(module, process.cwd());
+  checkNames(slots, new Set(slots.map(({ name }) => name)), request, UNCHANGED);
+  const on = slots.filter(({ name, state }) => without.includes(name) && state !== "off");
+  if (on.length === 0) return;
+  const bringers = bringersOf(module, modules, optionsWithout(on));
+  const places = bringers.flatMap(({ place }) => place ?? []);
+  const kits = places.length > 0 ? places.map(({ kit }) => kit) : bringers.map(({ by }) => by);
+  const why = `${[...new Set(kits)].join(", ")} brings ${module}`;
+  await stopToLeaveOut(why, on, places, UNCHANGED);
 }
 
 /** Named export consumed by bin.ts and tests. */
@@ -424,8 +460,7 @@ export const addCommand = defineCommand({
     const { modules, error } = await loadModules(request);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
-      const names = bringers.map(({ by }) => by).join(", ");
-      if (without) stop(`${names} brings ${moduleName}: leave out its slots there. ${UNCHANGED}`);
+      if (without) await leaveOutInKit(request, modules);
       if (!isListed(moduleName)) {
         const version = await versionInUse(moduleName, modules, process.cwd());
         if (version !== undefined) await install([`${moduleName}@${version}`], isDev);
@@ -439,7 +474,7 @@ export const addCommand = defineCommand({
       await showBringers(moduleName, bringers);
       process.exit(ExitCode.SUCCESS);
     }
-    const isInConfig = (await readConfiguredModules()).includes(moduleName);
+    const isInConfig = (await indexInConfig(moduleName, process.cwd())) !== undefined;
     if (modules.length === 0 && error !== undefined && !isInConfig) {
       logger.warn(
         `[GWEN:add] The config has an error, so a kit that brings ${moduleName} is not seen: ` +
@@ -461,14 +496,21 @@ export const addCommand = defineCommand({
       stop(`node_modules has no "${name}" after the install. ${UNCHANGED}`);
     }
     const installed = await completeModules([moduleName, ...providers], request);
-    const { left, slots, listedAt } = await addSlots(installed, request, installSlots);
+    const { left, slots } = await addSlots(installed, request, installSlots);
     const moduleOptions = { [moduleName]: optionsWithout(left) };
+    const index = await indexInConfig(moduleName, process.cwd());
+    if (index !== undefined && left.length > 0) {
+      const place = { kit: moduleName, index, options: optionsWithout(left) };
+      const state = `It can ask for more slots then. ${installedState(installed)}`;
+      await stopToLeaveOut(`The config has ${moduleName} already`, left, [place], state);
+    }
 
-    logger.info(`Registering ${moduleName} in gwen.config.ts …`);
+    const added = index === undefined ? [moduleName, ...providers] : providers;
+    const shown = index === undefined ? moduleName : providers.join(", ");
+    if (added.length > 0) logger.info(`Registering ${shown} in gwen.config.ts …`);
 
     try {
       // It writes at the start of the array: every provider ends up before the module.
-      const added = listedAt === undefined ? [moduleName, ...providers] : providers;
       await appendModuleToConfig(added, { moduleOptions });
     } catch (error: unknown) {
       const lines =
@@ -479,17 +521,14 @@ export const addCommand = defineCommand({
       stop(`${message}\n${installedState(installed)}${lines}`);
     }
 
-    logger.success(`✓ ${moduleName} installed and registered.`);
+    const isNew = index === undefined;
+    logger.success(`✓ ${moduleName} ${isNew ? "installed and registered" : "is in the config"}.`);
     const all = await withTheirNeeds([moduleName, ...providers], process.cwd());
     showChosen(neededBy(all, process.cwd()).chosen);
     showOptional(request, slots);
-    if (listedAt !== undefined && left.length > 0) {
-      const names = left.map((slot) => slot.name).join(", ");
-      logger.error(
-        `[GWEN:add] The config has ${moduleName} already. Leave out ${names} there, and run it again.`,
-      );
-      await showPlaces([{ kit: moduleName, index: listedAt, options: optionsWithout(left) }]);
-      process.exit(ExitCode.ERROR_UNKNOWN);
+    if (!isNew) {
+      const { error: rest } = await loadProjectModules(process.cwd(), { fresh: true });
+      if (rest) logger.warn(`[GWEN:add] The game does not load yet: ${parseError(rest)}`);
     }
     // The code of the config or of a module can leave a timer, which would keep the command alive.
     process.exit(ExitCode.SUCCESS);

@@ -27,14 +27,20 @@ export interface Place {
 /**
  * The modules that bring `plugin`. Empty when none does, and when the game lists it too: its options
  * are then in its own entry.
+ *
+ * @param options - The options of the plugin to write in each place, as code.
  */
-export function bringersOf(plugin: string, modules: Modules): Bringer[] {
+export function bringersOf(
+  plugin: string,
+  modules: Modules,
+  options = "{ /* options */ }",
+): Bringer[] {
   if (modules.find(({ name }) => name === plugin)?.broughtBy === undefined) return [];
   return modules.flatMap(({ name: by, brings }) =>
     brings
       .filter(({ module }) => module === plugin)
       .map(({ at }) => {
-        const place = placeOf(at, modules, "{ /* options */ }");
+        const place = placeOf(at, modules, options);
         return place === undefined ? { by } : { by, place };
       }),
   );

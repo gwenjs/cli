@@ -14,6 +14,8 @@ const listSlots = (slots: readonly OptionalSlot[]) =>
 const listProblems = (slots: readonly OptionalSlot[]) =>
   slots.map((slot) => `  ${slot.name}: ${slot.problem}`).join("\n");
 
+const last = (name: string) => name.split(".").at(-1);
+
 /** The names of `--without`. Undefined when it is not there. */
 export function readWithout(value: string | undefined, rawArgs: readonly string[]) {
   if (value === undefined) return undefined;
@@ -54,7 +56,7 @@ async function chooseSlots(
 }
 
 /** Stops for a name of `--without` that is not in `seen`. A slot that is not loaded can hold more. */
-function checkNames(
+export function checkNames(
   slots: readonly OptionalSlot[],
   seen: ReadonlySet<string>,
   request: AddRequest,
@@ -63,7 +65,6 @@ function checkNames(
   const { module, without = [] } = request;
   const isKnown = (name: string) =>
     seen.has(name) || slots.some((own) => own.state !== "on" && name.startsWith(`${own.name}.`));
-  const last = (name: string) => name.split(".").at(-1);
   for (const name of without.filter((each) => !seen.has(each))) {
     const off = slots.find((own) => own.state === "off" && name.startsWith(`${own.name}.`));
     const other = slots.find((own) => own.state !== "off" && last(own.name) === last(name));
@@ -110,8 +111,8 @@ async function slotsOf(
  *
  * @param modules - What is installed.
  * @param install - Installs these packages, and gives all that is installed.
- * @returns `left`: the slots that the author leaves out and that the config does not turn off yet. The
- * rest is what {@link readSlots} gives.
+ * @returns `left`: the slots that the author leaves out and that the config does not turn off yet.
+ * `slots`: all of them.
  */
 export async function addSlots(
   modules: readonly string[],
@@ -171,14 +172,17 @@ export async function addSlots(
       continue;
     }
 
-    checkNames(slots, seen, request, state);
+    // In a call that the author has to change first, a slot of `held` can get another name.
+    const held = all.filter((slot) => !slots.includes(slot)).map(({ name }) => last(name));
+    const known = request.without?.filter((name) => held.includes(last(name))) ?? [];
+    checkNames(slots, new Set([...seen, ...known]), request, state);
     const chosen = slots.filter(({ id }) => taken.has(id));
     const lost = chosen.filter((slot) => slot.problem && (!slot.issue || tried.has(slot.id)));
     if (lost.length > 0) stop(`These optional slots do not load:\n${listProblems(lost)}\n${state}`);
 
     const absent = chosen.filter((slot) => slot.issue);
     if (absent.length === 0) {
-      return { left: out.filter((slot) => !isInConfig || slot.state !== "off"), slots, listedAt };
+      return { left: out.filter((slot) => !isInConfig || slot.state !== "off"), slots };
     }
     // First the kits that can show a name of `--without`: it can be a slot that has another name now.
     const unseen = request.without?.filter((name) => !seen.has(name)) ?? [];
