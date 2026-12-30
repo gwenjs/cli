@@ -260,6 +260,37 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
       );
     });
 
+    it.each([
+      { there: [], how: "nothing is there" },
+      { there: ["@me/right", KIT, "@me/pad"], how: "the slot has another name at the start" },
+      { there: ["@me/right", ...all], how: "its package is there too" },
+    ])("--without gives one config: $how", async ({ there }) => {
+      await install(there);
+
+      expect(await add("@me/two", "--without", "a.kit.sound")).toBe("exit 0");
+
+      expect(installs().flat()).not.toContain("@me/sound@^1.0.0");
+      expect(await config()).toContain(
+        "two({ modules: { a: { modules: { kit: { modules: { sound: false } } } } } })",
+      );
+    });
+
+    it("a name in a kit that is left out, not read there: stops, and names the other way", async () => {
+      expect(await add("@me/diamond", "--without", "a,a.camera")).toBe("exit 1");
+
+      expect(said).toContain(
+        '"a.camera" is in a, which is left out: its slots are not read. Name b.kit.camera',
+      );
+      expect(installs().flat()).not.toContain("@me/camera@^1.0.0");
+      expect(await config()).toBe(CONFIG);
+    });
+
+    it("a name in a kit that is left out, with no other way to it: changes nothing", async () => {
+      expect(await add("@me/world", "--without", "my-kit,my-kit.camera")).toBe("exit 0");
+
+      expect(await config()).toContain('world({ modules: { "my-kit": false } })');
+    });
+
     it("an install moves the slots that are taken: they are not lost", async () => {
       await install(["@me/right", KIT, "@me/pad"]);
 
@@ -285,6 +316,18 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
 
       expect(installs()).toEqual([["@me/far"], ["@me/hush@^1.0.0"]]);
       expect(await config()).toContain("far()");
+    });
+
+    it("a slot is checked in a kit that is refused: it is asked the other way", async () => {
+      await install(["@me/diver", ...all]);
+      const prompt = answer(["a.camera", "a.sound", "b"], ["b.kit.camera"]);
+
+      expect(await add("@me/diamond")).toBe("exit 0");
+
+      expect(prompt).toHaveBeenCalledTimes(2);
+      expect(await config()).toContain(
+        "diamond({ modules: { a: false, b: { modules: { kit: { modules: { sound: false } } } } } })",
+      );
     });
 
     it("a slot is refused in a kit that is refused: it is not asked again the other way", async () => {
@@ -366,6 +409,19 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
 
     expect(said).toContain("modules: [platformer({ modules: { camera: false } }), …]");
     expect(await config()).toBe(text);
+  });
+
+  it("the module of a chosen slot is there and throws: stops, and says why", async () => {
+    await install(["@me/camera"]);
+    await fs.writeFile(
+      path.join(game, "node_modules/@me/camera/module.js"),
+      'throw new Error("no lens");',
+    );
+
+    expect(await add(KIT, "--yes")).toBe("exit 1");
+
+    expect(said).toContain("These optional slots do not load:\n  camera: ");
+    expect(await config()).toBe(CONFIG);
   });
 
   it("the module of a chosen slot throws: stops, and says why", async () => {
