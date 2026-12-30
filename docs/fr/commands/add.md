@@ -89,6 +89,6 @@ To set its options, write them in gwen.config.ts. Keep the options that are alre
 ## Notes
 
 - Un paquet est listé quand le `package.json` du jeu l'a dans un champ de dépendances, `peerDependencies` compris, ou quand un `package.json` au-dessus l'a, jusqu'à la racine du workspace.
-- Le gestionnaire de paquets est détecté automatiquement (npm / pnpm / yarn / bun).
+- Le gestionnaire de paquets est celui du fichier de verrouillage le plus proche (npm / pnpm / yarn / bun), du dossier du jeu à la racine de son workspace. Sans ce fichier, c'est npm. Dans un dossier que le workspace ne liste pas, un yarn récent refuse le jeu : l'ajouter au workspace, ou lui donner un `yarn.lock` vide.
 - Le module est enregistré dans `gwen.config.ts` automatiquement, comme une valeur importée : `gwen add @gwenjs/physics2d` ajoute `import physics2d from '@gwenjs/physics2d/module'` et place `physics2d()` en tête du tableau `modules`. Les entrées déjà présentes restent telles quelles. Les options du module sont l'argument de l'appel : `physics2d({ gravity: 0 })`.
 - Exécuter `gwen prepare` après l'ajout d'un module pour régénérer les types `.gwen/`.

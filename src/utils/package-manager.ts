@@ -1,8 +1,7 @@
 /**
  * package-manager — detect and invoke the project's package manager.
  *
- * Detects which package manager is in use by checking for lock files in the
- * current working directory (or an optional override), then runs install
+ * Detects which package manager is in use by its lock file, then runs install
  * commands through that package manager via `execa`.
  *
  * @example
@@ -14,32 +13,32 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { gameFolders } from "@gwenjs/app/resolve";
 import { execa } from "execa";
 
 /** Supported package managers. */
 export type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
 
-/**
- * Detects the package manager used in the current project by looking for
- * well-known lock files in `process.cwd()`.
- *
- * Detection order (first match wins):
- * 1. `pnpm-lock.yaml` → pnpm
- * 2. `yarn.lock`      → yarn
- * 3. `bun.lockb`      → bun  (Bun < 1.1, binary format)
- * 4. `bun.lock`       → bun  (Bun ≥ 1.1, text format)
- * 5. fallback         → npm
- *
- * @param cwd - Directory to inspect. Defaults to `process.cwd()`.
- * @returns The detected {@link PackageManager} identifier.
- */
-export function detectPackageManager(cwd?: string): PackageManager {
-  const dir = cwd ?? process.cwd();
+/** The lock files, the first one wins. bun has two: `bun.lock` is text, `bun.lockb` is binary. */
+const LOCKS = [
+  { file: "pnpm-lock.yaml", manager: "pnpm" },
+  { file: "yarn.lock", manager: "yarn" },
+  { file: "bun.lockb", manager: "bun" },
+  { file: "bun.lock", manager: "bun" },
+  { file: "package-lock.json", manager: "npm" },
+] as const;
 
-  if (fs.existsSync(path.join(dir, "pnpm-lock.yaml"))) return "pnpm";
-  if (fs.existsSync(path.join(dir, "yarn.lock"))) return "yarn";
-  if (fs.existsSync(path.join(dir, "bun.lockb"))) return "bun";
-  if (fs.existsSync(path.join(dir, "bun.lock"))) return "bun";
+/**
+ * The package manager of a game: the one of its lock file, else of the nearest lock file above it, up
+ * to the root of its workspace. npm when there is none.
+ *
+ * @param cwd - Folder of the game. Defaults to `process.cwd()`.
+ */
+export function detectPackageManager(cwd = process.cwd()): PackageManager {
+  for (const folder of gameFolders(cwd)) {
+    const lock = LOCKS.find(({ file }) => fs.existsSync(path.join(folder, file)));
+    if (lock !== undefined) return lock.manager;
+  }
   return "npm";
 }
 
@@ -61,14 +60,15 @@ export interface RunInstallOptions {
 
 /** What a plain install needs to give each package that the game lists. */
 async function installFlags(pm: PackageManager, cwd: string): Promise<string[]> {
-  // In a CI, `pnpm install` refuses a package that its lock file does not have. `pnpm add` takes it.
+  // In a CI, `pnpm install` refuses a package that its lock file does not have, and so does a yarn
+  // after 1. `add` takes it.
   if (pm === "pnpm") return ["--no-frozen-lockfile"];
   // In a game of a workspace, npm leaves out what the root lists.
   if (pm === "npm") return ["--include-workspace-root"];
   if (pm !== "yarn") return [];
   // yarn 1 does not see that a folder of `node_modules` is gone. A later yarn does, and refuses the flag.
   const { stdout } = await execa("yarn", ["--version"], { cwd });
-  return stdout.startsWith("1.") ? ["--check-files"] : [];
+  return stdout.startsWith("1.") ? ["--check-files"] : ["--no-immutable"];
 }
 
 /**
