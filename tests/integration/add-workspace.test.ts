@@ -3,7 +3,7 @@
  * manager and a registry of this machine.
  */
 
-import { execFile, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertNoLinkOut, serveNpmPackage, writeYarn4, type NpmRegistry } from "../npm-registry.js";
+import { isAbsent, machinePath } from "../package-managers.js";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
@@ -43,6 +44,7 @@ beforeEach(async () => {
     BUN_INSTALL_CACHE_DIR: "bun",
   };
   for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
+  vi.stubEnv("PATH", machinePath());
   // Without these, npm asks the public registry.
   vi.stubEnv("npm_config_audit", "false");
   vi.stubEnv("npm_config_update_notifier", "false");
@@ -55,10 +57,6 @@ afterEach(async () => {
   await fs.rm(work, { recursive: true, force: true });
   await fs.rm(top, { recursive: true, force: true });
 });
-
-/** In a CI, each manager must be there. */
-const isAbsent = (command: string) =>
-  process.env["CI"] === undefined && spawnSync(command, ["--version"]).error !== undefined;
 
 const read = (...file: string[]) => fs.readFile(path.join(...file), "utf8");
 
