@@ -30,12 +30,12 @@ import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
 import { loadProjectModules } from "../core/app-context.js";
 import { bringersOf, packageDir, versionInUse, type Bringer } from "../core/brought-module.js";
-import { describeIssue, neededBy, toInstall } from "../core/needed-packages.js";
+import { describeIssue, neededBy, toInstall, withTheirNeeds } from "../core/needed-packages.js";
 import { npmRefusals } from "../core/npm-peers.js";
 import { parseError } from "../core/types/guards.js";
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
-import { detectPackageManager, installCommand, runInstall } from "../utils/package-manager.js";
+import { detectPackageManager, runInstall } from "../utils/package-manager.js";
 import { appendModuleToConfig, readConfiguredModules } from "../utils/config-writer.js";
 import { getModules, type GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
@@ -152,7 +152,10 @@ async function completeModules(modules: string[], request: AddRequest): Promise<
   const tried = new Set<string>();
   for (;;) {
     const state = `Installed: ${[...installed].join(", ")}. ${UNCHANGED}`;
-    const { missing, clashing } = neededBy([...installed], process.cwd());
+    const { missing, clashing } = neededBy(
+      await withTheirNeeds(modules, process.cwd()),
+      process.cwd(),
+    );
     const needed = [...missing, ...clashing];
     if (needed.length === 0) return;
     if (needed.some((issue) => tried.has(toInstall(issue)))) {
@@ -190,10 +193,9 @@ async function acceptChanges(
 /** Names the packages that `module` works without, with the command that adds each one. */
 function showOptional({ module, dev }: AddRequest): void {
   for (const issue of neededBy([module], process.cwd()).optional) {
-    const spec = toInstall(issue);
-    const { pm, args } = installCommand([spec], { dev });
-    // For a shell: a range can have a space, a `>` or a `|`.
-    const command = [pm, ...args].join(" ").replace(spec, `"${spec}"`);
+    const pm = detectPackageManager();
+    // Quotes for the shell: a range can have a space, a `>` or a `|`.
+    const command = `${pm} ${pm === "npm" ? "install" : "add"} "${toInstall(issue)}"${dev ? " -D" : ""}`;
     logger.info(`${module} works without ${issue.package}. To add it: ${command}`);
   }
 }
@@ -247,6 +249,7 @@ export const addCommand = defineCommand({
     const moduleName = args.module as string;
     const isDev = args.dev as boolean;
     const assumeYes = args.yes as boolean;
+    if (moduleName.includes("@", 1)) stop(`"${moduleName}": give the name alone, with no version.`);
 
     // Validate against the module registry (non-fatal — unofficial packages are allowed).
     const registryModules = await getModules();
@@ -292,7 +295,7 @@ export const addCommand = defineCommand({
     if (names.length > 0) await installModules(names, request);
     for (const name of names) {
       if (await isOnDisk(name)) continue;
-      stop(`node_modules has no "${name}". Give the name alone, with no version. ${UNCHANGED}`);
+      stop(`node_modules has no "${name}" after the install. ${UNCHANGED}`);
     }
     await completeModules([moduleName, ...providers], request);
 

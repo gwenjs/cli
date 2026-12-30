@@ -1,6 +1,8 @@
 /** The packages that a module asks its game to install, and what is wrong with them. */
 
 import { readPackageIssues, type PackageIssue } from "@gwenjs/app/resolve";
+import { readPackageJSON } from "pkg-types";
+import { packageDir } from "./brought-module.js";
 
 export interface NeededPackages {
   /** Needed, and not installed. */
@@ -19,6 +21,17 @@ export function neededBy(modules: readonly string[], projectDir: string): Needed
     clashing: issues.filter((issue) => !isAbsent(issue)),
     optional: absent.filter(({ optional }) => optional),
   };
+}
+
+/** `modules`, and all that they need in turn: a package that is fine can need one that is not. */
+export async function withTheirNeeds(modules: string[], projectDir: string): Promise<string[]> {
+  const all = new Set(modules);
+  for (const name of all) {
+    const dir = await packageDir(name, projectDir);
+    const { peerDependencies = {} } = dir === undefined ? {} : await readPackageJSON(dir);
+    for (const peer of Object.keys(peerDependencies)) all.add(peer);
+  }
+  return [...all];
 }
 
 function isAbsent({ problem }: PackageIssue): boolean {
