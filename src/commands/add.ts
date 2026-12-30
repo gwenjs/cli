@@ -138,13 +138,24 @@ async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[])
   }
 }
 
-/** Runs the package manager. Gives its error, when it has one. */
-async function tryInstall(names: string[], dev: boolean): Promise<string | undefined> {
+/**
+ * Runs the package manager. Gives its error, when it has one.
+ *
+ * @param listed - Packages that the game lists, and that it needs too. With a name to install, npm
+ *   leaves out those of the root of the workspace: a second run takes them.
+ */
+async function tryInstall(
+  names: string[],
+  dev: boolean,
+  listed: readonly string[] = [],
+): Promise<string | undefined> {
   const what = names.length === 0 ? "what the game lists" : names.join(", ");
   logger.info(`Installing ${what} …`);
   const before = await readCopies(process.cwd());
   try {
     await runInstall(names, { dev });
+    const isThere = await Promise.all(listed.map(isOnDisk));
+    if (names.length > 0 && isThere.includes(false)) await runInstall([], { dev });
   } catch (error: unknown) {
     return `Failed to install ${what}: ${parseError(error)}`;
   }
@@ -153,8 +164,13 @@ async function tryInstall(names: string[], dev: boolean): Promise<string | undef
 }
 
 /** @param state - What to say about the game when the package manager fails. */
-async function install(names: string[], dev: boolean, state = UNCHANGED): Promise<void> {
-  const failure = await tryInstall(names, dev);
+async function install(
+  names: string[],
+  dev: boolean,
+  state = UNCHANGED,
+  listed: readonly string[] = [],
+): Promise<void> {
+  const failure = await tryInstall(names, dev, listed);
   if (failure !== undefined) stop(`${failure}\n${state}`);
 }
 
@@ -167,7 +183,8 @@ async function installModules(names: string[], request: AddRequest): Promise<voi
     if (own === undefined) return name;
     return peers.has(name) ? `${name}@${own}` : [];
   });
-  const failure = await tryInstall(added, request.dev);
+  const taken = names.filter((name) => listed.has(name));
+  const failure = await tryInstall(added, request.dev, taken);
   if (failure === undefined) return;
   const asked = detectPackageManager() === "npm" ? names : [];
   const refusals = asked.map((name) => {
@@ -179,7 +196,7 @@ async function installModules(names: string[], request: AddRequest): Promise<voi
   showChosen(chosen);
   if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
   await acceptChanges(issues, request, `Nothing is installed. ${UNCHANGED}`);
-  await install([...added, ...specs(issues)], request.dev);
+  await install([...added, ...specs(issues)], request.dev, UNCHANGED, taken);
 }
 
 /**
@@ -207,7 +224,8 @@ async function completeModules(modules: string[], request: AddRequest): Promise<
     const named = needed.filter(
       (issue) => issue.problem.kind !== "not-installed" || peers.has(issue.package),
     );
-    await install(specs(named), request.dev, state);
+    const taken = needed.filter((issue) => !named.includes(issue)).map((issue) => issue.package);
+    await install(specs(named), request.dev, state, taken);
     for (const issue of needed) tried.add(toInstall(issue));
     for (const issue of needed) installed.add(issue.package);
   }

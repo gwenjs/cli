@@ -554,28 +554,37 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
   );
 
   it.each([
-    { what: "the provider of a module", adds: "@me/sound", own: { "@me/pad": "~1.0.0" } },
     {
       what: "a package of a kit",
       adds: "@me/duo",
-      own: { "@me/pad": "~1.0.0", "@me/duo": "1.0.0" },
+      ofRoot: { "@me/duo": "1.0.0", "@me/pad": "~1.0.0" },
+      gone: "@me/pad",
     },
-  ])("npm: the root lists $what, another one is new: installs the two", async ({ adds, own }) => {
+    { what: "the provider of a module", adds: "@me/sound", gone: "@me/schema" },
+    {
+      what: "the provider of a kit that npm refuses",
+      adds: "@me/world",
+      own: PAD_OUT_OF_RANGE,
+      gone: "@me/schema",
+    },
+  ])("npm: the root lists $what, another one is new", async ({ adds, ofRoot, own, gone }) => {
     await releaseRegistry(registry);
+    const requires = { services: ["fixture:svc"] };
     registry = await useRegistry({
       modules: [
-        entry("sound", { npm: "@me/sound", requires: { services: ["fixture:svc"] } }),
-        entry("pad", { npm: "@me/pad", provides: ["fixture:svc"] }),
+        entry("sound", { npm: "@me/sound", requires }),
+        entry("world", { npm: "@me/world", requires }),
+        entry("schema", { npm: "@me/schema", provides: ["fixture:svc"] }),
       ],
     });
-    await startInWorkspace(own);
+    await startInWorkspace({ "@me/schema": "~1.0.0", ...ofRoot }, own);
     const root = await read("../package.json");
-    await fs.rm(path.join(top, "node_modules/@me/pad"), { recursive: true });
+    await fs.rm(path.join(top, "node_modules", gone), { recursive: true });
 
     const { code } = await add(adds, "--yes");
 
-    expect(await read("../node_modules/@me/pad/package.json")).toContain('"1.0.0"');
-    expect(await listed()).not.toHaveProperty(["@me/pad"]);
+    expect(await read(`../node_modules/${gone}/package.json`)).toContain('"1.0.0"');
+    expect(await listed()).not.toHaveProperty([gone]);
     expect(await read("../package.json")).toBe(root);
     expect(code).toBe(0);
   });
