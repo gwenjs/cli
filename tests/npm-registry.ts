@@ -17,6 +17,8 @@ const run = promisify(execFile);
 export interface FixturePackage {
   name: string;
   version: string;
+  /** A dist-tag of this version, beside `latest`. */
+  tag?: string;
   /** More fields of `package.json`, that the registry serves too. */
   manifest?: Record<string, unknown>;
   /** Path in the package -> content, without `package.json`. */
@@ -73,9 +75,12 @@ export async function serveNpmPackage(
         const dist = { tarball: `${url}${file}`, integrity };
         return [version, { ...manifest, name, version, dist }];
       });
+      const tagged = same.flatMap(({ tag, version }) =>
+        tag === undefined ? [] : [[tag, version]],
+      );
       const packument = {
         name,
-        "dist-tags": { latest: same.at(-1)?.version },
+        "dist-tags": { latest: same.at(-1)?.version, ...Object.fromEntries(tagged) },
         versions: Object.fromEntries(versions),
       };
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(packument));
@@ -90,7 +95,7 @@ export async function serveNpmPackage(
 }
 
 async function pack(workDir: string, pkg: FixturePackage) {
-  const { name, version, manifest } = pkg;
+  const { name, version, tag, manifest } = pkg;
   const source = path.join(workDir, "packages", name, version);
   await writePackage(source, pkg);
   await run("npm", ["pack", "--ignore-scripts"], { cwd: source });
@@ -98,7 +103,7 @@ async function pack(workDir: string, pkg: FixturePackage) {
   if (file === undefined) throw new Error("npm pack wrote no tarball");
   const tarball = await fs.readFile(path.join(source, file));
   const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
-  return { name, version, file, manifest, tarball, integrity };
+  return { name, version, tag, file, manifest, tarball, integrity };
 }
 
 /** A registry that takes the request and never answers. `asked` ends with the first request. */

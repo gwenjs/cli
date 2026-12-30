@@ -427,17 +427,25 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     const PAD_ONLY = ["@me/pad"];
 
     it.each([
-      { state: "not listed", own: {}, range: "^1.0.0" },
-      { state: "listed and not on the disk", own: { "@me/pad": "~1.0.0" }, range: "~1.0.0" },
-    ])("the plugin is $state: installs it, and shows how to set it", async ({ own, range }) => {
-      const { said, ...result } = await add(config, own, { files, absent: PAD_ONLY });
+      { state: "not listed", own: {}, range: "^1.0.0", installs: "@me/pad@^1.0.0" },
+      {
+        state: "listed and not on the disk",
+        own: { "@me/pad": "~1.0.0" },
+        range: "~1.0.0",
+        installs: "what the game lists",
+      },
+    ])(
+      "the plugin is $state: installs it, and shows how to set it",
+      async ({ own, range, installs }) => {
+        const { said, ...result } = await add(config, own, { files, absent: PAD_ONLY });
 
-      expect(result).toEqual({ code: 0, config });
-      expect(said).toContain(`Installing @me/pad@${range}`);
-      expect(said).toContain("platformer({ modules: { input: { /* options */ } } })");
-      expect(await listed()).toHaveProperty(["@me/pad"], range);
-      expect(JSON.parse(await read("node_modules/@me/pad/package.json")).version).toBe("1.0.0");
-    });
+        expect(result).toEqual({ code: 0, config });
+        expect(said).toContain(`Installing ${installs} …`);
+        expect(said).toContain("platformer({ modules: { input: { /* options */ } } })");
+        expect(await listed()).toHaveProperty(["@me/pad"], range);
+        expect(JSON.parse(await read("node_modules/@me/pad/package.json")).version).toBe("1.0.0");
+      },
+    );
 
     it("listed and not on the disk, and the kit has another version: keeps the one of the game", async () => {
       const own = { "@me/pad": "^2.0.0" };
@@ -445,7 +453,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       const { said, ...result } = await add(config, own, { files, padIn: "kits/platformer" });
 
       expect(result).toEqual({ code: 1, config });
-      expect(said).toContain("Installing @me/pad@^2.0.0");
+      expect(said).toContain("Installing what the game lists …");
       expect(said).toContain('load two copies of "@me/pad"');
       expect(await listed()).toHaveProperty(["@me/pad"], "^2.0.0");
     });
