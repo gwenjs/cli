@@ -3,7 +3,7 @@
  * a registry of this machine.
  */
 
-import { execFile, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -18,6 +18,7 @@ import {
   writeYarn4,
   type NpmRegistry,
 } from "../npm-registry.js";
+import { isAbsent, machinePath } from "../package-managers.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
@@ -28,10 +29,6 @@ const RANGE = ">=1.0.0 <2.0.0";
 const CONFIG = "export default { modules: [] };\n";
 const MANAGERS = ["pnpm", "npm", "yarn", "bun"] as const;
 type Manager = (typeof MANAGERS)[number];
-
-/** A machine can have no bun or no yarn. In the CI, a package manager that is not there must fail. */
-const absent = (manager: Manager) =>
-  process.env["CI"] === undefined && spawnSync(manager, ["--version"]).error !== undefined;
 
 const plugin = (name: string, version: string, manifest: Record<string, unknown> = {}) => ({
   name,
@@ -99,6 +96,7 @@ beforeEach(async () => {
     BUN_INSTALL_CACHE_DIR: "bun",
   };
   for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
+  vi.stubEnv("PATH", machinePath());
   // Without these, npm asks the public registry.
   vi.stubEnv("npm_config_audit", "false");
   vi.stubEnv("npm_config_update_notifier", "false");
@@ -160,7 +158,7 @@ async function add(...args: string[]) {
 const PAD_OUT_OF_RANGE = { "@me/pad": "2.0.0" };
 
 for (const manager of MANAGERS) {
-  describe.skipIf(absent(manager))(
+  describe.skipIf(isAbsent(manager))(
     `gwen add of a kit, with ${manager}`,
     { timeout: 60_000 },
     () => {
@@ -337,7 +335,7 @@ const CHOICES: {
 const cases = (managers: "kept" | "changed") =>
   CHOICES.flatMap(({ own, ...choice }) =>
     (choice[managers] ?? []).map((manager) => ({ ...choice, manager, own: { "@me/pad": own } })),
-  ).filter(({ manager }) => !absent(manager));
+  ).filter(({ manager }) => !isAbsent(manager));
 
 describe(
   "gwen add of a kit, and the game chose a copy out of the range",
@@ -384,7 +382,7 @@ describe(
       },
     );
 
-    it.skipIf(absent("yarn"))(
+    it.skipIf(isAbsent("yarn"))(
       "a tag that is not on the disk, with a yarn 4 of the game",
       async () => {
         vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", "false");
@@ -437,7 +435,7 @@ describe(
       },
     );
 
-    it.each(MANAGERS.filter((manager) => !absent(manager)))(
+    it.each(MANAGERS.filter((manager) => !isAbsent(manager)))(
       "with %s: no warning for a version that the author accepts to change",
       async (manager) => {
         await start(manager, PAD_OUT_OF_RANGE);
@@ -682,15 +680,18 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
     },
   );
 
-  it.skipIf(absent("yarn"))("a package fails to install: says that the kit is there", async () => {
-    await start("yarn");
+  it.skipIf(isAbsent("yarn"))(
+    "a package fails to install: says that the kit is there",
+    async () => {
+      await start("yarn");
 
-    const { code, said } = await add("@me/stuck");
+      const { code, said } = await add("@me/stuck");
 
-    expect(code).toBe(1);
-    expect(said).toContain("Failed to install @me/gone@^1.0.0");
-    expect(said).toContain("Installed: @me/stuck. The config is unchanged.");
-    expect(await listed()).toHaveProperty(["@me/stuck"]);
-    expect(await read("gwen.config.ts")).toBe(CONFIG);
-  });
+      expect(code).toBe(1);
+      expect(said).toContain("Failed to install @me/gone@^1.0.0");
+      expect(said).toContain("Installed: @me/stuck. The config is unchanged.");
+      expect(await listed()).toHaveProperty(["@me/stuck"]);
+      expect(await read("gwen.config.ts")).toBe(CONFIG);
+    },
+  );
 });

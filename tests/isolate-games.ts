@@ -13,8 +13,4 @@ export async function setup(): Promise<void> {
   // for the other games: Vite serves no file above the root of a workspace.
   await fs.mkdir(GAMES, { recursive: true });
   await fs.writeFile(path.join(GAMES, "pnpm-workspace.yaml"), "");
-  // `pnpm test` puts the binaries of the cli first, so `yarn` would be the yarn 4 of `writeYarn4`.
-  const folders = (process.env["PATH"] ?? "").split(path.delimiter);
-  const isOfCli = (folder: string) => folder.endsWith(path.join("node_modules", ".bin"));
-  process.env["PATH"] = folders.filter((folder) => !isOfCli(folder)).join(path.delimiter);
 }
