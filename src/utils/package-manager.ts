@@ -31,7 +31,9 @@ const LOCKS = [
 interface FoundLock {
   path: string;
   manager: PackageManager;
-  /** The game, from the folder of the file. Empty when the file is in the game. */
+  /** The file is in a folder above the game. */
+  isAbove: boolean;
+  /** The path of the game from the root of its workspace, as the workspace lists it. */
   game: string;
 }
 
@@ -41,11 +43,16 @@ interface FoundLock {
  */
 export function findLock(cwd: string): FoundLock | undefined {
   const folders = gameFolders(cwd);
+  const [own = cwd] = folders;
+  const game = path
+    .relative(folders.at(-1) ?? own, own)
+    .split(path.sep)
+    .join("/");
   for (const folder of folders) {
     const lock = LOCKS.find(({ file }) => fs.existsSync(path.join(folder, file)));
     if (lock !== undefined) {
-      const game = path.relative(folder, folders[0] ?? folder);
-      return { path: path.join(folder, lock.file), manager: lock.manager, game };
+      const file = path.join(folder, lock.file);
+      return { path: file, manager: lock.manager, isAbove: folder !== own, game };
     }
     if (fs.existsSync(path.join(folder, ".git"))) return undefined;
   }

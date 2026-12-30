@@ -111,7 +111,7 @@ function printNextSteps(name: string): void {
   logger.info(`    cd ${name}`);
   logger.info(`    ${pm} install`);
   logger.info(`    ${pm} ${pm === "npm" ? "run " : ""}dev`);
-  if (!lock?.game) return;
+  if (!lock?.isAbove) return;
   logger.info("");
   logger.info(`  The game is in the workspace of ${lock.path}.`);
   logger.info(`  If the workspace does not list "${lock.game}" yet, list it before the install.`);
