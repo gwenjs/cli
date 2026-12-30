@@ -1,10 +1,13 @@
 /** The optional slots of a kit that `gwen add` adds, and the call that leaves some of them out. */
 
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { createJiti } from "jiti";
 import {
   GwenApp,
+  loadRawGwenConfig,
   resolveGwenConfig,
   resolveModuleEntry,
   type GwenModuleEntry,
@@ -12,6 +15,8 @@ import {
   type ProjectInspection,
 } from "@gwenjs/app/resolve";
 import { isGwenModuleBare, isGwenModuleCall, moduleValueName } from "@gwenjs/kit/module";
+import { parseConfig } from "../utils/config-entry.js";
+import { moduleImportPath } from "../utils/module-value.js";
 import { slotKey } from "./brought-module.js";
 import { describeIssue } from "./needed-packages.js";
 
@@ -90,10 +95,51 @@ export async function readBroughtSlots(module: string, projectDir: string) {
   return places.flatMap(({ at }) => slotsIn(at, read));
 }
 
-/** The index of `kit` in `modules` of the config. Undefined when it is not there or does not load. */
-export async function indexInConfig(kit: string, projectDir: string): Promise<number | undefined> {
-  const { index } = await loadKit(kit, projectDir).catch(() => ({ index: -1 }));
-  return index === -1 ? undefined : index;
+/**
+ * The index of `kit` in `modules` of the config. Undefined when it is not there or does not load.
+ *
+ * @param options.fresh - Reads the config again.
+ */
+export async function indexInConfig(
+  kit: string,
+  projectDir: string,
+  options: { readonly fresh?: boolean } = {},
+): Promise<number | undefined> {
+  const config = await resolveGwenConfig(projectDir, options).catch(() => undefined);
+  if (config === undefined) return undefined;
+  const { modules = [] } = config;
+  const name = await nameAsImported(kit, projectDir);
+  // Most modules have the name of their package.
+  const index = modules.findIndex((entry) => moduleValueName(entry) === (name ?? kit));
+  if (index !== -1) return index;
+  if (name !== undefined || modules.length === 0) return undefined;
+  const written = await indexInText(kit, projectDir);
+  // `...kits` can be empty: the entry is then before its place in the text.
+  return written === -1 ? undefined : Math.min(written, modules.length - 1);
+}
+
+/**
+ * The name of the module of `kit`, imported as the config does it: Node accepts more kinds of packages
+ * than `loadModule`. A kit can give a function of its own, which calls its module. Undefined when the
+ * kit does not say it, as when that function needs options.
+ */
+async function nameAsImported(kit: string, projectDir: string): Promise<string | undefined> {
+  const jiti = createJiti(path.join(projectDir, "gwen.config.ts"), { fsCache: false });
+  try {
+    const module: unknown = await jiti.import(moduleImportPath(kit), { default: true });
+    const isFunction = typeof module === "function" && !isGwenModuleBare(module);
+    const entry: unknown = isFunction ? module() : module;
+    return isGwenModuleCall(entry) || isGwenModuleBare(entry) ? moduleValueName(entry) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The index of the entry that names `kit` in the text of the config, -1 for none. */
+async function indexInText(kit: string, projectDir: string): Promise<number> {
+  const { configFile } = await loadRawGwenConfig(projectDir);
+  const { entries, isExact } = await parseConfig(await readFile(configFile, "utf8"));
+  return isExact ? entries.findIndex(({ own }) => own?.from === moduleImportPath(kit)) : -1;
 }
 
 /** The config, the module of `kit`, and its index in `modules` of the config, -1 for none. */

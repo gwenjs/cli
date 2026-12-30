@@ -27,6 +27,11 @@ export interface ConfigWriterOptions {
   configPath?: string;
   /** The options of the modules, as code, by the name of the module. */
   moduleOptions?: ModuleOptions;
+  /**
+   * Checks the game once the modules are in the file: its code can drop an entry of the text. When it
+   * throws, the file gets its old text back.
+   */
+  verify?: () => Promise<void>;
 }
 
 type ModuleOptions = Readonly<Record<string, string>>;
@@ -50,13 +55,12 @@ export class ConfigWriteError extends Error {
  *
  * A module that the array has already is left out. With options for such a module, nothing is written:
  * they have no place in the text. Nor for a module that the code uses elsewhere, as in another list: a
- * second call can break the game. A write goes to a temp path that is then renamed: a failure changes
- * nothing.
+ * second call can break the game. A failure changes nothing.
  *
  * @param moduleNames - The npm package names of the modules to register.
  * @param options    - Optional overrides (e.g. custom configPath).
  * @throws {ConfigWriteError} If the config file cannot be read or written, has no `modules: [` array,
- * has a module of `moduleOptions` already, or uses a module elsewhere.
+ * has a module of `moduleOptions` already, uses a module elsewhere, or fails `verify`.
  */
 export async function appendModuleToConfig(
   moduleNames: string | readonly string[],
@@ -71,25 +75,36 @@ export async function appendModuleToConfig(
     config.imports.some((each) => each.isUsed && each.from === moduleImportPath(name));
   const refused = asked.filter((name) => (isThere(name) ? moduleOptions[name] : isUsed(name)));
   const missing = asked.filter((name) => refused.includes(name) || !isThere(name));
-  if (missing.length === 0) return;
-  const lines = linesOf(missing, config, moduleOptions);
-  if (content === undefined || refused.length > 0 || !config.list) {
+  if (missing.length > 0 && (content === undefined || refused.length > 0 || !config.list)) {
     let reason = `Could not find the list of modules of the config in ${configPath}`;
     if (refused.length > 0) reason = `${configPath} already uses ${refused.join(", ")}`;
     if (content === undefined) reason = `Could not read config file at ${configPath}`;
+    const lines = linesOf(missing, config, moduleOptions);
     throw new ConfigWriteError(`[GWEN:ConfigWriter] ${reason}`, lines);
   }
 
-  // Atomic write: write to a sibling temp file then rename.
-  const tmpPath = `${configPath}.tmp`;
+  const before = content ?? "";
+  let text = before;
   try {
-    let text = content;
     for (const name of missing) text = await withModule(text, name, moduleOptions);
+    if (text !== before) await replaceFile(configPath, text);
+    await options.verify?.();
+  } catch (error: unknown) {
+    if (text !== before) await replaceFile(configPath, before).catch(() => undefined);
+    const lines = linesOf(asked, config, moduleOptions);
+    throw new ConfigWriteError(parseError(error), lines, { cause: error });
+  }
+}
+
+/** Atomic write: write to a sibling temp file then rename. */
+async function replaceFile(file: string, text: string): Promise<void> {
+  const tmpPath = `${file}.tmp`;
+  try {
     await fs.writeFile(tmpPath, text, "utf8");
-    await fs.rename(tmpPath, configPath);
+    await fs.rename(tmpPath, file);
   } catch (error: unknown) {
     await fs.rm(tmpPath, { force: true }).catch(() => undefined);
-    throw new ConfigWriteError(parseError(error), lines, { cause: error });
+    throw error;
   }
 }
 
