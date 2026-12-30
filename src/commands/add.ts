@@ -59,6 +59,7 @@ import {
 } from "../core/needed-packages.js";
 import { isChanged, readCopies, type Copy } from "../core/listed-copies.js";
 import { npmRefusals } from "../core/npm-peers.js";
+import { isPeerOnly } from "../core/peer-packages.js";
 import { parseError } from "../core/types/guards.js";
 import {
   indexInConfig,
@@ -179,67 +180,78 @@ async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[])
   }
 }
 
-/**
- * Runs the package manager. Gives its error, when it has one.
- *
- * @param listed - Packages that the game lists, and that it needs too. With a name to install, npm
- *   leaves out those of the root of the workspace: a second run takes them.
- */
+interface Packages {
+  /** What to add. */
+  readonly names: string[];
+  /** The same, for packages that only the `peerDependencies` of the game list. */
+  readonly peers?: string[];
+  /**
+   * Packages that the game lists, and that it needs too. With a name to install, npm leaves out those
+   * of the root of the workspace: a last run takes them.
+   */
+  readonly listed?: readonly string[];
+}
+
+/** Runs the package manager. Gives its error, when it has one. */
 async function tryInstall(
-  names: string[],
+  { names, peers = [], listed = [] }: Packages,
   dev: boolean,
-  listed: readonly string[] = [],
 ): Promise<string | undefined> {
-  const what = names.length === 0 ? "what the game lists" : names.join(", ");
+  const added = [...names, ...peers];
+  let what = added.length === 0 ? "what the game lists" : added.join(", ");
   const lock = findLock(process.cwd());
   const why = lock?.isAbove ? ` with ${lock.manager}, as ${lock.path} says` : "";
   logger.info(`Installing ${what}${why} …`);
   const before = await readCopies(process.cwd());
   try {
-    await runInstall(names, { dev });
+    if (names.length > 0 || peers.length === 0) await runInstall(names, { dev });
+    // Not in the `dependencies`: a recent yarn refuses a package that is there and a peer too.
+    if (peers.length > 0) {
+      what = peers.join(", ");
+      await runInstall(peers, { dev: true });
+    }
     const isThere = await Promise.all(listed.map(isOnDisk));
-    if (names.length > 0 && isThere.includes(false)) await runInstall([], { dev });
+    if (added.length > 0 && isThere.includes(false)) {
+      what = "what the game lists";
+      await runInstall([], { dev });
+    }
   } catch (error: unknown) {
     return `Failed to install ${what}: ${parseError(error)}`;
   }
-  await warnOfChanges(before, names);
+  await warnOfChanges(before, added);
   return undefined;
 }
 
 /** @param state - What to say about the game when the package manager fails. */
-async function install(
-  names: string[],
-  dev: boolean,
-  state = UNCHANGED,
-  listed: readonly string[] = [],
-): Promise<void> {
-  const failure = await tryInstall(names, dev, listed);
+async function install(packages: Packages, dev: boolean, state = UNCHANGED): Promise<void> {
+  const failure = await tryInstall(packages, dev);
   if (failure !== undefined) stop(`${failure}\n${state}`);
 }
 
 /** Installs the modules. When npm refuses one for a version of the game, that version changes too. */
-async function installModules(names: string[], request: AddRequest): Promise<void> {
-  const listed = readListedPackages(process.cwd());
-  const peers = await peersToName();
-  const added = names.flatMap((name) => {
-    const own = listed.get(name);
-    if (own === undefined) return name;
-    return peers.has(name) ? `${name}@${own}` : [];
-  });
-  const taken = names.filter((name) => listed.has(name));
-  const failure = await tryInstall(added, request.dev, taken);
+async function installModules(modules: string[], request: AddRequest): Promise<void> {
+  const own = readListedPackages(process.cwd());
+  const names = modules.filter((name) => !own.has(name));
+  const listed = modules.filter((name) => own.has(name));
+  const peers: string[] = [];
+  for (const name of listed) {
+    if (await isPeerOnly(name, "not-installed", process.cwd())) {
+      peers.push(`${name}@${own.get(name)}`);
+    }
+  }
+  const failure = await tryInstall({ names, peers, listed }, request.dev);
   if (failure === undefined) return;
-  const asked = detectPackageManager() === "npm" ? names : [];
+  const asked = detectPackageManager() === "npm" ? modules : [];
   const refusals = asked.map((name) => {
-    const own = listed.get(name);
-    return npmRefusals(own === undefined ? name : `${name}@${own}`, process.cwd());
+    const version = own.get(name);
+    return npmRefusals(version === undefined ? name : `${name}@${version}`, process.cwd());
   });
   const issues = (await Promise.all(refusals).catch(() => [])).flat();
   const chosen = issues.filter(isChosen);
   showChosen(chosen);
   if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
   await acceptChanges(issues, request, `Nothing is installed. ${UNCHANGED}`);
-  await install([...added, ...specs(issues)], request.dev, UNCHANGED, taken);
+  await install({ names: [...names, ...specs(issues)], listed }, request.dev);
 }
 
 /**
@@ -276,30 +288,23 @@ async function installNeeded(
 ): Promise<void> {
   const clashing = needed.filter((issue) => !isAbsent(issue));
   await acceptChanges(clashing, request, state);
-  const peers = await peersToName();
-  const named = needed.filter(
-    (issue) => issue.problem.kind !== "not-installed" || peers.has(issue.package),
-  );
-  const taken = needed.filter((issue) => !named.includes(issue)).map((issue) => issue.package);
-  await install(specs(named), request.dev, state, taken);
+  const added: PackageIssue[] = [];
+  const peers: PackageIssue[] = [];
+  const listed: string[] = [];
+  for (const issue of needed) {
+    const { package: name, problem } = issue;
+    if (await isPeerOnly(name, problem.kind, process.cwd())) peers.push(issue);
+    // An install takes what the game lists. To name it would change how the game lists it.
+    else if (problem.kind === "not-installed") listed.push(name);
+    else added.push(issue);
+  }
+  await install({ names: specs(added), peers: specs(peers), listed }, request.dev, state);
 }
 
 /** What to install, once for each package: when two modules disagree, the next check says it. */
 const specs = (issues: readonly PackageIssue[]) => [
   ...new Map(issues.map((issue) => [issue.package, toInstall(issue)])).values(),
 ];
-
-/**
- * An install takes what the game lists. To name such a package would change how the game lists it. But
- * yarn does not install the `peerDependencies` of the game: these are named, in the range of the game.
- * Not when another field lists them too: a recent yarn refuses the name, and installs them without it.
- */
-async function peersToName(): Promise<ReadonlySet<string>> {
-  if (detectPackageManager() !== "yarn") return new Set();
-  const game = await readPackageJSON(process.cwd());
-  const installed = { ...game.dependencies, ...game.devDependencies, ...game.optionalDependencies };
-  return new Set(Object.keys(game.peerDependencies ?? {}).filter((name) => !(name in installed)));
-}
 
 const describe = (issues: readonly PackageIssue[]) =>
   issues.map((issue) => `  ${describeIssue(issue)}`).join("\n");
@@ -337,12 +342,16 @@ async function installSlots(
 }
 
 /** Names the packages that `module` works without, with the command that adds each one. */
-function showOptional({ module, dev }: AddRequest, slots: readonly OptionalSlot[]): void {
+async function showOptional(
+  { module, dev }: AddRequest,
+  slots: readonly OptionalSlot[],
+): Promise<void> {
   for (const issue of neededBy([module], process.cwd()).optional) {
     if (slots.some((slot) => slot.package === issue.package)) continue;
     const pm = detectPackageManager();
+    const isDev = dev || (await isPeerOnly(issue.package, issue.problem.kind, process.cwd()));
     // Quotes for the shell: a range can have a space, a `>` or a `|`.
-    const command = `${pm} ${pm === "npm" ? "install" : "add"} "${toInstall(issue)}"${dev ? " -D" : ""}`;
+    const command = `${pm} ${pm === "npm" ? "install" : "add"} "${toInstall(issue)}"${isDev ? " -D" : ""}`;
     logger.info(`${module} works without ${issue.package}. To add it: ${command}`);
   }
 }
@@ -370,7 +379,9 @@ async function loadModules(request: AddRequest) {
   let state = UNCHANGED;
   const issues = packagesOf(game.error);
   const issue = issues.find((each) => each.package === module);
-  if (issue !== undefined) {
+  if (issue !== undefined && (await isPeerOnly(module, issue.problem.kind, process.cwd()))) {
+    await installNeeded([issue], request, UNCHANGED);
+  } else if (issue !== undefined) {
     if (!isAbsent(issue)) await acceptChanges([issue], request, UNCHANGED);
     const isMissing = issue.problem.kind !== "not-installed";
     await installModules(
@@ -493,7 +504,7 @@ export const addCommand = defineCommand({
       if (without) await leaveOutInKit(request, modules);
       if (!isListed(moduleName)) {
         const version = await versionInUse(moduleName, modules, process.cwd());
-        if (version !== undefined) await install([`${moduleName}@${version}`], isDev);
+        if (version !== undefined) await install({ names: [`${moduleName}@${version}`] }, isDev);
         else {
           logger.warn(
             `[GWEN:add] ${moduleName} is not installed: the version that its kit runs is not found. ` +
@@ -567,7 +578,7 @@ export const addCommand = defineCommand({
     logger.success(`✓ ${moduleName} ${isNew ? written : "is in the config"}.`);
     const all = await withTheirNeeds([moduleName, ...providers], process.cwd());
     showChosen(neededBy(all, process.cwd()).chosen);
-    showOptional(request, slots);
+    await showOptional(request, slots);
     if (!isNew) {
       const { error: rest } = await loadProjectModules(process.cwd(), { fresh: true });
       if (rest) logger.warn(`[GWEN:add] The game does not load yet: ${parseError(rest)}`);
