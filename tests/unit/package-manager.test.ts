@@ -141,7 +141,7 @@ describe("runInstall", () => {
   });
 
   it.each([
-    { pm: "npm", lock: "package-lock.json", args: ["install"] },
+    { pm: "npm", lock: "package-lock.json", args: ["install", "--include-workspace-root"] },
     { pm: "pnpm", lock: "pnpm-lock.yaml", args: ["install", "--no-frozen-lockfile"] },
     // Without the flag, yarn 1 does not see that a folder of `node_modules` is gone. yarn 4 refuses it.
     { pm: "yarn", version: "1.22.22", lock: "yarn.lock", args: ["install", "--check-files"] },
