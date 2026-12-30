@@ -10,7 +10,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertNoLinkOut, serveNpmPackage, type NpmRegistry } from "../npm-registry.js";
+import {
+  assertNoLinkOut,
+  serveNpmPackage,
+  writePackage,
+  type NpmRegistry,
+} from "../npm-registry.js";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
@@ -53,7 +58,7 @@ beforeEach(async () => {
     plugin("@me/base", "1.0.0"),
     plugin("@me/pad", "1.0.0"),
     plugin("@me/pad", "1.1.0"),
-    plugin("@me/pad", "2.0.0"),
+    { ...plugin("@me/pad", "2.0.0"), tag: "integration" },
     plugin("@me/sound", "1.0.0"),
     plugin(KIT, "1.0.0", {
       peerDependencies: { "@me/pad": RANGE, "@me/sound": "^1.0.0" },
@@ -105,13 +110,15 @@ const versionOf = async (name: string): Promise<unknown> =>
   JSON.parse(await read(`node_modules/${name}/package.json`)).version;
 
 /** A game that `manager` installed, with its lock file. */
-async function start(manager: Manager, dependencies: Record<string, string> = {}) {
-  const manifest = { type: "module", dependencies: { "@me/base": "1.0.0", ...dependencies } };
+async function start(manager: Manager, dependencies: Record<string, string> = {}, more = {}) {
+  const own = { "@me/base": "1.0.0", ...dependencies };
+  const manifest = { type: "module", private: true, dependencies: own, ...more };
   await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
   await fs.writeFile(path.join(game, ".npmrc"), `@me:registry=${npm.url}\n`);
   await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
   // Else pnpm takes the workspace of the cli.
-  if (manager === "pnpm") await fs.writeFile(path.join(game, "pnpm-workspace.yaml"), "");
+  const packages = "workspaces" in more ? "packages: [pad]\n" : "";
+  if (manager === "pnpm") await fs.writeFile(path.join(game, "pnpm-workspace.yaml"), packages);
   await promisify(execFile)(manager, ["install"], { cwd: game });
   await assertNoLinkOut(game);
 }
@@ -119,11 +126,7 @@ async function start(manager: Manager, dependencies: Record<string, string> = {}
 const FOLDER = { "@me/wide": "file:./wide" };
 
 /** Makes the folder of `FOLDER` in `top`, in a version that the registry does not have. */
-async function writeFolder() {
-  await fs.mkdir(path.join(top, "wide"));
-  const manifest = { name: "@me/wide", version: "1.5.0" };
-  await fs.writeFile(path.join(top, "wide/package.json"), JSON.stringify(manifest));
-}
+const writeFolder = () => writePackage(path.join(top, "wide"), plugin("@me/wide", "1.5.0"));
 
 /** A game in an npm workspace, whose root lists `@me/base`. */
 async function startInWorkspace(ofRoot = {}, dependencies = {}) {
@@ -219,6 +222,118 @@ for (const manager of MANAGERS) {
     },
   );
 }
+
+/** The ways of an author to name a copy, and what each package manager does with it for a kit. */
+const CHOICES: {
+  copy: string;
+  own: string | Partial<Record<Manager, string>>;
+  version: string;
+  more?: Record<string, unknown>;
+  kept: readonly Manager[];
+  changed?: readonly Manager[];
+}[] = [
+  { copy: "a folder", own: "file:./pad", version: "2.5.0", kept: ["pnpm", "yarn", "bun"] },
+  { copy: "a link", own: "link:./pad", version: "2.5.0", kept: ["yarn"], changed: ["pnpm"] },
+  {
+    copy: "a package of the workspace",
+    own: { pnpm: "workspace:*", bun: "workspace:*", npm: "*" },
+    version: "2.5.0",
+    more: { workspaces: ["pad"] },
+    kept: ["pnpm", "bun"], // yarn refuses to add a package to the root of a workspace.
+    changed: ["npm"],
+  },
+  {
+    copy: "a tag",
+    own: "integration",
+    version: "2.0.0",
+    kept: ["pnpm", "yarn", "bun"],
+    changed: ["npm"],
+  },
+  {
+    copy: "an override",
+    own: "2.0.0",
+    version: "2.0.0",
+    more: {
+      overrides: PAD_OUT_OF_RANGE,
+      resolutions: PAD_OUT_OF_RANGE,
+      pnpm: { overrides: PAD_OUT_OF_RANGE },
+    },
+    kept: MANAGERS,
+  },
+];
+const cases = (managers: "kept" | "changed") =>
+  CHOICES.flatMap(({ own, ...choice }) =>
+    (choice[managers] ?? []).map((manager) => {
+      const spec = typeof own === "string" ? own : (own[manager] ?? "");
+      return { ...choice, manager, own: { "@me/pad": spec } };
+    }),
+  ).filter(({ manager }) => !absent(manager));
+
+describe(
+  "gwen add of a kit, and the game chose a copy out of the range",
+  { timeout: 60_000 },
+  () => {
+    const writePad = () => writePackage(path.join(game, "pad"), plugin("@me/pad", "2.5.0"));
+
+    it.each(cases("kept"))("$copy, with $manager: keeps it and says it", async (each) => {
+      await writePad();
+      await start(each.manager, each.own, each.more);
+
+      for (const args of [[], ["--yes"]]) {
+        const { code, said } = await add(KIT, ...args);
+
+        expect(said).toContain(
+          `[info] @me/pad is in version ${each.version}, ${KIT} asks for ${RANGE}. The game chose this copy`,
+        );
+        expect(said).not.toContain("has to change");
+        expect(code).toBe(0);
+        expect(await versionOf("@me/pad")).toBe(each.version);
+        expect(await listed()).toMatchObject(each.own);
+        expect(await read("gwen.config.ts")).toContain("platformer()");
+      }
+    });
+
+    it.each(cases("kept").filter(({ copy }) => copy === "a tag"))(
+      "$copy that is not on the disk, with $manager: installs it as the game lists it",
+      async ({ manager, own }) => {
+        await start(manager, { [KIT]: "1.0.0", "@me/pad": "1.0.0" });
+        const manifest = await read("package.json");
+        await fs.writeFile(
+          path.join(game, "package.json"),
+          manifest.replace('"@me/pad":"1.0.0"', '"@me/pad":"integration"'),
+        );
+        await fs.rm(path.join(game, "node_modules/@me/pad"), { recursive: true });
+
+        const { code, said } = await add(KIT);
+
+        expect(await listed()).toMatchObject(own);
+        expect(await versionOf("@me/pad")).toBe("2.0.0");
+        expect(said).toContain("The game chose this copy");
+        expect(code).toBe(0);
+      },
+    );
+
+    it.each([[], ["--yes"]])(
+      "a folder, with npm, that refuses the kit: says why (%s)",
+      async (...args) => {
+        await writePad();
+        await start("npm", { "@me/pad": "file:./pad" });
+        const manifest = await read("package.json");
+
+        const { code, said } = await add(KIT, ...args);
+
+        expect(said).toContain(
+          `@me/pad is in version 2.5.0, ${KIT} asks for ${RANGE}. The game chose`,
+        );
+        expect(said).toContain(`Failed to install ${KIT}`);
+        expect(said).not.toContain("has to change");
+        expect(code).toBe(1);
+        expect(await read("package.json")).toBe(manifest);
+        expect(await read("gwen.config.ts")).toBe(CONFIG);
+      },
+    );
+  },
+);
 
 describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () => {
   const removeModules = () => fs.rm(path.join(game, "node_modules"), { recursive: true });

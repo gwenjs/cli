@@ -120,14 +120,14 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(said).toContain("Installed: @me/kit. The config is unchanged.");
   });
 
-  it("installs with no question a package that the game lists, in the version it lists", async () => {
+  it("installs with no question a package that the game lists, as it lists it", async () => {
     await gameWithKit("~1.2.0");
     const prompt = answer(false);
     vi.mocked(runInstall).mockImplementation(() => pad("1.2.3"));
 
     expect(await add()).toBe("exit 0");
 
-    expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@~1.2.0"], { dev: false }]]);
+    expect(vi.mocked(runInstall).mock.calls).toEqual([[[], { dev: false }]]);
     expect(prompt).not.toHaveBeenCalled();
   });
 
