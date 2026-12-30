@@ -36,6 +36,8 @@ const plugin = (name: string, version: string, manifest: Record<string, unknown>
 });
 
 let game: string;
+/** The folder of the test: the game, or the workspace of the game. */
+let top: string;
 let work: string;
 let npm: NpmRegistry;
 let registry: string;
@@ -43,7 +45,8 @@ let registry: string;
 beforeEach(async () => {
   work = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-add-kit-"));
   await fs.mkdir(GENERATED, { recursive: true });
-  game = await fs.mkdtemp(path.join(GENERATED, "add-kit-"));
+  top = await fs.mkdtemp(path.join(GENERATED, "add-kit-"));
+  game = top;
   registry = await useRegistry({ modules: [] });
   npm = await serveNpmPackage(
     work,
@@ -60,6 +63,8 @@ beforeEach(async () => {
     plugin("@me/adventure", "1.0.0", { peerDependencies: { "@me/world": "^1.0.0" } }),
     plugin("@me/stuck", "1.0.0", { peerDependencies: { "@me/gone": "^1.0.0" } }),
     plugin("@me/schema", "1.0.0"),
+    plugin("@me/wide", "1.0.0"),
+    plugin("@me/wide", "2.0.0"),
     plugin("@me/holder", "1.0.0", { dependencies: { "@me/schema": "^1.0.0" } }),
     plugin("@me/extra", "1.0.0", { peerDependencies: { "@me/base": "^9.0.0" } }),
     // Of all of these, only `@me/gone` is a reason to refuse it.
@@ -67,6 +72,7 @@ beforeEach(async () => {
       peerDependencies: {
         "@me/base": "^1.0.0",
         "@me/schema": "^1.0.0",
+        "@me/wide": "^1.0.0",
         "@me/extra": "^1.0.0",
         "@me/gone": "^1.0.0",
       },
@@ -90,7 +96,7 @@ afterEach(async () => {
   await npm.close();
   await releaseRegistry(registry);
   await fs.rm(work, { recursive: true, force: true });
-  await fs.rm(game, { recursive: true, force: true });
+  await fs.rm(top, { recursive: true, force: true });
 });
 
 const read = (file: string) => fs.readFile(path.join(game, file), "utf8");
@@ -108,6 +114,19 @@ async function start(manager: Manager, dependencies: Record<string, string> = {}
   if (manager === "pnpm") await fs.writeFile(path.join(game, "pnpm-workspace.yaml"), "");
   await promisify(execFile)(manager, ["install"], { cwd: game });
   await assertNoLinkOut(game);
+}
+
+/** A game in an npm workspace, whose root lists `@me/base`. The game lists nothing. */
+async function startInWorkspace() {
+  game = path.join(top, "game");
+  await fs.mkdir(game);
+  const workspace = { workspaces: ["game"], dependencies: { "@me/base": "1.0.0" } };
+  await fs.writeFile(path.join(top, "package.json"), JSON.stringify(workspace));
+  await fs.writeFile(path.join(top, ".npmrc"), `@me:registry=${npm.url}\n`);
+  await fs.writeFile(path.join(game, "package.json"), '{ "name": "game", "type": "module" }');
+  await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
+  await promisify(execFile)("npm", ["install"], { cwd: top });
+  await assertNoLinkOut(top);
 }
 
 /** Runs `gwen add`, and gives what it says on one line. */
@@ -192,21 +211,40 @@ for (const manager of MANAGERS) {
 }
 
 describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () => {
-  it.each([{ here: true }, { here: false }])(
-    "npm fails for another reason: says the error, and changes nothing (packages on the disk: $here)",
-    async ({ here }) => {
-      await start("npm", { "@me/holder": "1.0.0" });
-      if (!here) await fs.rm(path.join(game, "node_modules"), { recursive: true });
-      const manifest = await read("package.json");
-
-      const { code, said } = await add("@me/lost", "--yes");
-
-      expect(code).toBe(1);
-      expect(said).toContain("Failed to install @me/lost: Command failed");
-      expect(await read("package.json")).toBe(manifest);
-      expect(await read("gwen.config.ts")).toBe(CONFIG);
+  const removeModules = () => fs.rm(path.join(game, "node_modules"), { recursive: true });
+  it.each([
+    { where: "on the disk", prepare: () => start("npm", { "@me/holder": "1.0.0" }) },
+    {
+      where: "not on the disk",
+      prepare: () => start("npm", { "@me/holder": "1.0.0", "@me/wide": ">=1.0.0" }),
+      after: removeModules,
     },
-  );
+    { where: "in the workspace", prepare: startInWorkspace },
+  ])("npm fails for another reason, packages $where: blames none", async ({ prepare, after }) => {
+    await prepare();
+    await after?.();
+    const manifest = await read("package.json");
+
+    const { code, said } = await add("@me/lost", "--yes");
+
+    expect(code).toBe(1);
+    expect(said).toContain("Failed to install @me/lost: Command failed");
+    expect(await read("package.json")).toBe(manifest);
+    expect(await read("gwen.config.ts")).toBe(CONFIG);
+  });
+
+  it("a module that the root of the workspace lists is not installed again", async () => {
+    await startInWorkspace();
+    const manifest = await read("package.json");
+    npm.requests.length = 0;
+
+    const { code } = await add("@me/base");
+
+    expect(npm.requests).toEqual([]);
+    expect(await read("package.json")).toBe(manifest);
+    expect(await read("gwen.config.ts")).toContain("base()");
+    expect(code).toBe(0);
+  });
 
   it("npm: a package that the game lists and does not have is out of the range: asks", async () => {
     await start("npm");
@@ -215,7 +253,9 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
 
     const { code, said } = await add(KIT);
 
-    expect(said).toContain(`@me/pad is in version 2.0.0, ${KIT} asks for ${RANGE}`);
+    expect(said).toContain(
+      `@me/pad is in version ^2.0.0 (not installed), ${KIT} asks for ${RANGE}`,
+    );
     expect(code).toBe(1);
     expect(await listed()).toEqual(manifest.dependencies);
 
