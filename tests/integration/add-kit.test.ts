@@ -15,6 +15,7 @@ import {
   assertNoLinkOut,
   serveNpmPackage,
   writePackage,
+  writeYarn4,
   type NpmRegistry,
 } from "../npm-registry.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
@@ -94,6 +95,7 @@ beforeEach(async () => {
     // pnpm keeps what a registry said by its port, and a later test can get the same port.
     npm_config_cache_dir: "pnpm-cache",
     YARN_CACHE_FOLDER: "yarn",
+    YARN_GLOBAL_FOLDER: "yarn4",
     BUN_INSTALL_CACHE_DIR: "bun",
   };
   for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
@@ -378,6 +380,31 @@ describe(
         expect(await listed()).toMatchObject(own);
         expect(await versionOf("@me/pad")).toBe("2.0.0");
         expect(said).toContain("The game chose this copy");
+        expect(code).toBe(0);
+      },
+    );
+
+    it.skipIf(absent("yarn"))(
+      "a tag that is not on the disk, with a yarn 4 of the game",
+      async () => {
+        vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", "false");
+        await writeYarn4(game, npm.url);
+        await start("yarn", { [KIT]: "1.0.0", "@me/pad": "1.0.0" });
+        vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", undefined);
+        const own = { "@me/base": "1.0.0", [KIT]: "1.0.0", "@me/pad": "integration" };
+        const manifest = JSON.stringify({
+          ...JSON.parse(await read("package.json")),
+          dependencies: own,
+        });
+        await fs.writeFile(path.join(game, "package.json"), manifest);
+        await fs.rm(path.join(game, "node_modules/@me/pad"), { recursive: true });
+
+        vi.stubEnv("CI", "true"); // yarn then keeps its lock file, and refuses a new package.
+        const { code } = await add(KIT);
+
+        expect(await read("yarn.lock")).toContain("@me/pad@npm:integration"); // As yarn 4 writes it.
+        expect(await versionOf("@me/pad")).toBe("2.0.0");
+        expect(await listed()).toEqual(own);
         expect(code).toBe(0);
       },
     );

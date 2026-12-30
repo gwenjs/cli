@@ -9,6 +9,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { createServer, type Server } from "node:http";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -32,6 +33,19 @@ export async function writePackage(dir: string, pkg: FixturePackage): Promise<vo
     await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
     await fs.writeFile(path.join(dir, file), content);
   }
+}
+
+/** Makes `dir` a project of yarn 4, which `yarn` runs there. It takes `@me/*` from `registry`. */
+export async function writeYarn4(dir: string, registry: string): Promise<void> {
+  const config = {
+    yarnPath: createRequire(import.meta.url).resolve("@yarnpkg/cli-dist/bin/yarn.js"),
+    nodeLinker: "node-modules",
+    enableTelemetry: false,
+    npmScopes: { me: { npmRegistryServer: registry } },
+    unsafeHttpWhitelist: ["127.0.0.1"],
+  };
+  await fs.writeFile(path.join(dir, ".yarnrc.yml"), JSON.stringify(config));
+  await fs.writeFile(path.join(dir, "yarn.lock"), "");
 }
 
 /**
@@ -82,6 +96,8 @@ export async function serveNpmPackage(
         name,
         "dist-tags": { latest: same.at(-1)?.version, ...Object.fromEntries(tagged) },
         versions: Object.fromEntries(versions),
+        // yarn 4 refuses a version with no date, or with one of today.
+        time: Object.fromEntries(same.map(({ version }) => [version, "2026-01-01T00:00:00.000Z"])),
       };
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(packument));
     } else if (tarball !== undefined) {
