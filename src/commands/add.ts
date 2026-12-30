@@ -133,6 +133,16 @@ async function confirmProvider(consumer: string, service: string, provider: stri
 const isListed = (name: string) => readListedPackages(process.cwd()).has(name);
 const isOnDisk = async (name: string) => (await packageDir(name, process.cwd())) !== undefined;
 
+/**
+ * The config has the module. A copy that the game does not list is not loaded: the install can replace
+ * it, and Node would keep the old one.
+ */
+async function isInConfig(name: string): Promise<boolean> {
+  if ((await readConfiguredModules()).includes(name)) return true;
+  if (!isListed(name) || !(await isOnDisk(name))) return false;
+  return (await indexInConfig(name, process.cwd())) !== undefined;
+}
+
 /** Names each package that the install changed and that is not in `names`. */
 async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[]): Promise<void> {
   const after = await readCopies(process.cwd());
@@ -353,9 +363,7 @@ async function loadModules(request: AddRequest) {
   }
   // The game does not say who brings `module`: the config must not get what a kit brings.
   const isRefused =
-    packagesOf(game.error).length > 0 &&
-    (await isPeer(module)) &&
-    (await indexInConfig(module, process.cwd())) === undefined;
+    packagesOf(game.error).length > 0 && (await isPeer(module)) && !(await isInConfig(module));
   const isLost = issue !== undefined && game.error !== undefined && game.modules.length === 0;
   if (isRefused || isLost) stop(`${state}\n${parseError(game.error)}`);
   return game;
@@ -474,8 +482,7 @@ export const addCommand = defineCommand({
       await showBringers(moduleName, bringers);
       process.exit(ExitCode.SUCCESS);
     }
-    const isInConfig = (await indexInConfig(moduleName, process.cwd())) !== undefined;
-    if (modules.length === 0 && error !== undefined && !isInConfig) {
+    if (modules.length === 0 && error !== undefined && !(await isInConfig(moduleName))) {
       logger.warn(
         `[GWEN:add] The config has an error, so a kit that brings ${moduleName} is not seen: ` +
           parseError(error),
@@ -495,8 +502,8 @@ export const addCommand = defineCommand({
       if (await isOnDisk(name)) continue;
       stop(`node_modules has no "${name}" after the install. ${UNCHANGED}`);
     }
-    const installed = await completeModules([moduleName, ...providers], request);
-    const { left, slots } = await addSlots(installed, request, installSlots);
+    const complete = await completeModules([moduleName, ...providers], request);
+    const { left, slots, installed } = await addSlots(complete, request, installSlots);
     const moduleOptions = { [moduleName]: optionsWithout(left) };
     const index = await indexInConfig(moduleName, process.cwd());
     if (index !== undefined && left.length > 0) {
@@ -505,8 +512,9 @@ export const addCommand = defineCommand({
       await stopToLeaveOut(`The config has ${moduleName} already`, left, [place], state);
     }
 
-    const added = index === undefined ? [moduleName, ...providers] : providers;
-    const shown = index === undefined ? moduleName : providers.join(", ");
+    const isNew = !(await isInConfig(moduleName));
+    const added = isNew ? [moduleName, ...providers] : providers;
+    const shown = isNew ? moduleName : providers.join(", ");
     if (added.length > 0) logger.info(`Registering ${shown} in gwen.config.ts …`);
 
     try {
@@ -517,11 +525,10 @@ export const addCommand = defineCommand({
         error instanceof ConfigWriteError
           ? `\nWrite these lines in your config:\n\n${error.lines}`
           : "";
-      const message = `Failed to register ${moduleName} in config: ${parseError(error)}`;
+      const message = `Failed to register ${shown} in config: ${parseError(error)}`;
       stop(`${message}\n${installedState(installed)}${lines}`);
     }
 
-    const isNew = index === undefined;
     logger.success(`✓ ${moduleName} ${isNew ? "installed and registered" : "is in the config"}.`);
     const all = await withTheirNeeds([moduleName, ...providers], process.cwd());
     showChosen(neededBy(all, process.cwd()).chosen);
