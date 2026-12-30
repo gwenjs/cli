@@ -201,7 +201,7 @@ describe("runInstall", () => {
     { pm: "pnpm", lock: "pnpm-lock.yaml", args: ["install", "--no-frozen-lockfile"] },
     // Without the flag, yarn 1 does not see that a folder of `node_modules` is gone. yarn 4 refuses it.
     { pm: "yarn", version: "1.22.22", lock: "yarn.lock", args: ["install", "--check-files"] },
-    { pm: "yarn", version: "4.19.0", lock: "yarn.lock", args: ["install"] },
+    { pm: "yarn", version: "4.19.0", lock: "yarn.lock", args: ["install", "--no-immutable"] },
     { pm: "bun", lock: "bun.lock", args: ["install"] },
   ])(
     "with no package, $pm $version installs what the game lists, dev or not",
