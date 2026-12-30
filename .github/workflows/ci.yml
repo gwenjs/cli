@@ -32,8 +32,9 @@ jobs:
     name: Stack (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # One part would be too near the limit. The first one takes each test file that the second one
-    # does not name: tests/repo-shape.test.ts checks it.
+    # One part would be too near the limit. The first one takes each test file but
+    # tests/integration/add-*, the second one each of these that the third one does not name.
+    # tests/repo-shape.test.ts checks that each file is in one part, and in one only.
     strategy:
       fail-fast: false
       matrix:
@@ -41,10 +42,12 @@ jobs:
           - part: lint, format, build, typecheck, test
             tests: --exclude 'tests/integration/add-*.test.ts'
             browser: pnpm exec playwright install --with-deps chromium
-          # No test of this part opens a browser: tests/repo-shape.test.ts checks it. The install
-          # downloads packages of Ubuntu, which once took the 15 minutes.
+          # No test of the next parts opens a browser: tests/repo-shape.test.ts checks it. The
+          # install downloads packages of Ubuntu, which once took the 15 minutes.
           - part: test of gwen add
-            tests: tests/integration/add-
+            tests: tests/integration/add- --exclude '**/add-kit.test.ts' --exclude '**/add-peers*.test.ts'
+          - part: test of gwen add, kit and peers
+            tests: tests/integration/add-kit.test.ts tests/integration/add-peers
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
