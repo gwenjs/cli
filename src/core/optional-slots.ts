@@ -58,8 +58,8 @@ interface Overrides {
  * A slot of `left` that is in another slot of `left` can come back `on` at another place, with the same
  * `id`, when its kit comes by two ways. Give the slots at their new places, and read again.
  *
- * @throws When the package, the config or the kit does not load, or when the kit has an error and no
- * slot is read.
+ * @throws When the package or the config does not load, when `modules()` of the kit throws, or when
+ * modules of the game bring each other: gwen then gives no slot.
  */
 export async function readSlots(
   kit: string,
@@ -80,19 +80,24 @@ export async function readSlots(
   const read = await new GwenApp().inspect(config, { root: projectDir, extra });
   const own = `modules.${index === -1 ? entries.length : index}`;
   const top = `${own}${IN}`;
+  const errors = (isShown: (place: string) => boolean) =>
+    read.issues.flatMap(({ path: at, expected, received }) =>
+      isShown(at) ? `expected ${expected}, received ${received}` : [],
+    );
   const slots = read.optionalSlots.flatMap(({ at: place, package: name, askedBy, state }) => {
     if (!place.startsWith(top)) return [];
     const isAsked = (each: PackageIssue) => each.package === name && each.askedBy === askedBy;
     const issue = state === "missing" ? read.packages.find(isAsked) : undefined;
-    const failure = read.issues.find((each) => each.path === place)?.received;
+    const failure = errors((each) => each === place)[0];
     const at = place.slice(top.length);
     const names = at.split(IN);
     const id = `${askedBy} ${names.at(-1)}`;
     const slot = { id, name: names.join("."), at, package: name, state, issue };
     return { ...slot, problem: issue ? describeIssue(issue) : failure };
   });
-  const error = read.issues.find((each) => `${each.path}.`.startsWith(`${own}.`));
-  if (error && slots.length === 0) throw new Error(error.received);
+  const isUnread = read.modules.length === 0; // Modules bring each other.
+  const found = slots.length > 0 ? [] : errors((each) => isUnread || each === own);
+  if (found.length > 0) throw new Error(found.join("\n"));
   return { slots, listedAt: index === -1 ? undefined : index };
 }
 
