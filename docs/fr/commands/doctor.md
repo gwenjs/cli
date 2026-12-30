@@ -44,6 +44,7 @@ Un kit demande ses plugins au jeu. Quand l'un d'eux manque, est hors de la plage
 
 - Lancer les commandes dans l'ordre donné, puis `gwen doctor` à nouveau. Elles changent des versions dans `package.json` : les lire d'abord. npm peut les refuser quand le jeu a choisi lui-même une version hors de la plage, comme pour `gwen add`.
 - Cette vérification marche aussi quand `gwen.config.ts` ne se charge pas : un plugin manquant en est une cause fréquente. Elle lit alors les modules écrits en toutes lettres dans la liste `modules`.
+- Dans un workspace, un `package.json` au-dessus du jeu peut lister le plugin. La ligne nomme alors chaque fichier qui le liste, et la version à y écrire.
 - Quand un autre module demande une autre plage, la ligne le dit. Si aucune version ne va aux deux, changer la version de l'un des modules.
 - Une version hors de la plage que le jeu a choisie lui-même, par un chemin ou un override, n'est pas signalée, ni un paquet optionnel absent. Deux copies le sont, et la ligne dit quand la réparation prend la place d'un chemin.
 
