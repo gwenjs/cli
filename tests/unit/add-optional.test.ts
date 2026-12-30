@@ -369,6 +369,26 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
     expect(await config()).toBe(text);
   });
 
+  it.each([
+    {
+      where: "a comment",
+      text: "export default {\n  // modules: [platformer()],\n  modules: [],\n};",
+    },
+    {
+      where: "another object",
+      text: "export const old = { modules: [platformer()] };\nexport default { modules: [] };",
+    },
+  ])("a list of modules in $where has the kit: shows the lines too", async ({ text }) => {
+    const whole = `import platformer from "${KIT}/module";\n${text}\n`;
+    await fs.writeFile(path.join(game, "gwen.config.ts"), whole);
+
+    expect(await add(KIT, "--without", "camera")).toBe("exit 1");
+
+    expect(said).toContain("platformer({ modules: { camera: false } })");
+    expect(said).not.toContain("is in the config");
+    expect(await config()).toBe(whole);
+  });
+
   it("the module of a chosen slot is there and throws: stops, and says why", async () => {
     await install(["@me/camera"]);
     await fs.writeFile(
