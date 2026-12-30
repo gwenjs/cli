@@ -5,7 +5,7 @@
  * the results. Exits with code 1 if any check fails.
  *
  * Checks performed:
- *  1. Node.js version  — must be >= 18
+ *  1. Node.js version  — must be in the `engines` of the package.json of the cli
  *  2. gwen.config.ts   — must exist in cwd
  *  3. gwen.config.ts   — must parse with module-first rules
  *  4. Packages of the modules — installed, in one copy and in the range that each module asks for
@@ -30,6 +30,7 @@ import { loadProject, type LoadedProject } from "../core/app-context.js";
 import { checkPackages, isTold, readSlots, slotsOff } from "../core/package-check.js";
 import { parseError } from "../core/types/guards.js";
 import { getModules } from "../utils/module-registry.js";
+import { isNodeSupported, NODE_RANGE } from "../utils/node-version.js";
 import { analyseRequirements } from "../utils/requirements.js";
 
 /**
@@ -67,14 +68,9 @@ export const CHECKS: HealthCheck[] = [
   {
     name: "Node.js version",
     async run() {
-      const [major] = process.versions.node.split(".").map(Number);
-      if (major >= 18) {
-        return { ok: true, message: `v${process.versions.node}` };
-      }
-      return {
-        ok: false,
-        message: `v${process.versions.node} — Node.js >= 18 is required`,
-      };
+      const { node } = process.versions;
+      const ok = isNodeSupported(node);
+      return { ok, message: ok ? `v${node}` : `v${node} — Node.js ${NODE_RANGE} is required` };
     },
   },
   {

@@ -12,7 +12,7 @@ gwen doctor
 
 | Vérification              | Ce qui est contrôlé                                                |
 | ------------------------- | ------------------------------------------------------------------ |
-| Version Node.js           | Node.js ≥ 18 est installé                                          |
+| Version Node.js           | Node.js 22 (≥ 22.18.0) ou Node.js ≥ 24.3.0 est installé            |
 | `gwen.config.ts` existe   | Le fichier de configuration est présent dans le répertoire courant |
 | `gwen.config.ts` se parse | La configuration peut être chargée sans erreur                     |
 | Paquets des modules       | Chaque plugin demandé par un module est installé, en une seule copie, dans la plage du module |
@@ -22,7 +22,7 @@ gwen doctor
 ## Exemple de sortie
 
 ```
-✓ Node.js version: v22.0.0
+✓ Node.js version: v22.18.0
 ✓ gwen.config.ts exists: /my-game/gwen.config.ts
 ✓ gwen.config.ts parses: /my-game/gwen.config.ts
 ✓ packages of the modules: 2 module(s) checked
