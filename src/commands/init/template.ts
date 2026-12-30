@@ -120,7 +120,7 @@ async function adaptTemplate(source: string, { name, modules }: TemplateProject)
     try {
       await appendModuleToConfig(npm, { configPath: path.join(source, "gwen.config.ts") });
     } catch (cause: unknown) {
-      const why = 'template/gwen.config.ts has no "modules: []" array';
+      const why = 'template/gwen.config.ts has no "modules: []" array that can take it';
       throw new Error(`${npm} cannot be added, ${why}`, { cause });
     }
   }

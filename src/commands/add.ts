@@ -515,8 +515,9 @@ export const addCommand = defineCommand({
     }
 
     const isNew = !(await isInConfig(moduleName));
-    const added = isNew ? [moduleName, ...providers] : providers;
-    const shown = isNew ? moduleName : providers.join(", ");
+    const added = isNew ? [moduleName] : [];
+    for (const name of providers) if (!(await isInConfig(name))) added.push(name);
+    const shown = isNew ? moduleName : added.join(", ");
     if (added.length > 0) logger.info(`Registering ${shown} in gwen.config.ts …`);
 
     try {
