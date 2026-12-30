@@ -395,6 +395,17 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       expect(npm.requests).toEqual([]);
     });
 
+    it("for another plugin than the one to add: says it, and adds that one alone", async () => {
+      const adds = "@me/bell";
+
+      const { code, said, config: after } = await add(config, {}, { files, padIn: NOWHERE, adds });
+
+      expect(said).toContain('"@me/platformer" needs "@me/pad"');
+      expect(said).not.toContain("Installing @me/pad");
+      expect(after).toMatch(/modules: \[\s*bell\(\)/);
+      expect(code).toBe(0);
+    });
+
     it("the kit itself, as the build asks: installs what it misses", async () => {
       const adds = "@me/platformer";
 

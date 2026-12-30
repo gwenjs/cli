@@ -80,7 +80,8 @@ To set its options, write them in gwen.config.ts. Keep the options that are alre
 - Si un module de `src/modules` l'apporte, la commande nomme ce module et ne montre pas de ligne : écrire les options dans son fichier.
 - Si la commande ne trouve pas l'appel du kit dans le texte, par exemple avec `...kits`, la ligne est `{ modules: … }  // for @me/platformer` : la mettre dans les options de ce kit.
 - Le paquet n'est installé que si le `package.json` du jeu ne le liste pas, dans la version que le kit utilise : une autre serait une deuxième copie. Si la commande ne trouve pas cette version, elle le dit et n'installe rien. pnpm écrit cette version exacte dans le `package.json` : la changer quand une mise à jour du kit en demande une autre.
-- Pour le savoir, la commande exécute le `setup` de chaque module, comme un build. Si la config a une erreur, la commande l'affiche, et écrit le plugin dans la config comme d'habitude.
+- Si le build refuse le jeu parce qu'il lui manque le plugin du kit, la commande l'installe, dans la version que le kit utilise ou sinon dans son intervalle, et la config ne change pas. Si le jeu ne se charge toujours pas ensuite, ou si le plugin est là dans une version que le kit refuse, la commande s'arrête et dit pourquoi.
+- Pour le savoir, la commande exécute le `setup` de chaque module, comme un build. Pour toute autre erreur de la config, la commande l'affiche, et écrit le plugin dans la config comme d'habitude.
 
 ## Notes
 
