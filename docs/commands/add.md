@@ -16,10 +16,11 @@ gwen add <module> [options]
 
 ## Options
 
-| Option  | Type    | Default | Description                                                                                                                   |
-| ------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `--dev` | boolean | `false` | Install as a `devDependency`                                                                                                  |
-| `--yes` | boolean | `false` | Ask nothing: install the single official provider of an unmet service, and change the versions of the game that a kit refuses |
+| Option      | Type    | Default | Description                                                                                                                                                       |
+| ----------- | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dev`     | boolean | `false` | Install as a `devDependency`                                                                                                                                      |
+| `--yes`     | boolean | `false` | Ask nothing: install the single official provider of an unmet service, add the optional packages of a kit, and change the versions of the game that a kit refuses |
+| `--without` | string  |         | Optional slots of a kit to leave out, separated by commas. The others are added                                                                                   |
 
 ## Examples
 
@@ -49,11 +50,11 @@ A service that no registry entry provides is not reported: the framework install
 A kit is a module that brings other modules. It lists the packages of these modules in its `peerDependencies`, and the game has to install them. `gwen add` does it, for a kit and for any other module:
 
 ```
-$ gwen add @me/platformer
+$ gwen add @me/platformer --yes
 Installing @me/platformer …
 Installing @gwenjs/physics2d@^1.0.0, @gwenjs/input@^0.2.0 …
+Installing @gwenjs/audio@^0.2.0 …
 ✓ @me/platformer installed and registered.
-@me/platformer works without @gwenjs/audio. To add it: pnpm add "@gwenjs/audio@^0.2.0"
 ```
 
 - The packages go in the `package.json` of the game, in the ranges that the kit asks for. Only the kit goes in `gwen.config.ts`.
@@ -62,7 +63,9 @@ Installing @gwenjs/physics2d@^1.0.0, @gwenjs/input@^0.2.0 …
 - **A copy that the game chose itself**, by a path, an address, `workspace:`, a tag or an override, stays as it is, also with `--yes`. When it is out of the range of the kit, one line says it, and the build accepts it. npm refuses the kit for a path or an address: the command then says why, and stops.
 - The package manager can change a package of the game that the command did not ask to change: npm does it for a tag or a package of the workspace, pnpm for a `link:`, and all of them when you changed its version in the `package.json` with no install. The command then warns, with the version and the folder before and after. The kit is installed.
 - A package that the game lists and does not have is installed as the game lists it, also when it is the one that you add. For a tag, npm can take another version: the one of its lock file, or one that goes with the kit. yarn does not install `peerDependencies`: the command adds such a package to the `dependencies`, in the same range.
-- **An optional package** is not installed. The command shows the line that adds it.
+- **The optional packages of a kit**: the command asks which ones to add, with all of them checked. When one of them brings a kit, it then asks for the optional packages of that kit. `--yes` takes them all. `--without camera,sound` takes all but these, also with `--yes`: give it once, with the names. For a slot that is left out, the config holds `false`: `platformer({ modules: { camera: false } })`. `my-kit.camera` is the slot `camera` of a kit that the slot `my-kit` brings.
+- Outside a terminal, for a kit with optional slots, without `--yes` or `--without`, the command stops with the exit code 1. It shows the slots and the command to type. The kit and the packages that it always needs are installed, and the config does not change. It stops too when the config has an error and an optional package is missing, as it cannot read the slots then.
+- An optional package that no slot of the kit names is not installed. The command shows the line that adds it.
 - `gwen.config.ts` is written last. When an install fails, the config does not change, and the command says what is installed. Nothing is removed.
 - When the command cannot write in the config, as when `modules` is not a list in the text, it stops with the exit code 1 and shows the lines to write yourself. The packages are installed.
 - The packages that these packages need are installed too. When two of them ask for versions that do not go together, the command stops.
@@ -85,7 +88,7 @@ To set its options, write them in gwen.config.ts. Keep the options that are alre
 - When the command does not find the call of the kit in the text, as with `...kits`, the line is `{ modules: … }  // for @me/platformer`: put it in the options of that kit.
 - When the game loads, the package is installed only when nothing lists it, in the version that the kit runs: another one would be a second copy. When the command does not find that version, it says so and installs nothing. pnpm writes that exact version in the `package.json`: change it there when an update of the kit asks for another one.
 - When the build refuses the game because a kit misses the plugin, the command installs it first, with what it needs itself: in the version that the game lists, else the one that the kit runs, else in the range of the kit. The config is unchanged when a kit of the config brings the plugin. If the game still does not load after that, the command stops with the reason and leaves the config as it is. If the plugin is there in a version that the kit refuses, the command asks before it changes that version, or takes `--yes`.
-- To know this, the command runs the `setup` of each module, as a build does. For any other error of the config, the command says it, and writes the plugin in the config as usual.
+- To know this, the command runs the `setup` of each module, as a build does. For any other error of the config, the command says it, and writes the plugin in the config as usual, except a kit whose optional packages are not there.
 
 ## Notes
 

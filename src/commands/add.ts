@@ -19,6 +19,9 @@
  * for another version of a package of the game only after a yes (or `--yes`). When the package manager
  * changes one by itself, the command says it. The config is written last.
  *
+ * The command asks which optional slots of a kit to add. `--yes` takes them all, `--without camera`
+ * all but this one: the config then holds `false` for it.
+ *
  * When a kit of the game already brings the module, the config does not change: the command shows
  * the call of the kit where the options of the module go.
  */
@@ -48,6 +51,7 @@ import {
 import { isChanged, readCopies, type Copy } from "../core/listed-copies.js";
 import { npmRefusals } from "../core/npm-peers.js";
 import { parseError } from "../core/types/guards.js";
+import { optionsWithout, type OptionalSlot } from "../core/optional-slots.js";
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
 import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
@@ -60,6 +64,7 @@ import { getModules, type GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
 import { ExitCode } from "../utils/constants.js";
 import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
+import { addSlots, readWithout } from "./add-slots.js";
 
 /**
  * Decide which provider packages to install next to `entry`, and tell the user about the rest.
@@ -265,7 +270,8 @@ async function acceptChanges(
   if (request.yes) return;
   const ask = () => consola.prompt("Change it?", { type: "confirm" });
   if (process.stdin.isTTY && (await ask()) === true) return;
-  stop(`${state} To accept, run ${again(request, "--yes")}.`);
+  const kept = request.without?.length ? ` --without ${request.without.join(",")}` : "";
+  stop(`${state} To accept, run ${again(request, `--yes${kept}`)}.`);
 }
 
 /** Names the copies that the game chose, out of a range. They stay. */
@@ -275,9 +281,20 @@ function showChosen(issues: readonly PackageIssue[]): void {
   }
 }
 
+/** Installs the packages of slots, then what they need. Gives all that is installed. */
+async function installSlots(
+  issues: readonly PackageIssue[],
+  installed: readonly string[],
+  request: AddRequest,
+): Promise<string[]> {
+  await installNeeded(issues, request, installedState(installed));
+  return completeModules([...installed, ...issues.map((issue) => issue.package)], request);
+}
+
 /** Names the packages that `module` works without, with the command that adds each one. */
-function showOptional({ module, dev }: AddRequest): void {
+function showOptional({ module, dev }: AddRequest, slots: readonly OptionalSlot[]): void {
   for (const issue of neededBy([module], process.cwd()).optional) {
+    if (slots.some((slot) => slot.package === issue.package)) continue;
     const pm = detectPackageManager();
     // Quotes for the shell: a range can have a space, a `>` or a `|`.
     const command = `${pm} ${pm === "npm" ? "install" : "add"} "${toInstall(issue)}"${dev ? " -D" : ""}`;
@@ -369,14 +386,19 @@ export const addCommand = defineCommand({
     yes: {
       type: "boolean",
       description:
-        "Ask nothing: install the single official provider of an unmet service, and change the versions of the game that a kit refuses",
+        "Ask nothing: install the single official provider of an unmet service and the optional packages of a kit, and change the versions of the game that a kit refuses",
       default: false,
     },
+    without: {
+      type: "string",
+      description: "Optional slots of a kit to leave out, separated by commas; takes the others",
+    },
   },
-  async run({ args }) {
+  async run({ args, rawArgs }) {
     const moduleName = args.module as string;
     const isDev = args.dev as boolean;
     const assumeYes = args.yes as boolean;
+    const without = readWithout(args.without, rawArgs);
     if (moduleName.includes("@", 1)) stop(`"${moduleName}": give the name alone, with no version.`);
 
     // Validate against the module registry (non-fatal — unofficial packages are allowed).
@@ -388,7 +410,7 @@ export const addCommand = defineCommand({
       );
     }
 
-    const request: AddRequest = { module: moduleName, dev: isDev, yes: assumeYes };
+    const request: AddRequest = { module: moduleName, dev: isDev, yes: assumeYes, without };
     const { modules, error } = await loadModules(request);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
@@ -426,12 +448,14 @@ export const addCommand = defineCommand({
       stop(`node_modules has no "${name}" after the install. ${UNCHANGED}`);
     }
     const installed = await completeModules([moduleName, ...providers], request);
+    const { left, slots } = await addSlots(installed, request, installSlots);
+    const moduleOptions = { [moduleName]: optionsWithout(left) };
 
     logger.info(`Registering ${moduleName} in gwen.config.ts …`);
 
     try {
       // It writes at the start of the array: every provider ends up before the module.
-      await appendModuleToConfig([moduleName, ...providers]);
+      await appendModuleToConfig([moduleName, ...providers], { moduleOptions });
     } catch (error: unknown) {
       const lines =
         error instanceof ConfigWriteError
@@ -444,7 +468,7 @@ export const addCommand = defineCommand({
     logger.success(`✓ ${moduleName} installed and registered.`);
     const all = await withTheirNeeds([moduleName, ...providers], process.cwd());
     showChosen(neededBy(all, process.cwd()).chosen);
-    showOptional(request);
+    showOptional(request, slots);
     // The code of the config or of a module can leave a timer, which would keep the command alive.
     process.exit(ExitCode.SUCCESS);
   },
