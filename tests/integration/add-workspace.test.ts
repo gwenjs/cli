@@ -86,7 +86,8 @@ async function start(manager: string, bunfig = "") {
 async function locks() {
   const names = /^(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/;
   const files = await fs.readdir(top, { recursive: true });
-  return files.filter((file) => names.test(path.basename(file)) && !file.includes("node_modules"));
+  const found = files.filter((file) => names.test(path.basename(file)));
+  return found.filter((file) => !file.includes("node_modules")).sort();
 }
 
 describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
@@ -140,7 +141,7 @@ describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
 
         const { code } = await runGwen(game, "add", "@me/pad");
 
-        expect((await locks()).toSorted()).toEqual(after.toSorted());
+        expect(await locks()).toEqual(after.sort());
         const ofRoot = await read(top, after[0] ?? "");
         expect(ofRoot.includes("other/one")).toBe(manager === "pnpm");
         expect(await read(game, "node_modules/@me/pad/package.json")).toContain("1.0.0");
@@ -173,7 +174,7 @@ describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
         expect(out).toContain("Installing @me/pad …");
         expect(await read(game, each.lock)).toContain("@me/pad");
         expect(await read(top, above)).toBe(root);
-        expect((await locks()).toSorted()).toEqual([`other/one/${each.lock}`, above]);
+        expect(await locks()).toEqual([`other/one/${each.lock}`, above]);
         expect(code).toBe(0);
       },
     );
