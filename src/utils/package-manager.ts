@@ -28,18 +28,22 @@ const LOCKS = [
   { file: "package-lock.json", manager: "npm" },
 ] as const;
 
+/** The lock file of a game, else the nearest one above it, up to the root of its workspace. */
+export function findLock(cwd: string): { path: string; manager: PackageManager } | undefined {
+  for (const folder of gameFolders(cwd)) {
+    const lock = LOCKS.find(({ file }) => fs.existsSync(path.join(folder, file)));
+    if (lock !== undefined) return { path: path.join(folder, lock.file), manager: lock.manager };
+  }
+  return undefined;
+}
+
 /**
- * The package manager of a game: the one of its lock file, else of the nearest lock file above it, up
- * to the root of its workspace. npm when there is none.
+ * The package manager of a game: the one of its lock file. npm when there is none.
  *
  * @param cwd - Folder of the game. Defaults to `process.cwd()`.
  */
 export function detectPackageManager(cwd = process.cwd()): PackageManager {
-  for (const folder of gameFolders(cwd)) {
-    const lock = LOCKS.find(({ file }) => fs.existsSync(path.join(folder, file)));
-    if (lock !== undefined) return lock.manager;
-  }
-  return "npm";
+  return findLock(cwd)?.manager ?? "npm";
 }
 
 /**
