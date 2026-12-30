@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -36,6 +37,34 @@ describe("repository shape", () => {
   it("makes CI Status wait for the conformance job and read its result", () => {
     expect(ci).toMatch(/needs: \[[^\]]*\bconformance\b[^\]]*\]/);
     expect(ci).toMatch(/needs\.conformance\.result/);
+  });
+
+  it("runs each test file in exactly one part of the stack job", () => {
+    /** The test files that vitest takes with these arguments, which `pnpm test` gives to it too. */
+    const filesOf = (args: string): string[] => {
+      const command = `node_modules/.bin/vitest list --filesOnly ${args}`;
+      const listed = execSync(command, { cwd: root, encoding: "utf8" });
+      return listed.split("\n").filter((file) => file.startsWith("tests/"));
+    };
+    const parts = [...ci.matchAll(/^ +tests: (.+)$/gm)].map(([, args = ""]) => filesOf(args));
+
+    expect(parts.flat().sort()).toEqual(filesOf("").sort());
+    expect(parts.map((files) => files.length > 0)).toEqual([true, true]);
+    // Without its arguments, a part runs all the tests.
+    expect(ci.match(/^ +- part: /gm)).toHaveLength(parts.length);
+    expect(ci).toContain("TESTS: ${{ matrix.tests }}\n");
+    expect(ci).toContain('--cmd "pnpm test $TESTS"');
+  });
+
+  it("makes CI Status wait for each part of the stack job, in 15 minutes at most", () => {
+    const status = ci.slice(ci.indexOf("  ci-status:\n"));
+    expect(status).toMatch(/needs: \[[^\]]*\bstack\b[^\]]*\]/);
+    expect(status).toContain('"${{ needs.stack.result }}"       != "success"');
+    // Without it, a red part skips the job, which is then not red.
+    expect(status).toContain("if: always()\n");
+    expect(ci).toContain("fail-fast: false\n");
+    expect(ci).not.toMatch(/continue-on-error|max-parallel/);
+    expect(ci.match(/timeout-minutes: .+/g)).toEqual(["timeout-minutes: 15"]);
   });
 
   // These tests read the workflow text. They do not prove the GitHub run.
