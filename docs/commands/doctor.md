@@ -45,7 +45,7 @@ A kit asks the game for its plugins. When one is missing, is out of the range of
 - A plugin that only the `peerDependencies` of the game list gets a command with `-D` with yarn, and with pnpm when `autoInstallPeers` is `false`: they do not install these. When such a plugin is out of range, every pnpm gets it: with no `-D`, pnpm does not write the version. With yarn, for a plugin that the `dependencies` list too, the line names the file, and the version to write there.
 - Run the commands in the order given, then `gwen doctor` again. They change versions in `package.json`: read them first. npm can refuse them when the game chose a version out of range itself, as for `gwen add`.
 - This check works when `gwen.config.ts` does not load too: a missing plugin is a common cause. It then reads the modules that are written out in the `modules` list.
-- In a workspace, a `package.json` above the game can list the plugin. The line then names each file that lists it, and the version to write there.
+- In a workspace, a `package.json` above the game can list the plugin. The line then names each file that lists it, and the version to write there. When only the `peerDependencies` up there list it, and the package manager does not install these, the command installs it in that folder (`--dir` with pnpm, `--cwd` with yarn), or in the game when the game has its own lock file.
 - When another module asks for another range, the line says it. If no version goes with both, change the version of one of the modules.
 - A version out of range that the game chose itself, by a path or an override, is not reported, nor is an optional package that is absent. Two copies are, and the line says when the repair takes the place of a path.
 

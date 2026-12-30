@@ -20,7 +20,7 @@ import {
   toInstallBeside,
   withTheirNeeds,
 } from "./needed-packages.js";
-import { isInstalled, isPeerOnly, listingsOf, type Listing } from "./peer-packages.js";
+import { addPeer, isInstalled, listingsOf, type Listing, type PeerSpecs } from "./peer-packages.js";
 
 const keyOf = (issue: PackageIssue) => `${issue.package} ${issue.askedBy}`;
 /** The slot of an optional package: the error of gwen says how to turn it off. */
@@ -65,7 +65,7 @@ export async function checkPackages(
   const asking = await withTheirNeeds([...names, ...refused.map((each) => each.askedBy)], dir);
   const problems: string[] = [];
   const specs = new Map<string, string>();
-  const devSpecs = new Map<string, string>();
+  const peers: PeerSpecs = new Map();
   let isListed = false;
   for (const issue of issues.values()) {
     const others = await othersAsking(issue, asking, dir);
@@ -76,16 +76,18 @@ export async function checkPackages(
     const version = spec.slice(issue.package.length + 1);
     const edit = `. Write version "${version}" of ${issue.package} in ${files.join(" and in ")} first`;
     problems.push(files.length > 0 ? problem + edit : problem);
-    if (files.length === 0 && (await isPeerOnly(issue.package, issue.problem.kind, dir)))
-      devSpecs.set(issue.package, spec);
-    else if (files.length > 0 || issue.problem.kind === "not-installed") isListed = true;
+    const { kind } = issue.problem;
+    if (files.length === 0 && (await addPeer(peers, { name: issue.package, kind, spec }, dir))) {
+      continue;
+    }
+    if (files.length > 0 || kind === "not-installed") isListed = true;
     else specs.set(issue.package, spec);
   }
   // One command for all: npm refuses to install a package while another one is out of range.
   const commands: string[] = [];
   if (specs.size > 0) commands.push(await installCommand([...specs.values()], { cwd: dir }));
-  if (devSpecs.size > 0) {
-    commands.push(await installCommand([...devSpecs.values()], { cwd: dir, dev: true }));
+  for (const [cwd, ofFolder] of peers) {
+    commands.push(await installCommand([...ofFolder.values()], { cwd, dev: true, from: dir }));
   }
   if (isListed) commands.push(await installCommand([], { cwd: dir }));
   for (const name of written) {
