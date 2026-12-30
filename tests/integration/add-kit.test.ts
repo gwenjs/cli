@@ -302,6 +302,7 @@ describe(
         );
         await fs.rm(path.join(game, "node_modules/@me/pad"), { recursive: true });
 
+        vi.stubEnv("CI", "true"); // pnpm then keeps its lock file by default, and refuses a new package.
         const { code, said } = await add(KIT);
 
         expect(await listed()).toMatchObject(own);
