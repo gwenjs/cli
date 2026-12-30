@@ -60,7 +60,7 @@ export async function serveNpmPackage(
   workDir: string,
   ...packages: FixturePackage[]
 ): Promise<NpmRegistry> {
-  const packed = await Promise.all(packages.map((each) => pack(workDir, each)));
+  const packed = await Promise.all(packages.map((each) => packOnce(workDir, each)));
 
   const requests: string[] = [];
   let url = "";
@@ -92,6 +92,16 @@ export async function serveNpmPackage(
   });
   url = await listen(server);
   return { url, requests, close: closer(server) };
+}
+
+const packs = new Map<string, ReturnType<typeof pack>>();
+
+/** `npm pack` takes half a second, and each test of a file serves the same packages. */
+function packOnce(workDir: string, pkg: FixturePackage): ReturnType<typeof pack> {
+  const key = JSON.stringify(pkg);
+  const packed = packs.get(key) ?? pack(workDir, pkg);
+  packs.set(key, packed);
+  return packed;
 }
 
 async function pack(workDir: string, pkg: FixturePackage) {
