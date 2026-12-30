@@ -38,16 +38,15 @@ describe("CHECKS (doctor health checks)", () => {
     const nodeCheck = CHECKS.find((c) => c.name === "Node.js version");
     expect(nodeCheck).toBeDefined();
     const result = await nodeCheck!.run();
-    // The test runner itself must be Node >= 18.
     expect(result.ok).toBe(true);
     expect(result.message).toContain(process.versions.node);
   });
 
-  it("Node.js version check fails when version is below 18", async () => {
+  it("Node.js version check fails below the version of package.json", async () => {
     // Temporarily override process.versions.node.
     const original = process.versions.node;
     Object.defineProperty(process.versions, "node", {
-      value: "16.20.0",
+      value: "22.16.0",
       configurable: true,
       writable: true,
     });
