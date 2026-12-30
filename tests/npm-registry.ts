@@ -94,12 +94,16 @@ export async function serveNpmPackage(
   return { url, requests, close: closer(server) };
 }
 
-const packs = new Map<string, ReturnType<typeof pack>>();
+type Packed = Awaited<ReturnType<typeof pack>>;
+const packs = new Map<string, Packed>();
 
-/** `npm pack` takes half a second, and each test of a file serves the same packages. */
-function packOnce(workDir: string, pkg: FixturePackage): ReturnType<typeof pack> {
+/**
+ * `npm pack` takes half a second, and each test of a file serves the same packages. A pack that
+ * failed is not kept.
+ */
+async function packOnce(workDir: string, pkg: FixturePackage): Promise<Packed> {
   const key = JSON.stringify(pkg);
-  const packed = packs.get(key) ?? pack(workDir, pkg);
+  const packed = packs.get(key) ?? (await pack(workDir, pkg));
   packs.set(key, packed);
   return packed;
 }
