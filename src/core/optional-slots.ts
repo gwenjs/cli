@@ -1,6 +1,18 @@
 /** The optional slots of a kit that `gwen add` adds, and the call that leaves some of them out. */
 
-import type { PackageIssue } from "@gwenjs/app/resolve";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  GwenApp,
+  resolveGwenConfig,
+  resolveModuleEntry,
+  type GwenModuleEntry,
+  type PackageIssue,
+} from "@gwenjs/app/resolve";
+import { isGwenModuleBare, isGwenModuleCall, moduleValueName } from "@gwenjs/kit/module";
+import { slotKey } from "./brought-module.js";
+import { describeIssue } from "./needed-packages.js";
 
 export interface OptionalSlot {
   /**
@@ -26,14 +38,83 @@ export interface KitSlots {
   readonly listedAt: number | undefined;
 }
 
-export const isWithin = (_slot: OptionalSlot, _other: OptionalSlot) => false;
+/** Between two slots in the path of gwen, `modules.0.modules.my-kit.modules.camera`. */
+const IN = ".modules.";
 
-export async function readSlots(
-  _kit: string,
-  _projectDir: string,
-  _left: readonly OptionalSlot[],
-): Promise<KitSlots> {
-  return { slots: [], listedAt: undefined };
+/** `slot` is `other`, or is in the kit that `other` holds. */
+export const isWithin = (slot: OptionalSlot, other: OptionalSlot) =>
+  `${slot.at}${IN}`.startsWith(`${other.at}${IN}`);
+
+/** `modules` of the options of a kit: `false` for a slot that is left out. */
+interface Overrides {
+  [slot: string]: false | { modules: Overrides };
 }
 
-export const optionsWithout = (_slots: readonly OptionalSlot[]) => "";
+/**
+ * Reads the optional slots of `kit` in the game, as the build would with the kit in the config, and
+ * `left` turned off there. When the config has the kit already, it reads the call of the author as it
+ * is. It loads the code of the kit, and changes nothing.
+ */
+export async function readSlots(
+  kit: string,
+  projectDir: string,
+  left: readonly OptionalSlot[],
+): Promise<KitSlots> {
+  const config = await resolveGwenConfig(projectDir);
+  const entries = config.modules ?? [];
+  const isKit = (entry: unknown) =>
+    (isGwenModuleCall(entry) || isGwenModuleBare(entry)) && moduleValueName(entry) === kit;
+  const index = entries.findIndex(isKit);
+  const modules = overridesFor(left.map(({ at }) => at.split(IN)));
+  const extra = index === -1 ? await entryOf(kit, projectDir, modules) : [];
+  const read = await new GwenApp().inspect(config, { root: projectDir, extra });
+  const top = `modules.${index === -1 ? entries.length : index}${IN}`;
+  const slots = read.optionalSlots.flatMap(({ at: place, package: name, askedBy, state }) => {
+    if (!place.startsWith(top)) return [];
+    const isAsked = (each: PackageIssue) => each.package === name && each.askedBy === askedBy;
+    const issue = state === "missing" ? read.packages.find(isAsked) : undefined;
+    const failure = read.issues.find((each) => each.path === place)?.received;
+    const at = place.slice(top.length);
+    const names = at.split(IN);
+    const id = `${askedBy} ${names.at(-1)}`;
+    const slot = { id, name: names.join("."), at, package: name, state, issue };
+    return { ...slot, problem: issue ? describeIssue(issue) : failure };
+  });
+  return { slots, listedAt: index === -1 ? undefined : index };
+}
+
+/**
+ * The entry that `gwen add` writes for `kit`, which is in the `node_modules` of `root` or of a folder
+ * above. None for a package that exports no module value.
+ */
+async function entryOf(kit: string, root: string, modules: Overrides): Promise<GwenModuleEntry[]> {
+  const isHere = existsSync(path.join(root, "node_modules", kit));
+  if (!isHere && path.dirname(root) !== root) return entryOf(kit, path.dirname(root), modules);
+  const file = pathToFileURL(resolveModuleEntry(root, kit)).href;
+  const { default: module }: { default?: unknown } = await import(file);
+  if (!isGwenModuleBare(module)) return [];
+  return [{ kind: "gwen:module-call", module, options: undefined, modules }];
+}
+
+/** The slots of `paths` set to `false`, each one in the kit that holds it. */
+function overridesFor(paths: readonly (readonly string[])[]): Overrides {
+  const slots = new Set(paths.flatMap((path) => path.slice(0, 1)));
+  return Object.fromEntries(
+    [...slots].map((slot) => {
+      const inner = paths.filter(([first]) => first === slot).map((path) => path.slice(1));
+      const isLeft = inner.some((path) => path.length === 0);
+      return [slot, isLeft ? false : { modules: overridesFor(inner) }];
+    }),
+  );
+}
+
+/** The options that leave out these slots, as code: `{ modules: { camera: false } }`. */
+export function optionsWithout(slots: readonly OptionalSlot[]): string {
+  const code = (modules: Overrides): string => {
+    const entries = Object.entries(modules).map(
+      ([slot, held]) => `${slotKey(slot)}: ${held ? code(held.modules) : "false"}`,
+    );
+    return `{ modules: { ${entries.join(", ")} } }`;
+  };
+  return slots.length === 0 ? "" : code(overridesFor(slots.map(({ at }) => at.split(IN))));
+}
