@@ -174,7 +174,7 @@ describe("gwen add of a kit, at a terminal", () => {
 
     await gameWithKit(undefined, { optional: true });
     expect(await add(false, true)).toBe("exit 0");
-    expect(said).toContain('npm install "@me/pad@^1.0.0" --save-dev');
+    expect(said).toContain('npm install "@me/pad@^1.0.0" -D');
   });
 
   it("stops when the install did not give what the kit needs", async () => {
@@ -218,6 +218,19 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(said).toContain("no network");
     expect(said).toContain("Installed: @me/kit, @me/world. The config is unchanged.");
     expect(await config()).toBe(CONFIG);
+  });
+
+  it("installs what a package needs when that package is already there", async () => {
+    const published = {
+      "@me/kit": asks({ "@me/world": "^1.0.0" }),
+      "@me/world": asks({ "@me/pad": "^1.0.0" }),
+    };
+    await fakeInstall(["@me/kit", "@me/world"], published);
+    publish(published);
+
+    expect(await add()).toBe("exit 0");
+
+    expect(installs()).toEqual([["@me/pad@^1.0.0"]]);
   });
 
   it("installs what a provider needs", async () => {

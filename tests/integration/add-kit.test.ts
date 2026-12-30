@@ -56,8 +56,21 @@ beforeEach(async () => {
       peerDependencies: { "@me/pad": RANGE, "@me/sound": "^1.0.0" },
       peerDependenciesMeta: { "@me/sound": { optional: true } },
     }),
-    plugin("@me/stuck", "1.0.0", {
-      peerDependencies: { "@me/base": "^1.0.0", "@me/gone": "^1.0.0" },
+    plugin("@me/world", "1.0.0", { peerDependencies: { "@me/pad": RANGE } }),
+    plugin("@me/adventure", "1.0.0", { peerDependencies: { "@me/world": "^1.0.0" } }),
+    plugin("@me/stuck", "1.0.0", { peerDependencies: { "@me/gone": "^1.0.0" } }),
+    plugin("@me/schema", "1.0.0"),
+    plugin("@me/holder", "1.0.0", { dependencies: { "@me/schema": "^1.0.0" } }),
+    plugin("@me/extra", "1.0.0", { peerDependencies: { "@me/base": "^9.0.0" } }),
+    // Of all of these, only `@me/gone` is a reason to refuse it.
+    plugin("@me/lost", "1.0.0", {
+      peerDependencies: {
+        "@me/base": "^1.0.0",
+        "@me/schema": "^1.0.0",
+        "@me/extra": "^1.0.0",
+        "@me/gone": "^1.0.0",
+      },
+      peerDependenciesMeta: { "@me/extra": { optional: true } },
     }),
   );
   const caches = {
@@ -159,32 +172,48 @@ for (const manager of MANAGERS) {
         // npm refused the kit the first time, so it installs the two now.
         expect(accepted.said.includes(`Installing ${KIT}`)).toBe(manager === "npm");
       });
+
+      it("a package of a package is out of its range: asks at each run", async () => {
+        await start(manager, PAD_OUT_OF_RANGE);
+
+        for (const _run of [1, 2]) {
+          const { code, said } = await add("@me/adventure");
+          expect(code).toBe(1);
+          expect(said).toContain("@me/pad is in version 2.0.0, @me/world");
+          expect(await read("gwen.config.ts")).toBe(CONFIG);
+        }
+        expect((await add("@me/adventure", "--yes")).code).toBe(0);
+
+        expect(await versionOf("@me/pad")).toBe("1.1.0");
+        expect(await listed()).toHaveProperty(["@me/world"]);
+      });
     },
   );
 }
 
 describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () => {
   it("npm fails for another reason: says the error, and changes nothing", async () => {
-    await start("npm");
+    await start("npm", { "@me/holder": "1.0.0" });
     const manifest = await read("package.json");
 
-    const { code, said } = await add("@me/stuck", "--yes");
+    const { code, said } = await add("@me/lost", "--yes");
 
     expect(code).toBe(1);
-    expect(said).toContain("Failed to install @me/stuck: Command failed");
+    expect(said).toContain("Failed to install @me/lost: Command failed");
     expect(await read("package.json")).toBe(manifest);
     expect(await read("gwen.config.ts")).toBe(CONFIG);
   });
 
   it.each(["@me/pad@1.0.0", "@me/pad@latest"])(
-    "%s: a name with a version is not written in the config",
+    "%s: a name with a version is refused before the install",
     async (spec) => {
       await start("npm");
 
       const { code, said } = await add(spec);
 
       expect(code).toBe(1);
-      expect(said).toContain("Give the name alone, with no version.");
+      expect(said).toContain("give the name alone, with no version.");
+      expect(await listed()).toEqual({ "@me/base": "1.0.0" });
       expect(await read("gwen.config.ts")).toBe(CONFIG);
     },
   );
