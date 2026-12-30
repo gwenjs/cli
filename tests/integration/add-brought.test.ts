@@ -42,7 +42,7 @@ const PEERS: Record<string, Record<string, string>> = {
   "@me/platformer": { "@me/pad": "^1.0.0" },
   "@me/adventure": { "@me/controls": "^1.0.0" },
 };
-const GENERATED = fileURLToPath(new URL("../.generated", import.meta.url));
+const GENERATED = fileURLToPath(new URL("../.generated/add", import.meta.url));
 
 /** The text of a config that lists the modules of these packages, as an author writes it. */
 const list = (...packages: string[]) => {
