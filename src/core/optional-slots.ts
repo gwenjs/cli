@@ -60,6 +60,7 @@ interface Overrides {
  *
  * @throws When the package or the config does not load, when `modules()` of the kit throws, or when
  * modules of the game bring each other: gwen then gives no slot.
+ * An error in a kit that is always brought is not said: its slots are missing from the list.
  */
 export async function readSlots(
   kit: string,
