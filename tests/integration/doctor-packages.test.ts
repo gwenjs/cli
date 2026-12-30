@@ -18,7 +18,7 @@ import {
   writeYarn4,
   type FixturePackage,
 } from "../npm-registry.js";
-import { isAbsent, machinePath } from "../package-managers.js";
+import { isAbsent, useCaches } from "../package-managers.js";
 import { KIT as PLATFORMER, optionalPackages } from "../optional-kits.js";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
@@ -380,6 +380,8 @@ export default wrap([kit()]);`,
 });
 
 const run = promisify(execFile);
+/** With one pattern only, pnpm does not ask if the root is the right place. */
+const PATTERNS = ["packages/*", "apps/*"];
 
 /** Makes `game`, installs it with `manager`, and gives the folder of its caches. */
 async function install(manager: string, packages: FixturePackage[], files: Record<string, string>) {
@@ -389,19 +391,8 @@ async function install(manager: string, packages: FixturePackage[], files: Recor
   game = await fs.mkdtemp(path.join(GENERATED, "doctor-"));
   const npm = await serveNpmPackage(work, ...packages);
   leftovers.push(() => npm.close());
-  const caches = {
-    npm_config_cache: "npm",
-    npm_config_store_dir: "pnpm",
-    npm_config_cache_dir: "pnpm-cache",
-    YARN_CACHE_FOLDER: "yarn",
-    BUN_INSTALL_CACHE_DIR: "bun",
-  };
-  for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
-  vi.stubEnv("PATH", machinePath());
-  // Without these, npm asks the public registry.
-  vi.stubEnv("npm_config_audit", "false");
-  vi.stubEnv("npm_config_update_notifier", "false");
-  const workspace = "packages: ['packages/*']\nautoInstallPeers: false\n";
+  useCaches(work);
+  const workspace = `packages: ${JSON.stringify(PATTERNS)}\nautoInstallPeers: false\n`;
   const all = {
     ".npmrc": `@me:registry=${npm.url}\n`,
     ...(manager === "pnpm" ? { "pnpm-workspace.yaml": workspace } : {}),
@@ -428,7 +419,12 @@ const commandsOf = (said: string) =>
 describe("the commands of gwen doctor", { timeout: 90_000 }, () => {
   const MANAGERS = ["npm", "pnpm", "yarn", "bun"];
 
-  it.each(MANAGERS)("repair the game with %s", async (manager) => {
+  const games = MANAGERS.flatMap((manager) => [
+    { manager, game: "the game", root: {} },
+    // pnpm has its own file for the list.
+    ...(manager === "pnpm" ? [] : [{ manager, game: "a root", root: { workspaces: PATTERNS } }]),
+  ]);
+  it.each(games)("repair $game with $manager", async ({ manager, root }) => {
     if (isAbsent(manager)) return;
     const own = { dependencies: { "@me/two": "1.0.0" } };
     const packages = [
@@ -442,7 +438,7 @@ describe("the commands of gwen doctor", { timeout: 90_000 }, () => {
     const plugins = { "@me/pad": "2.0.0", "@me/two": "1.1.0", "@me/lost": "1.0.0" };
     const dependencies = { ...modules, ...plugins };
     await install(manager, packages, {
-      "package.json": JSON.stringify({ type: "module", private: true, dependencies }),
+      "package.json": JSON.stringify({ type: "module", private: true, dependencies, ...root }),
       "gwen.config.ts": list(...Object.keys(modules), "@me/gone"),
     });
     await fs.rm(path.join(game, "node_modules/@me/miss"), { recursive: true, force: true });
@@ -497,6 +493,31 @@ describe("the commands of gwen doctor", { timeout: 90_000 }, () => {
   });
 
   const WITH_PEERS = ["pnpm", "yarn", "yarn 4"];
+  const above = WITH_PEERS.flatMap((manager) => [
+    { manager, by: "game", root: {}, member: { "@me/kit": "1.0.0" } },
+    { manager, by: "root", root: { "@me/kit": "1.0.0" }, member: {} },
+  ]);
+  it.each(above)(
+    "repair, with $manager, a peer of the root, for a kit of the $by",
+    async (each) => {
+      if (isAbsent(each.manager.split(" ")[0] ?? "")) return;
+      const root = { name: "root", private: true, workspaces: PATTERNS, dependencies: each.root };
+      const member = { name: "game", version: "1.0.0", type: "module", dependencies: each.member };
+      await install(each.manager, [PAD, KIT], {
+        "package.json": JSON.stringify({ ...root, peerDependencies: { "@me/pad": "^1.0.0" } }),
+        "packages/game/package.json": JSON.stringify(member),
+        "packages/game/gwen.config.ts": list("@me/kit"),
+      });
+      const cwd = path.join(game, "packages/game");
+      const before = await runGwen(cwd, "doctor");
+      expect(before.error).toContain("@me/pad is not installed");
+
+      for (const command of commandsOf(before.error)) await run("sh", ["-c", command], { cwd });
+      const { out, error } = await runGwen(cwd, "doctor");
+      expect(out + error).toContain(`${PASSED}2 module(s) checked`);
+    },
+  );
+
   it.each(WITH_PEERS)("repair, with %s, a peer that the workspace installs", async (manager) => {
     if (isAbsent(manager.split(" ")[0] ?? "")) return;
     const root = { name: "root", private: true, workspaces: ["packages/*"] };

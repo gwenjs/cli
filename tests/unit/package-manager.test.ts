@@ -249,4 +249,41 @@ describe("runInstall", () => {
       expect.objectContaining({ cwd: tmpDir }),
     );
   });
+
+  const YAML = "pnpm-workspace.yaml";
+  const ROOT = { "package.json": '{ "workspaces": ["packages/*"] }' };
+  it.each([
+    { game: "a root of pnpm", files: { [YAML]: "packages:\n  - packages/*\n" }, flag: "-w" },
+    { game: "a root of pnpm, quoted", files: { [YAML]: '"packages": ["a/*"]\n' }, flag: "-w" },
+    // pnpm writes its settings there too.
+    { game: "a game of pnpm with settings", files: { [YAML]: "autoInstallPeers: false\n" } },
+    { game: "a game of pnpm", files: {} },
+    { game: "a root of yarn 1", version: "1.22.22", files: ROOT, flag: "-W" },
+    { game: "a root of yarn 4", version: "4.19.0", files: ROOT },
+    { game: "a game of yarn 1", version: "1.22.22", files: { "package.json": "{}" } },
+    { game: "a game of yarn 1 with no package.json", version: "1.22.22", files: {} },
+  ])("$game: adds with $flag, and shows it", async ({ files, version, flag }) => {
+    const pm = version === undefined ? "pnpm" : "yarn";
+    const lock = version === undefined ? "pnpm-lock.yaml" : "yarn.lock";
+    for (const [name, text] of Object.entries({ ...files, [lock]: "" })) {
+      await fs.writeFile(path.join(tmpDir, name), text);
+    }
+    const execaMock = vi.fn().mockResolvedValue({ stdout: version });
+    vi.doMock("execa", () => ({ execa: execaMock }));
+    const { installCommand, runInstall } = await import("../../src/utils/package-manager.js");
+
+    await runInstall(["pkg-a"], { cwd: tmpDir });
+
+    const args = flag === undefined ? ["add"] : ["add", flag];
+    expect(execaMock).toHaveBeenLastCalledWith(pm, [...args, "pkg-a"], expect.anything());
+    expect(await installCommand(["pkg-a"], { cwd: tmpDir, dev: true })).toBe(
+      `${pm} ${args.join(" ")} -D "pkg-a"`,
+    );
+    // The machine can have no yarn, and the author sees the command.
+    execaMock.mockRejectedValue(new Error("absent"));
+    const without = pm === "yarn" ? ["add"] : args;
+    expect(await installCommand(["pkg-a"], { cwd: tmpDir })).toBe(
+      `${pm} ${without.join(" ")} "pkg-a"`,
+    );
+  });
 });

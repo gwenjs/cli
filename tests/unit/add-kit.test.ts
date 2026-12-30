@@ -53,6 +53,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.mocked(runInstall).mockReset();
   Reflect.deleteProperty(process.stdin, "isTTY");
   await releaseRegistry(registry);
@@ -190,7 +191,9 @@ describe("gwen add of a kit, at a terminal", () => {
 
       expect(await add()).toBe("exit 0");
 
-      expect(vi.mocked(runInstall).mock.calls).toEqual([[names, { dev }]]);
+      expect(vi.mocked(runInstall).mock.calls).toEqual([
+        [names, dev ? { dev, cwd: game } : { dev }],
+      ]);
     },
   );
 
@@ -219,7 +222,7 @@ describe("gwen add of a kit, at a terminal", () => {
   });
 
   it.each([
-    { lock: "yarn.lock", command: 'yarn add "@me/pad@~1.2.0" -D' },
+    { lock: "yarn.lock", command: 'yarn add -D "@me/pad@~1.2.0"' },
     { lock: "bun.lock", command: 'bun add "@me/pad@~1.2.0"' },
   ])("$lock: shows the command for an optional peer of the game", async ({ lock, command }) => {
     await gameWithKit(undefined, { optional: true });
@@ -231,6 +234,26 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(await add()).toBe("exit 0");
 
     expect(said).toContain(`works without @me/pad. To add it: ${command}\n`);
+  });
+
+  it("shows a command for the root when only the root lists the optional peer", async () => {
+    await gameWithKit(undefined, { optional: true });
+    const peerDependencies = { "@me/pad": "~1.2.0" };
+    const root = { dependencies: { "@me/kit": "1.0.0" }, peerDependencies };
+    const member = path.join(game, "games/one");
+    await fs.mkdir(member, { recursive: true });
+    await fs.writeFile(path.join(game, "package.json"), JSON.stringify(root));
+    await fs.writeFile(path.join(game, "pnpm-workspace.yaml"), 'packages: ["games/*"]\n');
+    await fs.writeFile(path.join(game, "pnpm-lock.yaml"), "");
+    await fs.writeFile(path.join(member, "package.json"), "{}");
+    await fs.writeFile(path.join(member, "gwen.config.ts"), CONFIG);
+    vi.spyOn(process, "cwd").mockReturnValue(member);
+    vi.stubEnv("npm_config_auto_install_peers", "false");
+
+    expect(await add()).toBe("exit 0");
+
+    const top = await fs.realpath(game);
+    expect(said).toContain(`To add it: pnpm --dir "${top}" add -w -D "@me/pad@~1.2.0"\n`);
   });
 
   it.each([{ fails: false }, { fails: true }])(
@@ -263,7 +286,7 @@ describe("gwen add of a kit, at a terminal", () => {
       expect(said.includes("Failed to install what the game lists: no network")).toBe(fails);
       expect(vi.mocked(runInstall).mock.calls).toEqual([
         [["@me/sound@^1.0.0"], { dev: false }],
-        [["@me/pad@~1.2.0"], { dev: true }],
+        [["@me/pad@~1.2.0"], { dev: true, cwd: game }],
         [[], { dev: false }],
       ]);
     },
@@ -291,7 +314,7 @@ describe("gwen add of a kit, at a terminal", () => {
 
     await gameWithKit(undefined, { optional: true });
     expect(await add(false, true)).toBe("exit 0");
-    expect(said).toContain('npm install "@me/pad@^1.0.0" -D');
+    expect(said).toContain('npm install -D "@me/pad@^1.0.0"');
 
     await gameWithKit(undefined);
     vi.mocked(runInstall).mockImplementation((names) => fakeInstall(names));
