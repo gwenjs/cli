@@ -24,15 +24,14 @@ export function readWithout(value: string | undefined, rawArgs: readonly string[
   return stop("Give --without once, with the names: --without camera,sound");
 }
 
-/** Which of these slots the game takes. With no terminal and no option, nothing is chosen. */
+/** Which of these slots, that `--without` does not name, the game takes. With no terminal and no option, nothing is chosen. */
 async function chooseSlots(
   slots: readonly OptionalSlot[],
   request: AddRequest,
   state: string,
 ): Promise<readonly OptionalSlot[]> {
   const { module, yes, without } = request;
-  if (without !== undefined) return slots.filter(({ name }) => !without.includes(name));
-  if (yes) return slots;
+  if (yes || without !== undefined) return slots;
   const names = slots.map(({ name }) => name);
   if (!process.stdin.isTTY) {
     stop(
@@ -64,6 +63,16 @@ function checkNames(
   const { module, without = [] } = request;
   const isKnown = (name: string) =>
     seen.has(name) || slots.some((own) => own.state !== "on" && name.startsWith(`${own.name}.`));
+  const last = (name: string) => name.split(".").at(-1);
+  for (const name of without.filter((each) => !seen.has(each))) {
+    const off = slots.find((own) => own.state === "off" && name.startsWith(`${own.name}.`));
+    const other = slots.find((own) => own.state !== "off" && last(own.name) === last(name));
+    if (off && other)
+      stop(
+        `"${name}" is in ${off.name}, which is left out: its slots are not read. Name ${other.name} ` +
+          `if it is the same one. If not, take "${name}" out of --without.\n${state}`,
+      );
+  }
   const unknown = without.find((name) => !isKnown(name));
   if (unknown === undefined) return;
   const holder = slots.find((slot) => slot.problem && unknown.startsWith(`${slot.name}.`));
@@ -119,7 +128,11 @@ export async function addSlots(
     const without = isAnswered ? left.map((slot) => slot.name) : undefined;
     const answered = { ...request, without: request.without ?? without };
     const slots = await slotsOf(answered, left, state);
-    for (const { name } of slots) seen.add(name);
+    for (const { id, name } of slots) {
+      seen.add(name);
+      // Also when it was taken: an install can give it this name.
+      if (request.without?.includes(name)) refused.add(id);
+    }
 
     const out = slots.filter(({ id }) => refused.has(id));
     const places = out.map(({ at }) => at).join();
@@ -150,8 +163,12 @@ export async function addSlots(
     const lost = chosen.filter((slot) => slot.problem && (!slot.issue || tried.has(slot.id)));
     if (lost.length > 0) stop(`These optional slots do not load:\n${listProblems(lost)}\n${state}`);
 
-    const missing = chosen.filter((slot) => slot.issue);
-    if (missing.length === 0) return { left, slots };
+    const all = chosen.filter((slot) => slot.issue);
+    if (all.length === 0) return { left, slots };
+    // First the kits that can show a name of `--without`: it can be a slot that has another name now.
+    const unseen = request.without?.filter((name) => !seen.has(name)) ?? [];
+    const kits = all.filter((slot) => unseen.some((name) => name.startsWith(`${slot.name}.`)));
+    const missing = kits.length > 0 ? kits : all;
     for (const { id } of missing) tried.add(id);
     installed = await install(
       missing.flatMap(({ issue }) => issue ?? []),
