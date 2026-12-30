@@ -11,14 +11,14 @@ export interface Copy {
   readonly dir: string;
 }
 
-/** By name, the copy of each listed package that is on the disk. */
+/** By name, the copy of each listed package that is on the disk, with a manifest that can be read. */
 export async function readCopies(projectDir: string): Promise<ReadonlyMap<string, Copy>> {
   const copies = new Map<string, Copy>();
   for (const name of readListedPackages(projectDir).keys()) {
     const dir = await packageDir(name, projectDir);
     if (dir === undefined) continue;
-    const { version = "" } = await readPackageJSON(dir);
-    copies.set(name, { version, dir });
+    const manifest = await readPackageJSON(dir).catch(() => undefined);
+    if (manifest !== undefined) copies.set(name, { version: manifest.version ?? "", dir });
   }
   return copies;
 }

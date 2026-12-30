@@ -15,8 +15,9 @@
  * command proposes that module (`--yes` accepts). With several providers it lists them and
  * installs none. An optional service that is not provided prints one info line.
  *
- * Then the packages that the module needs beside it are installed, in its ranges. A version of the
- * game changes only after a yes (or `--yes`). The config is written last.
+ * Then the packages that the module needs beside it are installed, in its ranges. The command asks
+ * for another version of a package of the game only after a yes (or `--yes`). When the package manager
+ * changes one by itself, the command says it. The config is written last.
  *
  * When a kit of the game already brings the module, the config does not change: the command shows
  * the call of the kit where the options of the module go.
@@ -131,7 +132,7 @@ async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[])
     if (is === undefined || !isChanged(was, is)) continue;
     if (names.some((each) => each === name || each.startsWith(`${name}@`))) continue;
     logger.warn(
-      `[GWEN:add] ${detectPackageManager()} changed ${name}, which nothing asked to change: ` +
+      `[GWEN:add] ${detectPackageManager()} changed ${name}, which gwen add did not ask for: ` +
         `it was ${was.version} in ${was.dir}, it is ${is.version} in ${is.dir}.`,
     );
   }
@@ -157,18 +158,26 @@ async function install(names: string[], dev: boolean, state = UNCHANGED): Promis
   if (failure !== undefined) stop(`${failure}\n${state}`);
 }
 
-/** Installs the modules. When npm refuses one for a version of the game, that version changes too. */
+/**
+ * Installs the modules. To name one that the game lists would change how the game lists it. When npm
+ * refuses one for a version of the game, that version changes too.
+ */
 async function installModules(names: string[], request: AddRequest): Promise<void> {
-  const failure = await tryInstall(names, request.dev);
+  const listed = readListedPackages(process.cwd());
+  const added = names.filter((name) => !listed.has(name));
+  const failure = await tryInstall(added, request.dev);
   if (failure === undefined) return;
   const asked = detectPackageManager() === "npm" ? names : [];
-  const refusals = asked.map((name) => npmRefusals(name, process.cwd()));
+  const refusals = asked.map((name) => {
+    const own = listed.get(name);
+    return npmRefusals(own === undefined ? name : `${name}@${own}`, process.cwd());
+  });
   const issues = (await Promise.all(refusals).catch(() => [])).flat();
-  showChosen(issues.filter(isChosen));
-  const clashing = issues.filter((issue) => !isChosen(issue));
-  if (clashing.length === 0) stop(`${failure}\n${UNCHANGED}`);
-  await acceptChanges(clashing, request, `Nothing is installed. ${UNCHANGED}`);
-  await install([...names, ...specs(clashing)], request.dev);
+  const chosen = issues.filter(isChosen);
+  showChosen(chosen);
+  if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
+  await acceptChanges(issues, request, `Nothing is installed. ${UNCHANGED}`);
+  await install([...added, ...specs(issues)], request.dev);
 }
 
 /**
@@ -269,7 +278,10 @@ async function loadModules(request: AddRequest) {
   if (issue !== undefined) {
     if (!isAbsent(issue)) await acceptChanges([issue], request, UNCHANGED);
     const isMissing = issue.problem.kind !== "not-installed";
-    await installModules(isMissing ? [await toInstallBeside(issue, process.cwd())] : [], request);
+    await installModules(
+      [isMissing ? await toInstallBeside(issue, process.cwd()) : module],
+      request,
+    );
   }
   if (issue !== undefined || issues.some(({ askedBy }) => askedBy === module)) {
     const installed = await completeModules([module], request);
