@@ -14,7 +14,7 @@ import { assertNoLinkOut, serveNpmPackage, writeYarn4, type NpmRegistry } from "
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
-const GENERATED = fileURLToPath(new URL("../.generated", import.meta.url));
+const GENERATED = fileURLToPath(new URL("../.generated/add", import.meta.url));
 const CONFIG = "export default { modules: [] };\n";
 const PAD =
   'import { defineGwenModule } from "@gwenjs/kit/module";\nexport default defineGwenModule({ meta: { name: "@me/pad" }, setup() {} });\n';

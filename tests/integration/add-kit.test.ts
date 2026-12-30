@@ -21,7 +21,7 @@ import {
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
-const GENERATED = fileURLToPath(new URL("../.generated", import.meta.url));
+const GENERATED = fileURLToPath(new URL("../.generated/add", import.meta.url));
 const KIT = "@me/platformer";
 /** Two limits, so a range with a space goes through each package manager. */
 const RANGE = ">=1.0.0 <2.0.0";

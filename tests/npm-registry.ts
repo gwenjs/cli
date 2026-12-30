@@ -40,6 +40,7 @@ export async function writeYarn4(dir: string, registry: string): Promise<void> {
   const config = {
     yarnPath: createRequire(import.meta.url).resolve("@yarnpkg/cli-dist/bin/yarn.js"),
     nodeLinker: "node-modules",
+    enableColors: false, // Else it writes colours in a CI, in the middle of a path.
     enableTelemetry: false,
     npmScopes: { me: { npmRegistryServer: registry } },
     unsafeHttpWhitelist: ["127.0.0.1"],
