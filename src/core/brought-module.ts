@@ -40,13 +40,16 @@ export function bringersOf(plugin: string, modules: Modules): Bringer[] {
   );
 }
 
+/** The name of a slot as a key in code. */
+export const slotKey = (slot: string) =>
+  /^[A-Za-z_$][\w$]*$/.test(slot) ? slot : JSON.stringify(slot);
+
 /** Reads the path of a slot, `modules.0.modules.<slot>`. A slot can have a dot in its name. */
 function placeOf(at: string, modules: Modules, inner: string): Place | undefined {
   for (const { name: kit, brings } of modules) {
     const slot = brings.find((each) => each.at === at)?.slot;
     if (slot === undefined) continue;
-    const key = /^[A-Za-z_$][\w$]*$/.test(slot) ? slot : JSON.stringify(slot);
-    const options = `{ modules: { ${key}: ${inner} } }`;
+    const options = `{ modules: { ${slotKey(slot)}: ${inner} } }`;
     const parent = at.slice(0, -`.modules.${slot}`.length);
     const index = /^modules\.(\d+)$/.exec(parent)?.[1];
     return index === undefined
