@@ -39,8 +39,14 @@ describe("gwen add of a kit that the config has already", () => {
   });
 
   it.each([
-    { what: "what is missing", more: [], answers: [[]], left: "sound" },
-    { what: "what is on", more: ["--without", "camera"], answers: [], left: "camera" },
+    { what: "what is missing", more: [], answers: [[]], left: "sound", has: KIT },
+    {
+      what: "what is on",
+      more: ["--without", "camera"],
+      answers: [],
+      left: "camera",
+      has: `${KIT}, @me/sound`,
+    },
   ])("leaves out $what: stops, and shows the options to write", async (row) => {
     await start(listing("platformer()"));
     answer(...row.answers);
@@ -50,6 +56,7 @@ describe("gwen add of a kit that the config has already", () => {
     expect(said).toContain(
       `The config has ${KIT} already. Leave out ${row.left} there, and run it again.`,
     );
+    expect(said).toContain(`Installed: ${row.has}. The config is unchanged.`);
     expect(said).not.toContain("registered");
     expect(said).toContain(`platformer({ modules: { ${row.left}: false } })`);
     expect(await config()).toBe(listing("platformer()"));
@@ -169,6 +176,16 @@ describe("gwen add of a kit that the config has already", () => {
       expect(said).toContain("Registering @me/base in gwen.config.ts");
     });
 
+    it("the provider cannot be written: names it, and not the kit", async () => {
+      const text = `import platformer from "${KIT}/module";\nconst modules = [platformer()];\nexport default { modules };\n`;
+      await fs.writeFile(path.join(game, "gwen.config.ts"), text);
+
+      expect(await add(KIT, "--yes")).toBe("exit 1");
+
+      expect(said).toContain("Failed to register @me/base in config");
+      expect(said).toContain(`Installed: ${KIT}, @me/base, @me/sound.`);
+    });
+
     it("a slot is left out: shows the call of the kit, and writes nothing yet", async () => {
       expect(await add(KIT, "--yes", "--without", "camera")).toBe("exit 1");
 
@@ -218,9 +235,10 @@ describe("gwen add of a kit that the config has already", () => {
     await start(text);
     await install(["@me/sound"]);
 
-    await add();
+    expect(await add()).toBe("exit 0");
 
-    expect(said).toMatch(/The game does not load yet|The config has an error/);
+    expect(said).toContain("The game does not load yet");
+    expect(said).not.toMatch(/Registering|registered/);
     expect(said).toContain(says);
     expect(await config()).toBe(text);
   });
