@@ -42,6 +42,7 @@ Un kit demande ses plugins au jeu. Quand l'un d'eux manque, est hors de la plage
       npm install "@me/pad@^1.0.0"
 ```
 
+- Un plugin que seules les `peerDependencies` du jeu listent reçoit une commande avec `-D` avec yarn, et avec pnpm quand `autoInstallPeers` est à `false` : ils ne les installent pas. Quand un tel plugin est hors de la plage, tout pnpm la reçoit : sans `-D`, pnpm n'écrit pas la version. Avec yarn, pour un plugin que les `dependencies` listent aussi, la ligne nomme le fichier, et la version à y écrire.
 - Lancer les commandes dans l'ordre donné, puis `gwen doctor` à nouveau. Elles changent des versions dans `package.json` : les lire d'abord. npm peut les refuser quand le jeu a choisi lui-même une version hors de la plage, comme pour `gwen add`.
 - Cette vérification marche aussi quand `gwen.config.ts` ne se charge pas : un plugin manquant en est une cause fréquente. Elle lit alors les modules écrits en toutes lettres dans la liste `modules`.
 - Dans un workspace, un `package.json` au-dessus du jeu peut lister le plugin. La ligne nomme alors chaque fichier qui le liste, et la version à y écrire.
@@ -57,7 +58,7 @@ Un kit peut laisser le choix d'un paquet. La vérification des paquets dit lesqu
     the game turned off a slot of @me/platformer for @me/camera, at modules.0.modules.camera
 ```
 
-`modules.0` est le premier module de la liste `modules`. Pour rallumer l'emplacement, y enlever `camera: false`, puis lancer `gwen add` avec le kit. Quand un kit l'a éteint, écrire `camera: {}` à cette place dans les options de votre module : `calm({ modules: { "my-kit": { modules: { camera: {} } } } })`.
+`modules.0` est le premier module de la liste `modules`. Pour rallumer l'emplacement, y enlever `camera: false`, puis lancer `gwen add` avec le kit. Quand un kit l'a éteint, écrire `camera: {}` à cette place dans les options de votre module. Pour un kit `calm` qui apporte le platformer dans son emplacement `my-kit` : `calm({ modules: { "my-kit": { modules: { camera: {} } } } })`.
 
 ## Notes
 

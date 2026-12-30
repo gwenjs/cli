@@ -42,6 +42,7 @@ A kit asks the game for its plugins. When one is missing, is out of the range of
       npm install "@me/pad@^1.0.0"
 ```
 
+- A plugin that only the `peerDependencies` of the game list gets a command with `-D` with yarn, and with pnpm when `autoInstallPeers` is `false`: they do not install these. When such a plugin is out of range, every pnpm gets it: with no `-D`, pnpm does not write the version. With yarn, for a plugin that the `dependencies` list too, the line names the file, and the version to write there.
 - Run the commands in the order given, then `gwen doctor` again. They change versions in `package.json`: read them first. npm can refuse them when the game chose a version out of range itself, as for `gwen add`.
 - This check works when `gwen.config.ts` does not load too: a missing plugin is a common cause. It then reads the modules that are written out in the `modules` list.
 - In a workspace, a `package.json` above the game can list the plugin. The line then names each file that lists it, and the version to write there.
@@ -57,7 +58,7 @@ A kit can leave you the choice of a package. The check of the packages says whic
     the game turned off a slot of @me/platformer for @me/camera, at modules.0.modules.camera
 ```
 
-`modules.0` is the first module of the `modules` list. To turn the slot on, take `camera: false` out of there, and run `gwen add` with the kit. When a kit turned it off, write `camera: {}` at that place in the options of your module: `calm({ modules: { "my-kit": { modules: { camera: {} } } } })`.
+`modules.0` is the first module of the `modules` list. To turn the slot on, take `camera: false` out of there, and run `gwen add` with the kit. When a kit turned it off, write `camera: {}` at that place in the options of your module. For a kit `calm` that brings the platformer in its slot `my-kit`: `calm({ modules: { "my-kit": { modules: { camera: {} } } } })`.
 
 ## Notes
 
