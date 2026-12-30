@@ -28,11 +28,24 @@ const LOCKS = [
   { file: "package-lock.json", manager: "npm" },
 ] as const;
 
-/** The lock file of a game, else the nearest one above it, up to the root of its workspace. */
-export function findLock(cwd: string): { path: string; manager: PackageManager } | undefined {
-  for (const folder of gameFolders(cwd)) {
+interface FoundLock {
+  path: string;
+  manager: PackageManager;
+  /** It is in a folder above the game. */
+  isAbove: boolean;
+}
+
+/**
+ * The lock file of a game, else the nearest one above it, up to the root of its workspace or of its
+ * git repository.
+ */
+export function findLock(cwd: string): FoundLock | undefined {
+  for (const [index, folder] of gameFolders(cwd).entries()) {
     const lock = LOCKS.find(({ file }) => fs.existsSync(path.join(folder, file)));
-    if (lock !== undefined) return { path: path.join(folder, lock.file), manager: lock.manager };
+    if (lock !== undefined) {
+      return { path: path.join(folder, lock.file), manager: lock.manager, isAbove: index > 0 };
+    }
+    if (fs.existsSync(path.join(folder, ".git"))) return undefined;
   }
   return undefined;
 }

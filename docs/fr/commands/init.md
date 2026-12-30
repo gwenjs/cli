@@ -89,6 +89,12 @@ Utilisez `--modules` pour ignorer le prompt interactif et passer une liste sépa
 gwen init my-game --modules @gwenjs/physics2d,@gwenjs/audio
 ```
 
+## Dans un workspace
+
+Quand le dossier au-dessus du nouveau jeu est dans un workspace avec un fichier de verrouillage, les dernières lignes de la commande nomment ce fichier. Le workspace doit lister le jeu avant l'installation : avec pnpm, `pnpm install` n'installe rien pour un jeu qui n'est pas listé, et un yarn récent le refuse.
+
+Pour garder le jeu à part, lancer une fois l'installation dans son dossier, avec le gestionnaire de paquets voulu. Deux cas demandent d'abord un fichier vide à cet endroit : `pnpm-workspace.yaml` pour pnpm dans un workspace pnpm, `yarn.lock` pour un yarn récent.
+
 ## Presets
 
 Les modules de chaque nouveau projet ne sont pas écrits en dur dans la CLI : ils viennent d'un preset du registre de modules. `gwen init` installe les modules du preset `default`, chacun avec la plage de version que le registre lui donne. Un module sans plage dans le registre est écrit `^<version de GWEN>`.

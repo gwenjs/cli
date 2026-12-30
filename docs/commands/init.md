@@ -89,6 +89,12 @@ Use `--modules` to skip the interactive prompt and pass a comma-separated list o
 gwen init my-game --modules @gwenjs/physics2d,@gwenjs/audio
 ```
 
+## In a workspace
+
+When the folder above the new game is in a workspace with a lock file, the last lines of the command name that file. The workspace must list the game before the install: with pnpm, `pnpm install` installs nothing for a game that is not listed, and a recent yarn refuses it.
+
+To keep the game apart, run the install once in its folder, with the package manager that you want. Two cases need an empty file there first: `pnpm-workspace.yaml` for pnpm in a pnpm workspace, `yarn.lock` for a recent yarn.
+
 ## Presets
 
 The modules every new project gets are not hard-coded in the CLI: they come from a preset of the module registry. `gwen init` installs the modules of the `default` preset, each with the version range the registry gives it. A module the registry gives no range for is written as `^<GWEN version>`.
