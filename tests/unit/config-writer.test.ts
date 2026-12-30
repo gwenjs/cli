@@ -23,6 +23,7 @@ describe("appendModuleToConfig", () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
@@ -162,9 +163,24 @@ describe("appendModuleToConfig", () => {
     const lines = expect.stringContaining("  modules: [kit(), …]");
     await expect(end).rejects.toMatchObject({ name: "ConfigWriteError", message: "no kit", lines });
     expect(rename).toHaveBeenCalledTimes(writes);
-    rename.mockRestore();
     expect(seen).toEqual([expect.stringMatching(/kit\(\),|"@me\/kit"/)]);
     expect(await fs.readFile(configPath, "utf8")).toBe(text);
+  });
+
+  it("the old text cannot come back: gives the lines that it wrote, and not those of the author", async () => {
+    const configPath = path.join(tmpDir, "gwen.config.ts");
+    await fs.writeFile(configPath, 'export default { modules: ["@me/kit"] };\n');
+    const { rename } = fs;
+    const spy = vi.spyOn(fs, "rename").mockImplementationOnce(rename);
+    spy.mockRejectedValue(new Error("the disk is full"));
+
+    const verify = () => Promise.reject(new Error("no kit"));
+    const end = appendModuleToConfig(["@me/kit", "@me/pad"], { configPath, verify });
+
+    await expect(end).rejects.toMatchObject({
+      isLeftChanged: true,
+      lines: '  import pad from "@me/pad/module";\n\n  modules: [pad(), …]\n',
+    });
   });
 
   it("appends multiple different modules independently", async () => {
