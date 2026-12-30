@@ -15,6 +15,10 @@ interface Manifest {
   readonly peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 }
 
+/** The text names a copy: a path, an address or a tag, but `latest`. */
+const namesCopy = (listed: string) =>
+  !/^(npm|catalog):|^latest$/.test(listed) && /[:/]|^(?![vx](\d|\b))[a-z]/i.test(listed);
+
 /** The packages that the game lists and that make npm refuse `spec`. Empty for another cause. */
 export async function npmRefusals(spec: string, projectDir: string, seen = new Set<string>()) {
   // `npm ls` ends with 1 when it finds nothing.
@@ -56,7 +60,8 @@ export async function npmRefusals(spec: string, projectDir: string, seen = new S
     if ((await npm("ls", peer, "--depth=0")).includes(`"${name}"`)) continue;
     const version = dir === undefined ? undefined : (await readPackageJSON(dir)).version;
     const installed = version ?? `${own} (not installed)`;
-    const problem = { kind: "range", installed } as const;
+    const chosen = namesCopy(own) ? ({ chosen: true } as const) : {};
+    const problem = { kind: "range", installed, ...chosen } as const;
     issues.push({ package: name, askedBy: spec, range, optional: false, problem });
   }
   return issues;
