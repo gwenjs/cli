@@ -49,7 +49,7 @@ import { logger } from "../../utils/logger.js";
 import { isValidName, INVALID_NAME_MESSAGE } from "../../utils/validation.js";
 import { getRegistry } from "../../utils/module-registry.js";
 import { getLatestNpmVersion } from "../../utils/npm-version.js";
-import { detectPackageManager, findLock } from "../../utils/package-manager.js";
+import { findLock } from "../../utils/package-manager.js";
 import { stopWithoutTerminal } from "../../utils/prompt.js";
 import { DEFAULT_PORT_DEV, ExitCode } from "../../utils/constants.js";
 import { parseError } from "../../core/types/guards.js";
@@ -103,19 +103,18 @@ async function write(filePath: string, content: string): Promise<void> {
 
 /** Says that the project is there, and how to start it. */
 function printNextSteps(name: string): void {
-  const pm = detectPackageManager(process.cwd());
+  const lock = findLock(path.resolve(name));
+  const pm = lock?.manager ?? "npm";
   logger.success(`✓ Project "${name}" created successfully.`);
   logger.info("");
   logger.info("  Next steps:");
   logger.info(`    cd ${name}`);
   logger.info(`    ${pm} install`);
   logger.info(`    ${pm} ${pm === "npm" ? "run " : ""}dev`);
-  const lock = findLock(path.resolve(name));
-  if (!lock?.isAbove) return;
+  if (!lock?.game) return;
   logger.info("");
-  logger.info(
-    `  The game is in the workspace of ${lock.path}. It must list "${name}" before the install.`,
-  );
+  logger.info(`  The game is in the workspace of ${lock.path}.`);
+  logger.info(`  If the workspace does not list "${lock.game}" yet, list it before the install.`);
   logger.info("  To keep the game apart, see the docs of gwen init.");
 }
 

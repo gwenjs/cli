@@ -91,7 +91,7 @@ gwen init my-game --modules @gwenjs/physics2d,@gwenjs/audio
 
 ## Dans un workspace
 
-Quand le dossier au-dessus du nouveau jeu est dans un workspace avec un fichier de verrouillage, les dernières lignes de la commande nomment ce fichier. Le workspace doit lister le jeu avant l'installation : avec pnpm, `pnpm install` n'installe rien pour un jeu qui n'est pas listé, et un yarn récent le refuse.
+Quand le dossier au-dessus du nouveau jeu est dans un workspace avec un fichier de verrouillage, les dernières lignes de la commande nomment ce fichier. Si le workspace ne liste pas encore le jeu, l'y ajouter avant l'installation, par son chemin depuis la racine du workspace : `games/my-game`, ou `games/*`. Pour un jeu qui n'est pas listé, `pnpm install` n'installe rien, un yarn récent refuse, et npm, yarn 1 et bun installent dans le jeu seulement.
 
 Pour garder le jeu à part, lancer une fois l'installation dans son dossier, avec le gestionnaire de paquets voulu. Deux cas demandent d'abord un fichier vide à cet endroit : `pnpm-workspace.yaml` pour pnpm dans un workspace pnpm, `yarn.lock` pour un yarn récent.
 

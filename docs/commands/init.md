@@ -91,7 +91,7 @@ gwen init my-game --modules @gwenjs/physics2d,@gwenjs/audio
 
 ## In a workspace
 
-When the folder above the new game is in a workspace with a lock file, the last lines of the command name that file. The workspace must list the game before the install: with pnpm, `pnpm install` installs nothing for a game that is not listed, and a recent yarn refuses it.
+When the folder above the new game is in a workspace with a lock file, the last lines of the command name that file. If the workspace does not list the game yet, list it before the install, by its path from the root of the workspace: `games/my-game`, or `games/*`. For a game that is not listed, `pnpm install` installs nothing, a recent yarn refuses, and npm, yarn 1 and bun install in the game only.
 
 To keep the game apart, run the install once in its folder, with the package manager that you want. Two cases need an empty file there first: `pnpm-workspace.yaml` for pnpm in a pnpm workspace, `yarn.lock` for a recent yarn.
 
