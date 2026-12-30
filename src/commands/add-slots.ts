@@ -3,7 +3,7 @@
 import type { PackageIssue } from "@gwenjs/app/resolve";
 import { consola } from "consola";
 import { neededBy } from "../core/needed-packages.js";
-import { isWithin, readSlots, type OptionalSlot } from "../core/optional-slots.js";
+import { isWithin, readSlots, type KitSlots, type OptionalSlot } from "../core/optional-slots.js";
 import { parseError } from "../core/types/guards.js";
 import { again, installedState, stop, type AddRequest } from "./add-request.js";
 
@@ -83,18 +83,21 @@ function checkNames(
 }
 
 /** {@link readSlots}, and what to do when the config or the kit does not load. */
-async function slotsOf(request: AddRequest, left: readonly OptionalSlot[], state: string) {
+async function slotsOf(
+  request: AddRequest,
+  left: readonly OptionalSlot[],
+  state: string,
+): Promise<KitSlots> {
   const { module, without } = request;
   try {
-    const { slots, listedAt } = await readSlots(module, process.cwd(), left);
-    if (listedAt === undefined) return slots;
-    if (without === undefined) return [];
+    return await readSlots(module, process.cwd(), left);
   } catch (error: unknown) {
     // No optional package is missing: there is nothing to choose.
-    if (without === undefined && neededBy([module], process.cwd()).optional.length === 0) return [];
-    stop(`The optional packages of ${module} are not read: ${parseError(error)}\n${state}`);
+    if (without === undefined && neededBy([module], process.cwd()).optional.length === 0) {
+      return { slots: [], listedAt: undefined };
+    }
+    return stop(`The optional packages of ${module} are not read: ${parseError(error)}\n${state}`);
   }
-  return stop(`The config has ${module} already: write \`false\` there for a slot to leave out.`);
 }
 
 /**
@@ -102,9 +105,13 @@ async function slotsOf(request: AddRequest, left: readonly OptionalSlot[], state
  * thing, then reads the slots again: an answer or an install can show the slots of another kit, and can
  * move the slots that are there. An answer is for the `id` of a slot, which does not move.
  *
+ * When the config has the kit already, its call is the text of the author: a slot that is on stays on,
+ * unless `--without` names it, and nothing turns off a slot that is left out.
+ *
  * @param modules - What is installed.
  * @param install - Installs these packages, and gives all that is installed.
- * @returns `left`: the slots that the author leaves out. `slots`: all of them.
+ * @returns `left`: the slots that the author leaves out and that the config does not turn off yet. The
+ * rest is what {@link readSlots} gives.
  */
 export async function addSlots(
   modules: readonly string[],
@@ -127,18 +134,23 @@ export async function addSlots(
     const isAnswered = taken.size + refused.size > 0;
     const without = isAnswered ? left.map((slot) => slot.name) : undefined;
     const answered = { ...request, without: request.without ?? without };
-    const slots = await slotsOf(answered, left, state);
-    for (const { id, name } of slots) {
+    const { slots: all, listedAt } = await slotsOf(answered, left, state);
+    const isInConfig = listedAt !== undefined;
+    for (const { id, name } of all) {
       seen.add(name);
       // Also when it was taken: an install can give it this name.
       if (request.without?.includes(name)) refused.add(id);
     }
 
+    const isIn = (slot: OptionalSlot, holder: OptionalSlot) =>
+      slot !== holder && refused.has(holder.id) && isWithin(slot, holder);
+    const slots = isInConfig ? all.filter((slot) => !all.some((each) => isIn(slot, each))) : all;
     const out = slots.filter(({ id }) => refused.has(id));
     const places = out.map(({ at }) => at).join();
     const isMoved = places !== left.map(({ at }) => at).join();
     const stuck = out.find((slot) => (isMoved ? readings.has(places) : slot.state !== "off"));
-    if (stuck) stop(`gwen does not turn off ${stuck.name}, which is left out.\n${state}`);
+    if (stuck && !isInConfig)
+      stop(`gwen does not turn off ${stuck.name}, which is left out.\n${state}`);
     if (isMoved) {
       readings.add(places);
       left = out;
@@ -146,7 +158,8 @@ export async function addSlots(
     }
 
     const asked = slots.filter(
-      ({ id, state: is }) => is !== "off" && !taken.has(id) && !refused.has(id),
+      ({ id, state: is }) =>
+        is !== "off" && !(isInConfig && is === "on") && !taken.has(id) && !refused.has(id),
     );
     if (asked.length > 0) {
       const answer = await chooseSlots(asked, request, state);
@@ -163,12 +176,14 @@ export async function addSlots(
     const lost = chosen.filter((slot) => slot.problem && (!slot.issue || tried.has(slot.id)));
     if (lost.length > 0) stop(`These optional slots do not load:\n${listProblems(lost)}\n${state}`);
 
-    const all = chosen.filter((slot) => slot.issue);
-    if (all.length === 0) return { left, slots };
+    const absent = chosen.filter((slot) => slot.issue);
+    if (absent.length === 0) {
+      return { left: out.filter((slot) => !isInConfig || slot.state !== "off"), slots, listedAt };
+    }
     // First the kits that can show a name of `--without`: it can be a slot that has another name now.
     const unseen = request.without?.filter((name) => !seen.has(name)) ?? [];
-    const kits = all.filter((slot) => unseen.some((name) => name.startsWith(`${slot.name}.`)));
-    const missing = kits.length > 0 ? kits : all;
+    const kits = absent.filter((slot) => unseen.some((name) => name.startsWith(`${slot.name}.`)));
+    const missing = kits.length > 0 ? kits : absent;
     for (const { id } of missing) tried.add(id);
     installed = await install(
       missing.flatMap(({ issue }) => issue ?? []),
