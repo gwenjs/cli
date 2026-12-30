@@ -496,6 +496,16 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       expect(await read("gwen.config.ts")).toBe(each.start);
     });
 
+    it("the config has another error: installs the plugin, and writes nothing", async () => {
+      const off = config.replace("platformer()", "platformer({ modules: { input: false } })");
+
+      const { said, ...result } = await add(off, {}, { files, absent: PAD_ONLY });
+
+      expect(result).toEqual({ code: 1, config: off });
+      expect(said).toContain("Installed: @me/pad. The config is unchanged.");
+      expect(said).toContain("the slot is not optional");
+    });
+
     it("for another plugin than the one to add: says it, and adds that one alone", async () => {
       const adds = "@me/bell";
 

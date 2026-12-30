@@ -24,7 +24,12 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { GwenPackageError, loadRawGwenConfig, type PackageIssue } from "@gwenjs/app/resolve";
+import {
+  GwenPackageError,
+  loadRawGwenConfig,
+  readListedPackages,
+  type PackageIssue,
+} from "@gwenjs/app/resolve";
 import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
@@ -212,24 +217,40 @@ function showOptional({ module, dev }: AddRequest): void {
 /** The packages for which the build refuses the game. */
 const packagesOf = (error: unknown) => (error instanceof GwenPackageError ? error.packages : []);
 
+/** A package that the game lists asks for `name`, as a kit does for the plugins that it brings. */
+async function isPeer(name: string): Promise<boolean> {
+  for (const listed of readListedPackages(process.cwd()).keys()) {
+    const dir = await packageDir(listed, process.cwd());
+    const { peerDependencies = {} } = dir === undefined ? {} : await readPackageJSON(dir);
+    if (name in peerDependencies) return true;
+  }
+  return false;
+}
+
 /**
  * The modules of the game. A build that refuses the game for `module`, or for what it needs, does not
  * give them: these packages are installed first, then the game says if a kit brings `module`.
  */
 async function loadModules(request: AddRequest) {
-  const { module, dev } = request;
-  const first = await loadProjectModules(process.cwd());
-  const issues = packagesOf(first.error);
+  const { module } = request;
+  let game = await loadProjectModules(process.cwd());
+  let state = UNCHANGED;
+  const issues = packagesOf(game.error);
   const issue = issues.find((each) => each.package === module);
-  if (issue === undefined && !issues.some(({ askedBy }) => askedBy === module)) return first;
   if (issue !== undefined) {
-    if (!isAbsent(issue)) stop(`${UNCHANGED}\n${parseError(first.error)}`);
-    await install([await toInstallBeside(issue, process.cwd())], dev);
+    if (!isAbsent(issue)) await acceptChanges([issue], request, UNCHANGED);
+    await installModules([await toInstallBeside(issue, process.cwd())], request);
   }
-  const installed = await completeModules([module], request);
-  const second = await loadProjectModules(process.cwd());
-  if (issue === undefined || second.error === undefined || second.modules.length > 0) return second;
-  return stop(`Installed: ${installed.join(", ")}. ${UNCHANGED}\n${parseError(second.error)}`);
+  if (issue !== undefined || issues.some(({ askedBy }) => askedBy === module)) {
+    const installed = await completeModules([module], request);
+    state = `Installed: ${installed.join(", ")}. ${UNCHANGED}`;
+    game = await loadProjectModules(process.cwd());
+  }
+  // The game does not say who brings `module`: the config must not get what a kit brings.
+  const isRefused = packagesOf(game.error).length > 0 && (await isPeer(module));
+  const isLost = issue !== undefined && game.error !== undefined && game.modules.length === 0;
+  if (isRefused || isLost) stop(`${state}\n${parseError(game.error)}`);
+  return game;
 }
 
 /** Says who brings `plugin`, and where its options go. */
