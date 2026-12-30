@@ -27,7 +27,7 @@ import { defineCommand } from "citty";
 import { logger } from "../utils/logger.js";
 import { loadGwenConfig } from "../core/config.js";
 import { loadProject, type LoadedProject } from "../core/app-context.js";
-import { checkPackages, isTold } from "../core/package-check.js";
+import { checkPackages, isTold, readSlots, slotsOff } from "../core/package-check.js";
 import { parseError } from "../core/types/guards.js";
 import { getModules } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
@@ -123,7 +123,11 @@ export const CHECKS: HealthCheck[] = [
       if (error !== undefined && !(error instanceof GwenPackageError) && app.modules.length === 0) {
         return { ok: false, message: "not checked, the modules do not load" };
       }
-      return { ok: true, message: `${count} module(s) checked` };
+      const lines = [
+        `${count} module(s) checked`,
+        ...(await slotsOff(await project, process.cwd())),
+      ];
+      return { ok: true, message: lines.join("\n    ") };
     },
   },
   {
@@ -189,10 +193,13 @@ export const CHECKS: HealthCheck[] = [
         // This one comes after every `setup`, and the registry knows which package to add. When a
         // `setup` throws, the next ones do not run: a missing service could be a false report.
         if (code !== AppErrorCodes.SERVICE_PROVIDER_MISSING) {
-          const message = isTold(await project)
-            ? "not checked, the packages above come first"
-            : parseError(error);
-          return { ok: false, message };
+          if (isTold(await project)) {
+            return { ok: false, message: "not checked, the packages above come first" };
+          }
+          // Behind the package of a slot, a module can refuse its options.
+          const { thrown } = await readSlots(await project, process.cwd());
+          const errors = thrown === undefined ? [error] : [error, thrown];
+          return { ok: false, message: errors.map(parseError).join("\n    ") };
         }
         lines.push(parseError(error));
       }

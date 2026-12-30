@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   gameFolders,
+  GwenApp,
   GwenPackageError,
   readListedPackages,
   type PackageIssue,
@@ -88,6 +89,35 @@ export async function checkPackages(
     commands.push(`gwen add ${name}`);
   }
   return { problems, commands };
+}
+
+/** The optional slots of the game, and what a module threw while gwen read them. */
+export async function readSlots(
+  { app, config, error }: LoadedProject,
+  dir: string,
+): Promise<{ slots: GwenApp["optionalSlots"]; thrown?: unknown }> {
+  // gwen stops for a package before it gives the slots.
+  if (config === undefined || !(error instanceof GwenPackageError)) {
+    return { slots: app.optionalSlots };
+  }
+  try {
+    const { optionalSlots } = await new GwenApp().inspect(config, { root: dir });
+    return { slots: optionalSlots };
+  } catch (thrown: unknown) {
+    // `inspect` keeps each problem, but not what the `validate` of a module throws.
+    return { slots: [], thrown };
+  }
+}
+
+/** One line for each optional slot that is off: who turned it off, and where. */
+export async function slotsOff(project: LoadedProject, dir: string): Promise<string[]> {
+  const { slots } = await readSlots(project, dir);
+  return slots.flatMap((slot) => {
+    if (slot.state !== "off") return [];
+    const { offBy, askedBy } = slot;
+    const who = offBy.from === "game" ? "the game" : offBy.module;
+    return [`${who} turned off a slot of ${askedBy} for ${slot.package}, at ${offBy.at}`];
+  });
 }
 
 /** The names that are packages of modules: a module of the game can have the name of a library. */
