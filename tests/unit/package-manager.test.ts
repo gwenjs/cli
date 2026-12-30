@@ -63,6 +63,62 @@ describe("detectPackageManager", () => {
   });
 });
 
+describe("detectPackageManager, in a workspace", () => {
+  let top: string;
+  const write = async (file: string, text = "") => {
+    await fs.mkdir(path.dirname(path.join(top, file)), { recursive: true });
+    await fs.writeFile(path.join(top, file), text);
+  };
+
+  beforeEach(async () => {
+    top = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-pm-workspace-"));
+    await write("games/one/package.json", "{}");
+  });
+  afterEach(() => fs.rm(top, { recursive: true, force: true }));
+
+  const detected = () => detectPackageManager(path.join(top, "games/one"));
+  const ROOT = '{ "workspaces": ["games/*"] }';
+
+  it.each([
+    { own: "yarn.lock", manager: "yarn" },
+    { own: "package-lock.json", manager: "npm" },
+  ])("$own of the game wins over the lock file of the root", async ({ own, manager }) => {
+    await write("package.json", ROOT);
+    await write("bun.lock");
+    await write(`games/one/${own}`);
+
+    expect(detected()).toBe(manager);
+  });
+
+  it("the lock file of a folder between the game and the root wins over the one of the root", async () => {
+    await write("package.json", ROOT);
+    await write("bun.lock");
+    await write("games/yarn.lock");
+
+    expect(detected()).toBe("yarn");
+  });
+
+  it("does not read a lock file above the root of the workspace", async () => {
+    await write("yarn.lock");
+    await write("games/package.json", '{ "workspaces": ["one"] }');
+
+    expect(detected()).toBe("npm");
+  });
+
+  it("does not read a lock file above a game that is in no workspace", async () => {
+    await write("package.json", "{}");
+    await write("yarn.lock");
+
+    expect(detected()).toBe("npm");
+  });
+
+  it("no lock file: npm", async () => {
+    await write("package.json", ROOT);
+
+    expect(detected()).toBe("npm");
+  });
+});
+
 describe("runInstall", () => {
   let tmpDir: string;
 
