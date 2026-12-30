@@ -12,7 +12,7 @@ import {
 import { moduleValueName } from "@gwenjs/kit/module";
 import { readPackageJSON } from "pkg-types";
 import { readConfiguredModules } from "../utils/config-writer.js";
-import { installCommand } from "../utils/package-manager.js";
+import { detectPackageManager, installCommand, installsPeers } from "../utils/package-manager.js";
 import type { LoadedProject } from "./app-context.js";
 import { packageDir } from "./brought-module.js";
 import {
@@ -67,21 +67,29 @@ export async function checkPackages(
   const asking = await withTheirNeeds([...names, ...refused.map((each) => each.askedBy)], dir);
   const problems: string[] = [];
   const specs = new Map<string, string>();
+  const devSpecs = new Map<string, string>();
   let isListed = false;
   for (const issue of issues.values()) {
     const others = await othersAsking(issue, asking, dir);
     const problem = `${describeIssue(issue, await isThere(issue, dir))}${replaces(issue, dir)}${others}`;
     const spec = await fixOf(issue, dir);
-    const files = isAbsent(issue) ? [] : await filesAbove(issue.package, dir);
+    const listings = await listingsOf(issue.package, dir);
+    const files = isAbsent(issue) ? [] : toEdit(listings, dir);
     const version = spec.slice(issue.package.length + 1);
     const edit = `. Write version "${version}" of ${issue.package} in ${files.join(" and in ")} first`;
     problems.push(files.length > 0 ? problem + edit : problem);
-    if (files.length > 0 || issue.problem.kind === "not-installed") isListed = true;
+    if (files.length === 0 && (await isPeerOnly(issue, listings, dir)))
+      devSpecs.set(issue.package, spec);
+    else if (files.length > 0 || issue.problem.kind === "not-installed") isListed = true;
     else specs.set(issue.package, spec);
   }
   // One command for all: npm refuses to install a package while another one is out of range.
-  const commands = specs.size > 0 ? [await installCommand([...specs.values()], dir)] : [];
-  if (isListed) commands.push(await installCommand([], dir));
+  const commands: string[] = [];
+  if (specs.size > 0) commands.push(await installCommand([...specs.values()], { cwd: dir }));
+  if (devSpecs.size > 0) {
+    commands.push(await installCommand([...devSpecs.values()], { cwd: dir, dev: true }));
+  }
+  if (isListed) commands.push(await installCommand([], { cwd: dir }));
   for (const name of written) {
     const isGiven = [...issues.values()].some((issue) => issue.package === name);
     if (isGiven || (await packageDir(name, dir))) continue;
@@ -120,6 +128,27 @@ export async function slotsOff(project: LoadedProject, dir: string): Promise<str
   });
 }
 
+/**
+ * The game lists the package in its `peerDependencies`, and no install takes it from another field.
+ * yarn does not install these, nor does pnpm with `autoInstallPeers: false`.
+ */
+async function isPeerOnly(
+  { problem }: PackageIssue,
+  listings: readonly Listing[],
+  dir: string,
+): Promise<boolean> {
+  const [own] = listings;
+  if (!own?.isOwn || !own.fields.includes("peerDependencies")) return false;
+  const fields = listings.flatMap((each) => each.fields);
+  if (isInstalled(fields)) return false;
+  const manager = detectPackageManager(dir);
+  if (manager !== "yarn" && manager !== "pnpm") return false;
+  // With no `-D`, yarn 4 refuses to change the version, and pnpm does not write it in the file.
+  if (problem.kind !== "not-installed") return true;
+  if (fields.includes("devDependencies")) return false;
+  return manager === "yarn" || !(await installsPeers(dir));
+}
+
 /** The names that are packages of modules: a module of the game can have the name of a library. */
 async function onlyModules(names: readonly string[], dir: string): Promise<string[]> {
   const found: string[] = [];
@@ -145,22 +174,48 @@ async function fixOf(issue: PackageIssue, dir: string): Promise<string> {
   return copy ? `${name}@${copy.version}` : toInstall(issue);
 }
 
-/**
- * Each `package.json` that lists the package, from the game to the root of its workspace. None when
- * only the game lists it: an install in the game changes that one.
- */
-async function filesAbove(name: string, dir: string): Promise<string[]> {
+const FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+] as const;
+
+/** A `package.json` that lists the package, and where in it. */
+interface Listing {
+  readonly file: string;
+  /** The one of the game, not one above it. */
+  readonly isOwn: boolean;
+  readonly fields: readonly (typeof FIELDS)[number][];
+}
+
+/** `-D` does not change the version there. */
+const isInstalled = (fields: Listing["fields"]) =>
+  fields.includes("dependencies") || fields.includes("optionalDependencies");
+
+/** From the game to the root of its workspace. */
+async function listingsOf(name: string, dir: string): Promise<Listing[]> {
   const files = gameFolders(dir).map((folder) => path.join(folder, "package.json"));
-  const listing: string[] = [];
+  const listings: Listing[] = [];
   // For a file that is absent, `readPackageJSON` reads one above it.
   for (const file of files.filter(existsSync)) {
     const manifest = await readPackageJSON(file).catch(() => undefined);
-    const { dependencies, devDependencies, peerDependencies, optionalDependencies } =
-      manifest ?? {};
-    const fields = [dependencies, devDependencies, peerDependencies, optionalDependencies];
-    if (fields.some((field) => field && name in field)) listing.push(file);
+    const fields = FIELDS.filter((field) => Object.keys(manifest?.[field] ?? {}).includes(name));
+    if (fields.length > 0) listings.push({ file, isOwn: file === files[0], fields });
   }
-  return listing.some((file) => file !== files[0]) ? listing : [];
+  return listings;
+}
+
+/**
+ * The files where the author writes the version. None when an install in the game can change it: only
+ * the game lists the package. A recent yarn refuses it for a peer that is a dependency too.
+ */
+function toEdit(listings: readonly Listing[], dir: string): string[] {
+  const files = listings.map(({ file }) => file);
+  if (listings.some(({ isOwn }) => !isOwn)) return files;
+  const fields = listings.flatMap((each) => each.fields);
+  const isBoth = fields.includes("peerDependencies") && isInstalled(fields);
+  return isBoth && detectPackageManager(dir) === "yarn" ? files : [];
 }
 
 /** The game can have named one of the two copies itself: a path, an address. */

@@ -84,6 +84,13 @@ export interface RunInstallOptions {
   cwd?: string;
 }
 
+/** pnpm installs the `peerDependencies` of a game, unless the author says no. */
+export async function installsPeers(cwd: string): Promise<boolean> {
+  // The machine can have no pnpm.
+  const read = execa("pnpm", ["config", "get", "auto-install-peers"], { cwd });
+  return (await read.catch(() => undefined))?.stdout.trim() !== "false";
+}
+
 /** What a plain install needs to give each package that the game lists. */
 async function installFlags(pm: PackageManager, cwd: string): Promise<string[]> {
   // In a CI, `pnpm install` refuses a package that its lock file does not have, and so does a yarn
@@ -142,7 +149,10 @@ export async function runInstall(
 }
 
 /** What {@link runInstall} runs, for an author to copy. Quotes: a range can have a space or a `>`. */
-export async function installCommand(packages: string[], cwd: string): Promise<string> {
+export async function installCommand(
+  packages: string[],
+  { cwd, dev = false }: { cwd: string; dev?: boolean },
+): Promise<string> {
   const pm = detectPackageManager(cwd);
   if (packages.length === 0) {
     // The machine can have no yarn, whose version gives the flag.
@@ -150,5 +160,5 @@ export async function installCommand(packages: string[], cwd: string): Promise<s
     return [pm, "install", ...flags].join(" ");
   }
   const names = packages.map((name) => `"${name}"`).join(" ");
-  return `${pm} ${pm === "npm" ? "install" : "add"} ${names}`;
+  return `${pm} ${pm === "npm" ? "install" : "add"} ${dev ? "-D " : ""}${names}`;
 }
