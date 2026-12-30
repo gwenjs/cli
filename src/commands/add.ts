@@ -151,9 +151,7 @@ async function tryInstall(
 ): Promise<string | undefined> {
   const what = names.length === 0 ? "what the game lists" : names.join(", ");
   const lock = findLock(process.cwd());
-  const isAbove =
-    lock !== undefined && path.dirname(lock.path) !== (await fs.realpath(process.cwd()));
-  const why = isAbove ? ` with ${lock.manager}, as ${lock.path} says` : "";
+  const why = lock?.isAbove ? ` with ${lock.manager}, as ${lock.path} says` : "";
   logger.info(`Installing ${what}${why} …`);
   const before = await readCopies(process.cwd());
   try {

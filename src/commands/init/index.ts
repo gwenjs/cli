@@ -49,7 +49,7 @@ import { logger } from "../../utils/logger.js";
 import { isValidName, INVALID_NAME_MESSAGE } from "../../utils/validation.js";
 import { getRegistry } from "../../utils/module-registry.js";
 import { getLatestNpmVersion } from "../../utils/npm-version.js";
-import { detectPackageManager } from "../../utils/package-manager.js";
+import { detectPackageManager, findLock } from "../../utils/package-manager.js";
 import { stopWithoutTerminal } from "../../utils/prompt.js";
 import { DEFAULT_PORT_DEV, ExitCode } from "../../utils/constants.js";
 import { parseError } from "../../core/types/guards.js";
@@ -110,6 +110,13 @@ function printNextSteps(name: string): void {
   logger.info(`    cd ${name}`);
   logger.info(`    ${pm} install`);
   logger.info(`    ${pm} ${pm === "npm" ? "run " : ""}dev`);
+  const lock = findLock(path.resolve(name));
+  if (!lock?.isAbove) return;
+  logger.info("");
+  logger.info(
+    `  The game is in the workspace of ${lock.path}. It must list "${name}" before the install.`,
+  );
+  logger.info("  To keep the game apart, see the docs of gwen init.");
 }
 
 // ─── Command ──────────────────────────────────────────────────────────────────
