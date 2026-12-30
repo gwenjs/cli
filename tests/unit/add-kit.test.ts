@@ -175,6 +175,11 @@ describe("gwen add of a kit, at a terminal", () => {
     await gameWithKit(undefined, { optional: true });
     expect(await add(false, true)).toBe("exit 0");
     expect(said).toContain('npm install "@me/pad@^1.0.0" -D');
+
+    await gameWithKit(undefined);
+    vi.mocked(runInstall).mockImplementation((names) => fakeInstall(names));
+    expect(await add(false, true)).toBe("exit 0");
+    expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@^1.0.0"], { dev: true }]]);
   });
 
   it("stops when the install did not give what the kit needs", async () => {
