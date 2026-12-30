@@ -226,6 +226,19 @@ describe("gwen init with a template", () => {
     ]);
   });
 
+  it("names the package manager of the lock file of the template, and no workspace", async () => {
+    await fs.writeFile(path.join(work, "package.json"), '{ "workspaces": ["game"] }');
+    await fs.writeFile(path.join(work, "pnpm-lock.yaml"), "");
+    await serve({ ...TEMPLATE, "template/yarn.lock": "" });
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+
+    await init();
+
+    const said = info.mock.calls.join("\n");
+    expect(said).toContain("    yarn install\n");
+    expect(said).not.toContain("workspace");
+  });
+
   it("keeps the name of a _gitignore that is not at the root of the template", async () => {
     await serve({ ...TEMPLATE, "template/src/_gitignore": "*.log\n" });
     await init();
