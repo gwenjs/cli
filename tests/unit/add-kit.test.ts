@@ -14,7 +14,7 @@ import { addCommand } from "../../src/commands/add.js";
 import { logger } from "../../src/utils/logger.js";
 import { runInstall } from "../../src/utils/package-manager.js";
 import { writePackage } from "../npm-registry.js";
-import { fakeInstall, type Published } from "../fake-install.js";
+import { fakeInstall, moduleCode, type Published } from "../fake-install.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 
 vi.mock("../../src/utils/package-manager.js", async (load) => ({
@@ -78,7 +78,7 @@ async function gameWithKit(spec: string | undefined, { optional = false } = {}):
       peerDependencies: { "@me/pad": "^1.0.0" },
       peerDependenciesMeta: { "@me/pad": { optional } },
     },
-    files: { "module.js": "export default {};\n" },
+    files: { "module.js": moduleCode("@me/kit") },
   });
   const dependencies = { "@me/kit": "1.0.0", ...(spec === undefined ? {} : { "@me/pad": spec }) };
   await fs.writeFile(path.join(game, "package.json"), JSON.stringify({ dependencies }));
