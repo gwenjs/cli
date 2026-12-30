@@ -203,6 +203,26 @@ for (const manager of MANAGERS) {
         expect(code).toBe(0);
       });
 
+      it.each(["@me/pad", KIT])(
+        "only the peerDependencies list it: %s installs it",
+        async (adds) => {
+          await start(manager, { [KIT]: "1.0.0", "@me/pad": "~1.0.0" });
+          const peers = {
+            dependencies: { "@me/base": "1.0.0", [KIT]: "1.0.0" },
+            peerDependencies: { "@me/pad": "~1.0.0" },
+          };
+          const manifest = JSON.stringify({ type: "module", private: true, ...peers });
+          await fs.writeFile(path.join(game, "package.json"), manifest);
+          await fs.rm(path.join(game, "node_modules/@me/pad"), { recursive: true });
+
+          const { code } = await add(adds);
+
+          expect(await versionOf("@me/pad")).toBe("1.0.0");
+          expect(JSON.parse(await read("package.json"))).toMatchObject(peers);
+          expect(code).toBe(0);
+        },
+      );
+
       it("a listed package has a broken package.json: adds the kit", async () => {
         await start(manager, { "@me/schema": "1.0.0" });
         const broken = path.join(game, "node_modules/@me/schema/package.json");
@@ -507,6 +527,26 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
     expect(await read("package.json")).toBe(manifest);
     expect(await read("gwen.config.ts")).toBe(CONFIG);
   });
+
+  it.each([
+    { adds: "@me/pad", gone: "@me/pad" },
+    { adds: "@me/pad", gone: "" },
+    { adds: KIT, gone: "@me/pad" },
+  ])(
+    "npm: the root of the workspace lists it, node_modules/$gone is gone: $adds gives it back",
+    async ({ adds, gone }) => {
+      await startInWorkspace({ [KIT]: "1.0.0", "@me/pad": "~1.0.0" });
+      const [manifest, root] = [await read("package.json"), await read("../package.json")];
+      await fs.rm(path.join(top, "node_modules", gone), { recursive: true });
+
+      const { code } = await add(adds);
+
+      expect(await read("../node_modules/@me/pad/package.json")).toContain('"1.0.0"');
+      expect(await read("package.json")).toBe(manifest);
+      expect(await read("../package.json")).toBe(root);
+      expect(code).toBe(0);
+    },
+  );
 
   it("a module that the root of the workspace lists is not installed again", async () => {
     await startInWorkspace();
