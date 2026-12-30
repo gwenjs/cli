@@ -29,6 +29,16 @@ export async function npmRefusals(spec: string, projectDir: string, seen = new S
     [JSON.parse((await npm("view", each, "version")) || "[]")]
       .flat()
       .filter((version) => typeof version === "string");
+  // For a copy that no registry has. The root of the workspace can have another version of it.
+  const fits = async (peer: string, name: string, version: string) => {
+    let found = false;
+    const tree = await npm("ls", peer, "--depth=0", "--include-workspace-root");
+    JSON.parse(tree || "{}", (key, value) => {
+      if (key === name && value.version === version) found = true;
+      return value;
+    });
+    return found;
+  };
   const issues: PackageIssue[] = [];
   for (const [name, range] of Object.entries(peerDependencies)) {
     const peer = `${name}@${range}`;
@@ -40,18 +50,14 @@ export async function npmRefusals(spec: string, projectDir: string, seen = new S
       issues.push(...(await npmRefusals(peer, projectDir, seen)));
       continue;
     }
+    // npm accepts the two ranges when one version is in both.
+    const [mine, theirs] = [await versions(`${name}@${own}`), await versions(peer)];
+    if (mine.some((version) => theirs.includes(version))) continue;
     const dir = await packageDir(name, projectDir);
-    let installed = `${own} (not installed)`;
-    if (dir === undefined) {
-      // npm accepts the two ranges when one version is in both.
-      const mine = await versions(`${name}@${own}`);
-      const theirs = await versions(peer);
-      if (mine.length === 0 || mine.some((version) => theirs.includes(version))) continue;
-    } else {
-      const found = await npm("ls", peer, "--depth=0", "--include-workspace-root");
-      if (found.includes(`"${name}"`)) continue;
-      installed = (await readPackageJSON(dir)).version ?? "";
-    }
+    if (dir === undefined && mine.length === 0) continue;
+    const version = dir === undefined ? undefined : (await readPackageJSON(dir)).version;
+    if (version !== undefined && (await fits(peer, name, version))) continue;
+    const installed = version ?? `${own} (not installed)`;
     const problem = { kind: "range", installed } as const;
     issues.push({ package: name, askedBy: spec, range, optional: false, problem });
   }
