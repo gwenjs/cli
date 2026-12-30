@@ -24,13 +24,25 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { loadRawGwenConfig, type PackageIssue } from "@gwenjs/app/resolve";
+import { GwenPackageError, loadRawGwenConfig, type PackageIssue } from "@gwenjs/app/resolve";
 import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
 import { loadProjectModules } from "../core/app-context.js";
-import { bringersOf, packageDir, versionInUse, type Bringer } from "../core/brought-module.js";
-import { describeIssue, neededBy, toInstall, withTheirNeeds } from "../core/needed-packages.js";
+import {
+  bringersOf,
+  missingSpec,
+  packageDir,
+  versionInUse,
+  type Bringer,
+} from "../core/brought-module.js";
+import {
+  describeIssue,
+  isAbsent,
+  neededBy,
+  toInstall,
+  withTheirNeeds,
+} from "../core/needed-packages.js";
 import { npmRefusals } from "../core/npm-peers.js";
 import { parseError } from "../core/types/guards.js";
 import { entryName } from "../utils/config-entry.js";
@@ -200,6 +212,24 @@ function showOptional({ module, dev }: AddRequest): void {
   }
 }
 
+/** The packages for which the build refuses the game. */
+const packagesOf = (error: unknown) => (error instanceof GwenPackageError ? error.packages : []);
+
+/**
+ * The modules of the game. A build that refuses the game for `plugin` does not give them: the kit
+ * that asks for it brings it, so the plugin is installed first. The config never gets it.
+ */
+async function loadModules(plugin: string, dev: boolean) {
+  const first = await loadProjectModules(process.cwd());
+  const issue = packagesOf(first.error).find((each) => each.package === plugin);
+  if (issue === undefined) return first;
+  if (!isAbsent(issue)) stop(`${UNCHANGED}\n${parseError(first.error)}`);
+  await install([await missingSpec(issue, process.cwd())], dev);
+  const second = await loadProjectModules(process.cwd());
+  if (second.modules.length > 0) return second;
+  return stop(`Installed: ${plugin}. ${UNCHANGED}\n${parseError(second.error)}`);
+}
+
 /** Says who brings `plugin`, and where its options go. */
 async function showBringers(plugin: string, bringers: readonly Bringer[]): Promise<void> {
   const names = [...new Set(bringers.map(({ by }) => by))].join(", ");
@@ -260,7 +290,7 @@ export const addCommand = defineCommand({
       );
     }
 
-    const { modules, error } = await loadProjectModules(process.cwd());
+    const { modules, error } = await loadModules(moduleName, isDev);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
       if (!(await isListed(moduleName))) {
@@ -276,7 +306,8 @@ export const addCommand = defineCommand({
       await showBringers(moduleName, bringers);
       process.exit(ExitCode.SUCCESS);
     }
-    if (modules.length === 0 && error !== undefined) {
+    const isAsking = packagesOf(error).some(({ askedBy }) => askedBy === moduleName);
+    if (modules.length === 0 && error !== undefined && !isAsking) {
       logger.warn(
         `[GWEN:add] The config has an error, so a kit that brings ${moduleName} is not seen: ` +
           parseError(error),

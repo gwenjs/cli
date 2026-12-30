@@ -34,7 +34,7 @@ export async function withTheirNeeds(modules: string[], projectDir: string): Pro
   return [...all];
 }
 
-function isAbsent({ problem }: PackageIssue): boolean {
+export function isAbsent({ problem }: PackageIssue): boolean {
   return problem.kind === "missing" || problem.kind === "not-installed";
 }
 
