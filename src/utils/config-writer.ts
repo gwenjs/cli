@@ -31,7 +31,11 @@ export interface ConfigWriterOptions {
    * @default process.cwd() + '/gwen.config.ts'
    */
   configPath?: string;
+  /** The options of the modules, as code, by the name of the module. */
+  moduleOptions?: ModuleOptions;
 }
+
+type ModuleOptions = Readonly<Record<string, string>>;
 
 /** The config cannot be written. `lines` is what to write in it by hand. */
 export class ConfigWriteError extends Error {
@@ -47,38 +51,42 @@ export class ConfigWriteError extends Error {
 
 /**
  * Registers modules in gwen.config.ts as imported values: adds `import <name> from '<module>/module'`
- * after the last import, and `<name>()` at the start of the `modules` array, so the last module of the
- * list comes first. The entries already there stay as they are.
+ * after the last import, and `<name>(<options>)` at the start of the `modules` array, so the last
+ * module of the list comes first. The entries already there stay as they are.
  *
  * A module that is already listed by name, or whose `./module` export is already imported, is left
- * out. There is one write, to a temp path that is then renamed: a failure changes nothing.
+ * out. With options for such a module, nothing is written: they have no place in the text. There is one
+ * write, to a temp path that is then renamed: a failure changes nothing.
  *
  * @param moduleNames - The npm package names of the modules to register.
  * @param options    - Optional overrides (e.g. custom configPath).
- * @throws {ConfigWriteError} If the config file cannot be read or written, or has no `modules: [` array.
+ * @throws {ConfigWriteError} If the config file cannot be read or written, has no `modules: [` array,
+ * or has a module of `moduleOptions` already.
  */
 export async function appendModuleToConfig(
   moduleNames: string | readonly string[],
   options: ConfigWriterOptions = {},
 ): Promise<void> {
-  const configPath = options.configPath ?? path.join(process.cwd(), "gwen.config.ts");
+  const { configPath = path.join(process.cwd(), "gwen.config.ts"), moduleOptions = {} } = options;
   const content = await fs.readFile(configPath, "utf8").catch(() => undefined);
-  const asked = new Set([moduleNames].flat());
-  const missing = [...asked].filter((name) => !hasModule(content ?? "", name));
+  const asked = [...new Set([moduleNames].flat())];
+  const isThere = (name: string) => hasModule(content ?? "", name);
+  const refused = asked.filter((name) => moduleOptions[name] && isThere(name));
+  const missing = asked.filter((name) => refused.includes(name) || !isThere(name));
   if (missing.length === 0) return;
-  const lines = linesOf(missing, content ?? "");
-  if (content === undefined || !findModulesArray(content)) {
-    const reason =
-      content === undefined
-        ? `Could not read config file at ${configPath}`
-        : `Could not find 'modules: [' in ${configPath}`;
+  const lines = linesOf(missing, content ?? "", moduleOptions);
+  if (content === undefined || refused.length > 0 || !findModulesArray(content)) {
+    let reason = `Could not find 'modules: [' in ${configPath}`;
+    if (refused.length > 0) reason = `${configPath} already names ${refused.join(", ")}`;
+    if (content === undefined) reason = `Could not read config file at ${configPath}`;
     throw new ConfigWriteError(`[GWEN:ConfigWriter] ${reason}`, lines);
   }
 
   // Atomic write: write to a sibling temp file then rename.
   const tmpPath = `${configPath}.tmp`;
   try {
-    await fs.writeFile(tmpPath, missing.reduce(withModule, content), "utf8");
+    const write = (text: string, name: string) => withModule(text, name, moduleOptions);
+    await fs.writeFile(tmpPath, missing.reduce(write, content), "utf8");
     await fs.rename(tmpPath, configPath);
   } catch (error: unknown) {
     await fs.rm(tmpPath, { force: true }).catch(() => undefined);
@@ -93,24 +101,26 @@ function hasModule(content: string, moduleName: string): boolean {
   );
 }
 
-function withModule(content: string, moduleName: string): string {
+function withModule(content: string, moduleName: string, options: ModuleOptions): string {
   const array = findModulesArray(content);
   if (!array) return content;
   const binding = moduleBindingName(moduleName, boundNames(content));
-  const withEntry = insertEntry(content, array, `${binding}()`);
+  const withEntry = insertEntry(content, array, `${binding}(${options[moduleName] ?? ""})`);
   return insertImport(withEntry, binding, moduleImportPath(moduleName));
 }
 
-/** What `withModule` would write for these modules, to write by hand. */
-function linesOf(moduleNames: readonly string[], content: string): string {
+/** What `withModule` would write for these modules, to write by hand. An import that is there stays. */
+function linesOf(names: readonly string[], content: string, options: ModuleOptions): string {
   const taken = new Set(boundNames(content));
+  const imported = new Map([...moduleImports(content)].map(([binding, name]) => [name, binding]));
   const imports: string[] = [];
   const calls: string[] = [];
-  for (const name of moduleNames) {
-    const binding = moduleBindingName(name, taken);
+  for (const name of names) {
+    const own = imported.get(name);
+    const binding = own ?? moduleBindingName(name, taken);
     taken.add(binding);
-    imports.push(`  import ${binding} from "${moduleImportPath(name)}";\n`);
-    calls.unshift(`${binding}(), `);
+    if (own === undefined) imports.push(`  import ${binding} from "${moduleImportPath(name)}";\n`);
+    calls.unshift(`${binding}(${options[name] ?? ""}), `);
   }
   return `${imports.join("")}\n  modules: [${calls.join("")}…]\n`;
 }
