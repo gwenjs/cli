@@ -50,7 +50,7 @@ describe("repository shape", () => {
     const parts = [...ci.matchAll(/^ +tests: (.+)$/gm)].map(([, args = ""]) => filesOf(args));
 
     expect(parts.flat().sort()).toEqual(filesOf("").sort());
-    expect(parts.map((files) => files.length > 0)).toEqual([true, true]);
+    expect(parts.map((files) => files.length > 0)).toEqual([true, true, true]);
     // Without its arguments, a part runs all the tests.
     expect(ci.match(/^ +- part: /gm)).toHaveLength(parts.length);
     expect(ci).toContain("TESTS: ${{ matrix.tests }}\n");
@@ -84,8 +84,8 @@ describe("repository shape", () => {
     });
     const installs = parts.map((part) => part.includes(`\n            browser: ${install}\n`));
 
-    expect(users[1]).toEqual([]);
-    expect(installs).toEqual([true, false]);
+    expect(users.slice(1)).toEqual([[], []]);
+    expect(installs).toEqual([true, false, false]);
     expect(users.map((files) => files.length > 0)).toEqual(installs);
     expect(parts.map((part) => /^ +browser:/m.test(part))).toEqual(installs);
     expect(ci.match(/playwright\S* install/g)).toHaveLength(1);
