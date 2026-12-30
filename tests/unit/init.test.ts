@@ -527,14 +527,16 @@ describe("initCommand scaffold (integration)", () => {
   }
 
   it.each([
-    { from: ".", game: "test-game" },
-    { from: "games", game: "games/test-game" },
-  ])("in $from of a workspace, says to list $game", async ({ from, game }) => {
+    { from: ".", lockIn: ".", game: "test-game" },
+    { from: "games", lockIn: ".", game: "games/test-game" },
+    { from: "games", lockIn: "games", game: "games/test-game" },
+  ])("in $from of a workspace, with the lock file in $lockIn, says to list $game", async (each) => {
+    const { from, lockIn, game } = each;
     await fs.writeFile(path.join(tmpDir, "pnpm-workspace.yaml"), 'packages: ["apps/*"]\n');
-    await fs.writeFile(path.join(tmpDir, "pnpm-lock.yaml"), "");
     await fs.mkdir(path.join(tmpDir, from), { recursive: true });
+    await fs.writeFile(path.join(tmpDir, lockIn, "pnpm-lock.yaml"), "");
     process.chdir(from);
-    const lock = path.join(await fs.realpath(tmpDir), "pnpm-lock.yaml");
+    const lock = path.join(await fs.realpath(tmpDir), lockIn, "pnpm-lock.yaml");
 
     const steps = await nextSteps();
 
