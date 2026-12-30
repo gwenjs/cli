@@ -163,6 +163,26 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(vi.mocked(runInstall).mock.calls).toEqual([[[], { dev: false }]]);
   });
 
+  it.each([
+    { lock: "yarn.lock", more: {}, names: ["@me/pad@~1.2.0"] },
+    { lock: "yarn.lock", more: { devDependencies: { "@me/pad": "~1.2.0" } }, names: [] },
+    { lock: "bun.lock", more: {}, names: [] },
+  ])(
+    "$lock: names $names for a package of the peerDependencies ($more)",
+    async ({ lock, more, names }) => {
+      await gameWithKit(undefined);
+      const peerDependencies = { "@me/pad": "~1.2.0" };
+      const manifest = { dependencies: { "@me/kit": "1.0.0" }, peerDependencies, ...more };
+      await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+      await fs.writeFile(path.join(game, lock), "");
+      vi.mocked(runInstall).mockImplementation(() => pad("1.2.3"));
+
+      expect(await add()).toBe("exit 0");
+
+      expect(vi.mocked(runInstall).mock.calls).toEqual([[names, { dev: false }]]);
+    },
+  );
+
   it("stops when the kit keeps its own copy, and names the two", async () => {
     await gameWithKit("1.5.0");
     await pad("1.5.0");

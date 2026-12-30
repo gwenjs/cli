@@ -63,6 +63,8 @@ export interface RunInstallOptions {
 async function installFlags(pm: PackageManager, cwd: string): Promise<string[]> {
   // In a CI, `pnpm install` refuses a package that its lock file does not have. `pnpm add` takes it.
   if (pm === "pnpm") return ["--no-frozen-lockfile"];
+  // In a game of a workspace, npm leaves out what the root lists.
+  if (pm === "npm") return ["--include-workspace-root"];
   if (pm !== "yarn") return [];
   // yarn 1 does not see that a folder of `node_modules` is gone. A later yarn does, and refuses the flag.
   const { stdout } = await execa("yarn", ["--version"], { cwd });

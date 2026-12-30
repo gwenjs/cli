@@ -30,9 +30,12 @@ vi.mock("../../src/utils/module-registry.js", () => ({
   ]),
 }));
 
-vi.mock("../../src/utils/package-manager.js", async () => {
+vi.mock("../../src/utils/package-manager.js", async (load) => {
   const { fakeInstall } = await import("../fake-install.js");
-  return { runInstall: vi.fn((names: string[]) => fakeInstall(names)) };
+  return {
+    ...(await load<typeof import("../../src/utils/package-manager.js")>()),
+    runInstall: vi.fn((names: string[]) => fakeInstall(names)),
+  };
 });
 
 vi.mock("../../src/utils/config-writer.js", () => ({
