@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertNoLinkOut, serveNpmPackage, type NpmRegistry } from "../npm-registry.js";
+import { assertNoLinkOut, serveNpmPackage, writeYarn4, type NpmRegistry } from "../npm-registry.js";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
@@ -38,6 +38,7 @@ beforeEach(async () => {
     npm_config_cache: "npm",
     npm_config_store_dir: "pnpm",
     YARN_CACHE_FOLDER: "yarn",
+    YARN_GLOBAL_FOLDER: "yarn4",
     BUN_INSTALL_CACHE_DIR: "bun",
   };
   for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
@@ -59,14 +60,16 @@ const read = (...file: string[]) => fs.readFile(path.join(...file), "utf8");
 /** A workspace that `manager` installed, with the lock file at its root. */
 async function start(manager: string, bunfig = "") {
   await fs.mkdir(game, { recursive: true });
-  const root = { name: "root", private: true, workspaces: ["games/*"] };
+  const dependencies = { "@me/base": "1.0.0" };
+  const root = { name: "root", private: true, workspaces: ["games/*"], dependencies };
   await fs.writeFile(path.join(top, "package.json"), JSON.stringify(root));
-  await fs.writeFile(path.join(top, ".npmrc"), `@me:registry=${npm.url}\n`);
+  for (const dir of [top, game]) {
+    await fs.writeFile(path.join(dir, ".npmrc"), `@me:registry=${npm.url}\n`);
+  }
   await fs.writeFile(path.join(top, "bunfig.toml"), bunfig);
   if (manager === "pnpm") {
     await fs.writeFile(path.join(top, "pnpm-workspace.yaml"), 'packages: ["games/*"]\n');
   }
-  const dependencies = { "@me/base": "1.0.0" };
   const one = { name: "one", version: "1.0.0", type: "module", dependencies };
   await fs.writeFile(path.join(game, "package.json"), JSON.stringify(one));
   await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
@@ -105,5 +108,45 @@ describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
     expect(await read(top, "package.json")).toBe(root);
     expect(await read(game, "gwen.config.ts")).toContain("pad()");
     expect(code).toBe(0);
+  });
+
+  describe("that does not list the game", () => {
+    beforeEach(() => {
+      game = path.join(top, "other/one");
+    });
+
+    it.each([
+      { manager: "pnpm", after: ["pnpm-lock.yaml"] },
+      { manager: "yarn", after: ["yarn.lock", "other/one/yarn.lock"] },
+      { manager: "bun", after: ["bun.lock", "other/one/bun.lock"] },
+      { manager: "npm", after: ["package-lock.json", "other/one/package-lock.json"] },
+    ])("$manager installs in the game, and not in the root", async ({ manager, after }) => {
+      if (process.env["CI"] === undefined && spawnSync(manager, ["--version"]).error) return;
+      await start(manager);
+      const root = await read(top, "package.json");
+
+      const { code } = await runGwen(game, "add", "@me/pad");
+
+      expect((await locks()).toSorted()).toEqual(after.toSorted());
+      expect(await read(game, "node_modules/@me/pad/package.json")).toContain("1.0.0");
+      expect(await read(top, "package.json")).toBe(root);
+      expect(code).toBe(0);
+    });
+
+    it("yarn 4 refuses the game: the command says why, and changes nothing", async () => {
+      if (process.env["CI"] === undefined && spawnSync("yarn", ["--version"]).error) return;
+      vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", "false");
+      await writeYarn4(top, npm.url);
+      await start("yarn");
+      const manifest = await read(game, "package.json");
+
+      const { code, out, error } = await runGwen(game, "add", "@me/pad");
+
+      expect(out + error).toContain("you forgot to list other/one in its workspace configuration");
+      expect(await locks()).toEqual(["yarn.lock"]);
+      expect(await read(game, "package.json")).toBe(manifest);
+      expect(await read(game, "gwen.config.ts")).toBe(CONFIG);
+      expect(code).toBe(1);
+    });
   });
 });
