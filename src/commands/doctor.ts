@@ -113,7 +113,8 @@ export const CHECKS: HealthCheck[] = [
       const { app, config, error } = await project;
       const { problems, commands } = await checkPackages(await project, process.cwd());
       if (problems.length > 0) {
-        const lines = [...problems, "To repair, run:", ...commands.map((each) => `  ${each}`)];
+        const repair = commands.length > 0 ? ["To repair, run:"] : [];
+        const lines = [...problems, ...repair, ...commands.map((each) => `  ${each}`)];
         return { ok: false, message: lines.join("\n    ") };
       }
       if (config === undefined) return { ok: false, message: NOT_LOADED };

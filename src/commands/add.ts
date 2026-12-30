@@ -40,6 +40,7 @@ import { isGwenModuleCall } from "@gwenjs/kit/module";
 import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
+import { isReady, issuesAbove, withKits } from "../core/apart-game.js";
 import { loadProjectModules } from "../core/app-context.js";
 import {
   bringersOf,
@@ -199,9 +200,10 @@ interface Packages {
 
 /** Runs the package manager. Gives its error, when it has one. */
 async function tryInstall(
-  { names, peers = new Map(), listed = [] }: Packages,
+  { names: asked, peers = new Map(), listed = [] }: Packages,
   dev: boolean,
 ): Promise<string | undefined> {
+  const { names, notes } = await withKits({ names: asked, peers, listed }, process.cwd());
   const ofFolders = [...peers].map(([cwd, each]) => ({ cwd, specs: [...each.values()] }));
   const added = [...names, ...ofFolders.flatMap(({ specs }) => specs)];
   let what = added.length === 0 ? "what the game lists" : added.join(", ");
@@ -225,6 +227,7 @@ async function tryInstall(
   } catch (error: unknown) {
     return `Failed to install ${what}: ${parseError(error)}`;
   }
+  for (const note of notes) logger.info(`${note}.`);
   await warnOfChanges(before, added);
   return undefined;
 }
@@ -385,7 +388,7 @@ async function loadModules(request: AddRequest) {
   const { module } = request;
   let game = await loadProjectModules(process.cwd());
   let state = UNCHANGED;
-  const issues = packagesOf(game.error);
+  const issues = [...packagesOf(game.error), ...(await issuesAbove(module, process.cwd()))];
   const issue = issues.find((each) => each.package === module);
   if (issue && (await peerFolder(module, issue.problem.kind, process.cwd()))) {
     await installNeeded([issue], request, UNCHANGED);
@@ -536,12 +539,12 @@ export const addCommand = defineCommand({
       assumeYes,
     );
 
-    const isInstalled = isListed(moduleName) && (await isOnDisk(moduleName));
+    const isInstalled = isListed(moduleName) && (await isReady(moduleName, process.cwd()));
     const names = isInstalled ? providers : [moduleName, ...providers];
     if (names.length > 0) await installModules(names, request);
     for (const name of names) {
-      if (await isOnDisk(name)) continue;
-      stop(`node_modules has no "${name}" after the install. ${UNCHANGED}`);
+      if (await isReady(name, process.cwd())) continue;
+      stop(`node_modules has no "${name}" for the game after the install. ${UNCHANGED}`);
     }
     const complete = await completeModules([moduleName, ...providers], request);
     const { left, slots, installed } = await addSlots(complete, request, installSlots);

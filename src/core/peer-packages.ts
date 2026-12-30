@@ -4,7 +4,12 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { gameFolders, type PackageIssue } from "@gwenjs/app/resolve";
 import { readPackageJSON } from "pkg-types";
-import { detectPackageManager, findLock, installsPeers } from "../utils/package-manager.js";
+import {
+  detectPackageManager,
+  findLock,
+  installsPeers,
+  isApart,
+} from "../utils/package-manager.js";
 
 const FIELDS = [
   "dependencies",
@@ -43,6 +48,13 @@ export async function listingsOf(name: string, dir: string): Promise<Listing[]> 
   return listings;
 }
 
+/** The game lists it in its `peerDependencies` only, and its package manager does not install it. */
+export async function isLeftOut({ fields, isOptional }: Listing, dir: string): Promise<boolean> {
+  if (fields.some((field) => field !== "peerDependencies")) return false;
+  const manager = detectPackageManager(dir);
+  return manager === "pnpm" ? !(await installsPeers(dir)) : manager === "yarn" || isOptional;
+}
+
 /** What to install with `-D`, by folder, then by name. */
 export type PeerSpecs = Map<string, Map<string, string>>;
 
@@ -58,7 +70,10 @@ export async function peerFolder(
   kind: PackageIssue["problem"]["kind"],
   dir: string,
 ): Promise<string | undefined> {
-  const listings = await listingsOf(name, dir);
+  const all = await listingsOf(name, dir);
+  // An install in a game apart does not read what the root lists.
+  const isAlone = all.some(({ isOwn }) => isOwn) && (await isApart(dir));
+  const listings = isAlone ? all.filter(({ isOwn }) => isOwn) : all;
   const fields = listings.flatMap((each) => each.fields);
   if (!listings.some(isPeerOf) || isInstalled(fields)) return undefined;
   const manager = detectPackageManager(dir);

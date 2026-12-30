@@ -9,7 +9,8 @@ import {
 import { moduleValueName } from "@gwenjs/kit/module";
 import { readPackageJSON } from "pkg-types";
 import { readConfiguredModules } from "../utils/config-writer.js";
-import { detectPackageManager, installCommand } from "../utils/package-manager.js";
+import { detectPackageManager, installCommand, isApart } from "../utils/package-manager.js";
+import { withKits } from "./apart-game.js";
 import type { LoadedProject } from "./app-context.js";
 import { packageDir } from "./brought-module.js";
 import {
@@ -67,11 +68,14 @@ export async function checkPackages(
   const specs = new Map<string, string>();
   const peers: PeerSpecs = new Map();
   let isListed = false;
+  const isAlone = await isApart(dir);
   for (const issue of issues.values()) {
     const others = await othersAsking(issue, asking, dir);
     const problem = `${describeIssue(issue, await isThere(issue, dir))}${replaces(issue, dir)}${others}`;
     const spec = await fixOf(issue, dir);
-    const listings = await listingsOf(issue.package, dir);
+    // An install in a game apart does not read what a folder above lists.
+    const all = await listingsOf(issue.package, dir);
+    const listings = isAlone ? all.filter(({ isOwn }) => isOwn) : all;
     const files = isAbsent(issue) ? [] : toEdit(listings, dir);
     const version = spec.slice(issue.package.length + 1);
     const edit = `. Write version "${version}" of ${issue.package} in ${files.join(" and in ")} first`;
@@ -80,12 +84,18 @@ export async function checkPackages(
     if (files.length === 0 && (await addPeer(peers, { name: issue.package, kind, spec }, dir))) {
       continue;
     }
-    if (files.length > 0 || kind === "not-installed") isListed = true;
-    else specs.set(issue.package, spec);
+    if (files.length === 0 && kind !== "not-installed") specs.set(issue.package, spec);
+    // Else `withKits` names it.
+    else if (listings.length > 0) isListed = true;
   }
+  const repaired = [...issues.values()].map((issue) => issue.package);
+  const blind = config === undefined || error !== undefined ? asking : [];
+  const install = { names: [...specs.values()], peers, listed: repaired, blind };
+  const { names: added, notes } = await withKits(install, dir, asking);
+  problems.push(...notes);
   // One command for all: npm refuses to install a package while another one is out of range.
   const commands: string[] = [];
-  if (specs.size > 0) commands.push(await installCommand([...specs.values()], { cwd: dir }));
+  if (added.length > 0) commands.push(await installCommand(added, { cwd: dir }));
   for (const [cwd, ofFolder] of peers) {
     commands.push(await installCommand([...ofFolder.values()], { cwd, dev: true, from: dir }));
   }
