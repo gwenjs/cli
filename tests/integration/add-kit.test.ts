@@ -203,25 +203,28 @@ for (const manager of MANAGERS) {
         expect(code).toBe(0);
       });
 
-      it.each(["@me/pad", KIT])(
-        "only the peerDependencies list it: %s installs it",
-        async (adds) => {
-          await start(manager, { [KIT]: "1.0.0", "@me/pad": "~1.0.0" });
-          const peers = {
-            dependencies: { "@me/base": "1.0.0", [KIT]: "1.0.0" },
-            peerDependencies: { "@me/pad": "~1.0.0" },
-          };
-          const manifest = JSON.stringify({ type: "module", private: true, ...peers });
-          await fs.writeFile(path.join(game, "package.json"), manifest);
-          await fs.rm(path.join(game, "node_modules/@me/pad"), { recursive: true });
+      const pad = { "@me/pad": "~1.0.0" };
+      it.each([
+        { adds: "@me/pad", where: "only the peerDependencies list it", more: {} },
+        { adds: KIT, where: "only the peerDependencies list it", more: {} },
+        { adds: KIT, where: "the devDependencies list it too", more: { devDependencies: pad } },
+      ])("$where: $adds installs it", async ({ adds, more }) => {
+        await start(manager, { [KIT]: "1.0.0", ...pad });
+        const dependencies = { "@me/base": "1.0.0", [KIT]: "1.0.0" };
+        const own = { type: "module", private: true, dependencies, peerDependencies: pad, ...more };
+        await fs.writeFile(path.join(game, "package.json"), JSON.stringify(own));
+        await fs.rm(path.join(game, "node_modules/@me/pad"), { recursive: true });
 
-          const { code } = await add(adds);
+        const { code } = await add(adds);
 
-          expect(await versionOf("@me/pad")).toBe("1.0.0");
-          expect(JSON.parse(await read("package.json"))).toMatchObject(peers);
-          expect(code).toBe(0);
-        },
-      );
+        expect(await versionOf("@me/pad")).toBe("1.0.0");
+        // yarn does not install the packages that only the peerDependencies list.
+        const isAdded = manager === "yarn" && !("devDependencies" in more);
+        expect(JSON.parse(await read("package.json"))).toEqual(
+          isAdded ? { ...own, dependencies: { ...dependencies, ...pad } } : own,
+        );
+        expect(code).toBe(0);
+      });
 
       it("a listed package has a broken package.json: adds the kit", async () => {
         await start(manager, { "@me/schema": "1.0.0" });

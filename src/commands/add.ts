@@ -158,13 +158,15 @@ async function install(names: string[], dev: boolean, state = UNCHANGED): Promis
   if (failure !== undefined) stop(`${failure}\n${state}`);
 }
 
-/**
- * Installs the modules. To name one that the game lists would change how the game lists it. When npm
- * refuses one for a version of the game, that version changes too.
- */
+/** Installs the modules. When npm refuses one for a version of the game, that version changes too. */
 async function installModules(names: string[], request: AddRequest): Promise<void> {
   const listed = readListedPackages(process.cwd());
-  const added = names.filter((name) => !listed.has(name));
+  const peers = await peersToName();
+  const added = names.flatMap((name) => {
+    const own = listed.get(name);
+    if (own === undefined) return name;
+    return peers.has(name) ? `${name}@${own}` : [];
+  });
   const failure = await tryInstall(added, request.dev);
   if (failure === undefined) return;
   const asked = detectPackageManager() === "npm" ? names : [];
@@ -201,23 +203,33 @@ async function completeModules(modules: string[], request: AddRequest): Promise<
       stop(`${state} These packages still do not go together:\n${describe(needed)}`);
     }
     await acceptChanges(clashing, request, state);
-    await install(specs(needed), request.dev, state);
+    const peers = await peersToName();
+    const named = needed.filter(
+      (issue) => issue.problem.kind !== "not-installed" || peers.has(issue.package),
+    );
+    await install(specs(named), request.dev, state);
     for (const issue of needed) tried.add(toInstall(issue));
     for (const issue of needed) installed.add(issue.package);
   }
 }
 
-/**
- * What to install, once for each package: when two modules disagree, the next check says it. An
- * install takes what the game lists too. To name it would change how the game lists it.
- */
+/** What to install, once for each package: when two modules disagree, the next check says it. */
 const specs = (issues: readonly PackageIssue[]) => [
-  ...new Map(
-    issues
-      .filter(({ problem }) => problem.kind !== "not-installed")
-      .map((issue) => [issue.package, toInstall(issue)]),
-  ).values(),
+  ...new Map(issues.map((issue) => [issue.package, toInstall(issue)])).values(),
 ];
+
+/**
+ * An install takes what the game lists. To name such a package would change how the game lists it. But
+ * yarn does not install the `peerDependencies` of the game: these are named, in the range of the game.
+ * Not when another field lists them too: a recent yarn refuses the name, and installs them without it.
+ */
+async function peersToName(): Promise<ReadonlySet<string>> {
+  if (detectPackageManager() !== "yarn") return new Set();
+  const game = await readPackageJSON(process.cwd());
+  const installed = { ...game.dependencies, ...game.devDependencies, ...game.optionalDependencies };
+  return new Set(Object.keys(game.peerDependencies ?? {}).filter((name) => !(name in installed)));
+}
+
 const describe = (issues: readonly PackageIssue[]) =>
   issues.map((issue) => `  ${describeIssue(issue)}`).join("\n");
 
