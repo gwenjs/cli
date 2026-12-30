@@ -7,85 +7,16 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { runCommand } from "citty";
-import { consola } from "consola";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addCommand } from "../../src/commands/add.js";
-import { logger } from "../../src/utils/logger.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runInstall } from "../../src/utils/package-manager.js";
 import { writePackage } from "../npm-registry.js";
+import { add, answer, CONFIG, config, game, install, installs, said } from "../optional-game.js";
 import { KIT, optionalPackages } from "../optional-kits.js";
-import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 
 vi.mock("../../src/utils/package-manager.js", async (load) => ({
   ...(await load<typeof import("../../src/utils/package-manager.js")>()),
   runInstall: vi.fn(),
 }));
-
-const GENERATED = fileURLToPath(new URL("../.generated/add", import.meta.url));
-const CONFIG = "export default { modules: [] };\n";
-
-let game: string;
-let registry: string;
-let said: string;
-
-/** Writes the packages of `names`, and lists them. */
-async function install(names: string[]): Promise<void> {
-  const file = path.join(game, "package.json");
-  const manifest = JSON.parse(await fs.readFile(file, "utf8"));
-  for (const spec of names) {
-    const name = spec.replace(/(?<!^)@.*$/, "");
-    const found = optionalPackages.find((each) => each.name === name);
-    if (found === undefined) throw new Error(`no ${name}`);
-    await writePackage(path.join(game, "node_modules", name), found);
-    manifest.dependencies[name] = "^1.0.0";
-  }
-  await fs.writeFile(file, JSON.stringify(manifest));
-}
-
-beforeEach(async () => {
-  await fs.mkdir(GENERATED, { recursive: true });
-  game = await fs.mkdtemp(path.join(GENERATED, "add-optional-"));
-  await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
-  await fs.writeFile(path.join(game, "package.json"), '{ "type": "module", "dependencies": {} }');
-  registry = await useRegistry({ modules: [] });
-  said = "";
-  for (const level of ["info", "warn", "error", "success"] as const) {
-    vi.spyOn(logger, level).mockImplementation((...parts: unknown[]) => {
-      said += `${parts.join(" ")}\n`;
-    });
-  }
-  vi.mocked(runInstall).mockImplementation(install);
-  vi.spyOn(process, "cwd").mockReturnValue(game);
-  vi.spyOn(process, "exit").mockImplementation((code) => {
-    throw new Error(`exit ${String(code)}`);
-  });
-  Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
-});
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  vi.mocked(runInstall).mockReset();
-  Reflect.deleteProperty(process.stdin, "isTTY");
-  await releaseRegistry(registry);
-  await fs.rm(game, { recursive: true, force: true });
-});
-
-/** Runs `gwen add` to its end, and gives how it ends. */
-async function add(module = KIT, ...more: string[]): Promise<string> {
-  const end: unknown = await runCommand(addCommand, { rawArgs: [module, ...more] }).catch(
-    (error: unknown) => error,
-  );
-  return end instanceof Error ? end.message : "no exit";
-}
-const answer = (...values: string[][]) => {
-  const prompt = vi.spyOn(consola, "prompt");
-  for (const value of values) prompt.mockResolvedValueOnce(value);
-  return prompt;
-};
-const installs = () => vi.mocked(runInstall).mock.calls.map(([names]) => names);
-const config = () => fs.readFile(path.join(game, "gwen.config.ts"), "utf8");
 
 describe("gwen add of a kit with optional slots, at a terminal", () => {
   it("asks once, with every slot checked, and installs what is chosen", async () => {
@@ -479,108 +410,5 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
     expect(installs()).toHaveLength(3);
     expect(said).toContain("@me/camera is not installed");
     expect(await config()).toBe(CONFIG);
-  });
-
-  describe("that the config has already", () => {
-    const listing = (call: string, from = `${KIT}/module`) =>
-      `import platformer from "${from}";\nexport default { modules: [${call}] };\n`;
-    const start = async (text: string) => {
-      await fs.writeFile(path.join(game, "gwen.config.ts"), text);
-      await install([KIT, "@me/pad", "@me/camera"]);
-    };
-
-    it("asks only for what is missing", async () => {
-      await start(listing("platformer()"));
-      const prompt = answer(["sound"]);
-
-      expect(await add()).toBe("exit 0");
-
-      expect(prompt).toHaveBeenCalledTimes(1);
-      expect(prompt.mock.lastCall?.[1]).toMatchObject({ initial: ["sound"] });
-      expect(installs()).toEqual([["@me/sound@^1.0.0"]]);
-      expect(await config()).toBe(listing("platformer()"));
-    });
-
-    it.each([
-      { what: "what is missing", more: [], answers: [[]], left: "sound" },
-      { what: "what is on", more: ["--without", "camera"], answers: [], left: "camera" },
-    ])("leaves out $what: stops, and shows the options to write", async (row) => {
-      await start(listing("platformer()"));
-      answer(...row.answers);
-
-      expect(await add(KIT, ...row.more)).toBe("exit 1");
-
-      expect(said).toContain(
-        `The config has ${KIT} already. Leave out ${row.left} there, and run it again.`,
-      );
-      expect(said).toContain(`platformer({ modules: { ${row.left}: false } })`);
-      expect(await config()).toBe(listing("platformer()"));
-    });
-
-    it("no terminal and no option: stops for what is missing, and names it alone", async () => {
-      await start(listing("platformer()"));
-      Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
-
-      expect(await add()).toBe("exit 1");
-
-      expect(said).toContain("which ones to add:\n  sound (@me/sound)\n");
-      expect(installs()).toEqual([]);
-      expect(await config()).toBe(listing("platformer()"));
-    });
-
-    it("--without a slot that the config turns off: takes the others", async () => {
-      const text = listing("platformer({ modules: { camera: false } })");
-      await start(text);
-
-      expect(await add(KIT, "--without", "camera")).toBe("exit 0");
-
-      expect(installs()).toEqual([["@me/sound@^1.0.0"]]);
-      expect(await config()).toBe(text);
-    });
-
-    it("leaves out a kit in it: its slots stay as they are", async () => {
-      const text =
-        'import world from "@me/world/module";\nexport default { modules: [world()] };\n';
-      await start(text);
-      await install(["@me/world"]);
-
-      expect(await add("@me/world", "--without", "my-kit")).toBe("exit 1");
-
-      expect(installs()).toEqual([]);
-      expect(said).toContain('world({ modules: { "my-kit": false } })');
-    });
-
-    it("--without for a module that another kit brings: stops, and names that kit", async () => {
-      const text = 'import calm from "@me/calm/module";\nexport default { modules: [calm()] };\n';
-      await start(text);
-      await install(["@me/calm", "@me/sound"]);
-
-      expect(await add(KIT, "--without", "sound")).toBe("exit 1");
-
-      expect(said).toContain(`@me/calm brings ${KIT}: leave out its slots there.`);
-      expect(await config()).toBe(text);
-    });
-
-    it("from another file: does not list it twice", async () => {
-      await fs.writeFile(path.join(game, "kit.js"), `export { default } from "${KIT}/module";\n`);
-      await start(listing("platformer()", "./kit.js"));
-
-      expect(await add(KIT, "--yes")).toBe("exit 0");
-
-      expect(await config()).toBe(listing("platformer()", "./kit.js"));
-    });
-
-    it("a slot of a kit in it is missing: no word on an error of the config", async () => {
-      const text =
-        'import world from "@me/world/module";\nexport default { modules: [world()] };\n';
-      await start(text);
-      await install(["@me/world"]);
-
-      expect(await add("@me/world", "--yes")).toBe("exit 0");
-
-      expect(said).not.toContain("The config has an error");
-      expect(installs()).toEqual([["@me/sound@^1.0.0"]]);
-      expect(await config()).toBe(text);
-    });
   });
 });
