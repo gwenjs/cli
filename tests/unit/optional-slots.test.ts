@@ -85,6 +85,42 @@ describe("readSlots", () => {
     expect(moved?.at).not.toBe(camera?.at);
   });
 
+  it("a slot that is left out with its kit comes back by the other way: left out there, it is off", async () => {
+    await install("@me/diamond", KIT, "@me/diver", "@me/pad", "@me/camera", "@me/sound");
+    const left = named(await read("@me/diamond"), "a", "a.camera");
+    const ids = new Set(left.map(({ id }) => id));
+
+    const again = (await read("@me/diamond", left)).filter(({ id }) => ids.has(id));
+
+    expect(states(again)).toEqual({ a: "off", "b.kit.camera": "on" });
+    expect(states(await read("@me/diamond", again))).toMatchObject({ "b.kit.camera": "off" });
+    expect(optionsWithout(again)).toBe(
+      "{ modules: { a: false, b: { modules: { kit: { modules: { camera: false } } } } } }",
+    );
+  });
+
+  it("an install gives the kit another place: its slots keep their id, and the old place works", async () => {
+    await install("@me/two", "@me/right", KIT, "@me/pad", "@me/camera", "@me/sound");
+    const before = named(await read("@me/two"), "b.kit.camera");
+    expect(states(before)).toEqual({ "b.kit.camera": "on" });
+
+    await install("@me/two", "@me/right", "@me/left", KIT, "@me/pad", "@me/camera", "@me/sound");
+
+    const [after] = named(await read("@me/two", before), "a.kit.camera");
+    expect(after).toMatchObject({ id: before[0]?.id, state: "off" });
+  });
+
+  it("an install brings a kit that turns off a slot: it is off, at its place", async () => {
+    await install("@me/mixed", KIT, "@me/pad", "@me/camera", "@me/sound");
+    const before = named(await read("@me/mixed"), "a.camera");
+    expect(states(before)).toEqual({ "a.camera": "on" });
+
+    await install("@me/mixed", "@me/calm", KIT, "@me/pad", "@me/camera", "@me/sound");
+
+    const after = named(await read("@me/mixed"), "a.camera");
+    expect(after).toMatchObject([{ id: before[0]?.id, state: "off" }]);
+  });
+
   it("two kits with a slot of the same name: each slot has its id", async () => {
     await install("@me/pair", KIT, "@me/pad");
 
@@ -105,6 +141,18 @@ describe("readSlots", () => {
 
     expect(listedAt).toBe(1);
     expect(states(slots)).toEqual({ camera: "off", sound: "on" });
+  });
+
+  it("a kit of the config whose name is not the one of its package: gives its index", async () => {
+    await install(KIT, "@me/pad", "@me/sound");
+    const file = path.join(game, "node_modules", KIT, "module.js");
+    const code = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, code.replace(`name: "${KIT}"`, 'name: "platformer"'));
+    await config(
+      `import platformer from "${KIT}/module";\nexport default { modules: [platformer()] };\n`,
+    );
+
+    expect((await readSlots(KIT, game, [])).listedAt).toBe(0);
   });
 
   it("another kit misses the same package: gives what this kit asks for", async () => {
@@ -143,6 +191,27 @@ describe("readSlots", () => {
     await fs.writeFile(path.join(game, "node_modules/@me/base/module.js"), "export default {};");
 
     expect(await read("@me/base")).toEqual([]);
+  });
+
+  it("throws when the kit has an error that hides its slots", async () => {
+    await install(KIT, "@me/pad");
+    const file = path.join(game, "node_modules", KIT, "module.js");
+    const code = await fs.readFile(file, "utf8");
+    await fs.writeFile(
+      file,
+      code.replace(
+        "modules: () => (",
+        'modules: () => { throw new Error("no slots today"); }, x: () => (',
+      ),
+    );
+
+    await expect(read(KIT)).rejects.toThrow("no slots today");
+  });
+
+  it("throws when a slot brings the kit again", async () => {
+    await install("@me/ring", "@me/back");
+
+    await expect(read("@me/ring")).rejects.toThrow("@me/ring");
   });
 
   it("throws when the package is not there", async () => {
