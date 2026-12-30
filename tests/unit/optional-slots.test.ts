@@ -205,13 +205,46 @@ describe("readSlots", () => {
       ),
     );
 
-    await expect(read(KIT)).rejects.toThrow("no slots today");
+    await expect(read(KIT)).rejects.toThrow(
+      'expected `modules()` that gives its modules, received modules() of "@me/platformer" threw: no slots today',
+    );
   });
 
   it("throws when a slot brings the kit again", async () => {
     await install("@me/ring", "@me/back");
 
-    await expect(read("@me/ring")).rejects.toThrow("@me/ring");
+    await expect(read("@me/ring")).rejects.toThrow(
+      'expected modules that do not bring each other, received "@me/ring" brings "@me/back" brings "@me/ring"',
+    );
+  });
+
+  it("throws when modules of the config bring each other, as gwen then reads no kit", async () => {
+    await install("@me/ring", "@me/back", KIT, "@me/pad", "@me/camera", "@me/sound");
+    await config('import ring from "@me/ring/module";\nexport default { modules: [ring()] };\n');
+
+    await expect(read(KIT)).rejects.toThrow("expected modules that do not bring each other");
+  });
+
+  it("a kit that refuses its options: gives its slots", async () => {
+    await install(KIT, "@me/pad", "@me/camera", "@me/sound");
+    const file = path.join(game, "node_modules", KIT, "module.js");
+    const code = await fs.readFile(file, "utf8");
+    const validate = 'validate: () => [{ path: "", expected: "a level" }]';
+    await fs.writeFile(file, code.replace("setup() {}", `${validate}, setup() {}`));
+
+    expect(states(await read(KIT))).toEqual({ camera: "on", sound: "on" });
+  });
+
+  it("a kit with no slot, and a module in it that needs an option: has no slot", async () => {
+    await install("@me/lens", "@me/camera");
+    for (const name of ["@me/lens", "@me/camera"]) {
+      const file = path.join(game, "node_modules", name, "module.js");
+      const code = await fs.readFile(file, "utf8");
+      const validate = 'validate: () => [{ path: "level", expected: "a number" }]';
+      await fs.writeFile(file, code.replace("setup() {}", `${validate}, setup() {}`));
+    }
+
+    expect(await read("@me/lens")).toEqual([]);
   });
 
   it("throws when the package is not there", async () => {
