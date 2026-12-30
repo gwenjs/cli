@@ -29,9 +29,19 @@ jobs:
   # The job installs them from the stack tarballs of the latest green gwen run, through the
   # throw-away registry of gwenjs/gwen scripts/stack, then runs the gates inside that install.
   stack:
-    name: Stack (lint, format, build, typecheck, test)
+    name: Stack (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # One part would be too near the limit. The first one takes each test file that the second one
+    # does not name: tests/repo-shape.test.ts checks it.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: lint, format, build, typecheck, test
+            tests: --exclude 'tests/integration/add-*.test.ts'
+          - part: test of gwen add
+            tests: tests/integration/add-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -68,6 +78,8 @@ jobs:
           run-id: ${{ steps.stack-run.outputs.run-id }}
           github-token: ${{ github.token }}
       - name: Install the stack, then lint, format, build, typecheck, test
+        env:
+          TESTS: ${{ matrix.tests }}
         run: |
           # @gwenjs/input is published into the throw-away registry and added here, not listed in
           # package.json: the reusable conformance job below has no way to publish a satellite, and
@@ -80,7 +92,7 @@ jobs:
             --cmd "pnpm add -D @gwenjs/input" \
             --cmd "pnpm exec playwright install --with-deps chromium" \
             --cmd "pnpm lint" --cmd "pnpm format:check" --cmd "pnpm build" \
-            --cmd "pnpm typecheck" --cmd "pnpm test"
+            --cmd "pnpm typecheck" --cmd "pnpm test $TESTS"
 
   # Surface checks only (exports, snapshot, publint, attw, README, license, lockfile drift): the
   # cli is a package, not a plugin. The stack job above still runs lint, format, typecheck and the
