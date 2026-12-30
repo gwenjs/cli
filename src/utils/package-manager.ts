@@ -59,6 +59,16 @@ export interface RunInstallOptions {
   cwd?: string;
 }
 
+/** What a plain install needs to give each package that the game lists. */
+async function installFlags(pm: PackageManager, cwd: string): Promise<string[]> {
+  // In a CI, `pnpm install` refuses a package that its lock file does not have. `pnpm add` takes it.
+  if (pm === "pnpm") return ["--no-frozen-lockfile"];
+  if (pm !== "yarn") return [];
+  // yarn 1 does not see that a folder of `node_modules` is gone. A later yarn does, and refuses the flag.
+  const { stdout } = await execa("yarn", ["--version"], { cwd });
+  return stdout.startsWith("1.") ? ["--check-files"] : [];
+}
+
 /**
  * Runs an install command for the detected package manager.
  *
@@ -68,7 +78,7 @@ export interface RunInstallOptions {
  * - yarn: `yarn add [--dev] <packages>`
  * - bun:  `bun add [--dev] <packages>`
  *
- * With no package: `<manager> install`, which takes what the game lists.
+ * With no package: `<manager> install`, with the flag that makes it take all that the game lists.
  *
  * @param packages - List of package names to install.
  * @param options  - Optional install flags and cwd override.
@@ -94,9 +104,10 @@ export async function runInstall(
     bun: "add",
   };
 
-  // In a CI, `pnpm install` refuses a package that its lock file does not have. `pnpm add` takes it.
-  const install = pm === "pnpm" ? ["install", "--no-frozen-lockfile"] : ["install"];
-  const args = packages.length === 0 ? install : [addSubCommand[pm], ...packages];
+  const args =
+    packages.length === 0
+      ? ["install", ...(await installFlags(pm, cwd))]
+      : [addSubCommand[pm], ...packages];
   if (dev && packages.length > 0) args.push(devFlag[pm]);
 
   await execa(pm, args, { cwd, stdio: "inherit" });

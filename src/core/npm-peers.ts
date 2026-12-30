@@ -18,6 +18,7 @@ interface Manifest {
 /** The text names a copy: a path, an address or a tag, but `latest`. */
 export const namesCopy = (listed: string) =>
   !/^(npm|catalog):|^latest$/.test(listed) && /[:/]|^(?![vx](\d|\b))[a-z]/i.test(listed);
+const isTag = (listed: string) => namesCopy(listed) && !/[:/]/.test(listed);
 
 /** The packages that the game lists and that make npm refuse `spec`. Empty for another cause. */
 export async function npmRefusals(spec: string, projectDir: string, seen = new Set<string>()) {
@@ -51,6 +52,7 @@ export async function npmRefusals(spec: string, projectDir: string, seen = new S
       issues.push(...(await npmRefusals(peer, projectDir, seen)));
       continue;
     }
+    if (isTag(own)) continue; // npm changes the version of a tag, and does not refuse.
     // One version is in both ranges: npm can take it. Its own error says when it does not.
     const [mine, theirs] = [await versions(`${name}@${own}`), await versions(peer)];
     if (mine.some((version) => theirs.includes(version))) continue;
