@@ -74,6 +74,18 @@ describe("gwen add says registered only when the config has the module", () => {
 
   it.each([
     {
+      how: "the config drops the kit that it calls",
+      text: `${IMPORT}export default { modules: [platformer()].filter(() => false) };\n`,
+    },
+    {
+      how: "the config takes the kit out of its constant",
+      text: `${IMPORT}import base from "@me/base/module";\nconst modules = [platformer(), base()];\nmodules.shift();\nexport default { modules };\n`,
+    },
+    {
+      how: "the config drops what is written",
+      text: "export default { modules: [].filter(() => false) };\n",
+    },
+    {
       how: "the config calls the kit in a case that is not this one",
       text: `${IMPORT}const isDev = false;\nexport default { modules: isDev ? [platformer()] : [] };\n`,
     },
@@ -82,6 +94,7 @@ describe("gwen add says registered only when the config has the module", () => {
       text: `${IMPORT}export const later = [platformer()];\nexport default { modules: [] };\n`,
     },
   ])("$how: stops, shows the lines, and the config does not change", async ({ text }) => {
+    await install(["@me/base"]);
     await start(text);
 
     expect(await add(KIT, "--yes")).toBe("exit 1");
@@ -90,6 +103,123 @@ describe("gwen add says registered only when the config has the module", () => {
     expect(said).toContain(`Failed to register ${KIT} in config`);
     expect(said).toContain("  modules: [platformer(), …]");
     expect(await config()).toBe(text);
+  });
+
+  describe("and the write breaks the config", () => {
+    const EMPTY = "export default { modules: [] };\n";
+    /** The kit is there, with this code after its own. */
+    const withKit = async (change: (code: string) => string) => {
+      await install([KIT, "@me/pad", "@me/camera", "@me/sound"]);
+      const file = path.join(game, "node_modules", KIT, "module.js");
+      await fs.writeFile(file, change(await fs.readFile(file, "utf8")));
+    };
+    const asFunction = (body: string) => (code: string) =>
+      `${code.replace("export default", "const own =")}\nexport default (options) => { ${body} };\n`;
+
+    it("the call of the kit throws: stops, says why, and the config does not change", async () => {
+      await withKit(asFunction('if (!options) throw new Error("no level"); return own(options);'));
+      await start(EMPTY);
+
+      expect(await add(KIT, "--yes")).toBe("exit 1");
+
+      expect(said).not.toContain("registered.");
+      expect(said).toContain("The config does not load with it: ");
+      expect(said).toContain("no level");
+      expect(said).toContain("  modules: [platformer(), …]");
+      expect(await config()).toBe(EMPTY);
+    });
+
+    it("the config had an error before: writes the kit, as the error is not of the kit", async () => {
+      await withKit((code) => code);
+      await start(`${EMPTY}throw new Error("boom");\n`);
+
+      expect(await add(KIT, "--yes")).toBe("exit 0");
+
+      expect(said).toContain("boom");
+      expect(said).toContain(
+        "written in the config, which does not load: the game is not checked.",
+      );
+      expect(said).not.toContain("registered.");
+      expect(await config()).toContain("platformer(),");
+    });
+
+    /** The module of the kit has another name than its package. */
+    const named = (code: string) => code.replace(`name: "${KIT}"`, 'name: "level"');
+
+    it.each([
+      { list: "[]", in: "its list" },
+      { list: "[].filter(Boolean)", in: "a list that can change" },
+    ])(
+      "the kit gives a function that calls its module: writes it in $in, once",
+      async ({ list }) => {
+        await withKit((code) => asFunction("return own(options);")(named(code)));
+        await start(`export default { modules: ${list} };\n`);
+
+        expect(await add(KIT, "--yes")).toBe("exit 0");
+        const written = await config();
+        expect(await listed()).toEqual(["level"]);
+        expect(await add(KIT, "--yes")).toBe("exit 0");
+
+        expect(await config()).toBe(written);
+      },
+    );
+
+    it.each([
+      { how: "types in its exports", exports: { import: { default: "./module.js" } } },
+      { how: "the exports of Node alone", exports: { node: "./module.js" } },
+    ])("the kit has $how: writes it, once", async ({ exports }) => {
+      await withKit(named);
+      const file = path.join(game, "node_modules", KIT, "package.json");
+      const manifest = JSON.parse(await fs.readFile(file, "utf8"));
+      await fs.writeFile(file, JSON.stringify({ ...manifest, exports: { "./module": exports } }));
+      await start("export default { modules: [].filter(Boolean) };\n");
+
+      expect(await add(KIT, "--yes")).toBe("exit 0");
+      const written = await config();
+      expect(await listed()).toEqual(["level"]);
+      expect(await add(KIT, "--yes")).toBe("exit 0");
+
+      expect(await config()).toBe(written);
+    });
+
+    it("that function needs options, and has the name of the kit: finds it in a list that can change", async () => {
+      await withKit(asFunction("return own(options.level);"));
+      const text = `${IMPORT}export default { modules: [platformer({ level: {} })].filter(Boolean) };\n`;
+      await start(text);
+
+      expect(await add(KIT, "--yes")).toBe("exit 0");
+
+      expect(await config()).toBe(text);
+    });
+
+    it("that function needs options, and the code empties the list: stops", async () => {
+      await withKit(asFunction("return own(options.level);"));
+      const text = `${IMPORT}const modules = [platformer({ level: {} })];\nmodules.length = 0;\nexport default { modules };\n`;
+      await start(text);
+
+      expect(await add(KIT, "--yes")).toBe("exit 1");
+
+      expect(await config()).toBe(text);
+    });
+
+    it.each([
+      { how: "in its list", list: "platformer({ level: {} })]", code: 0 },
+      { how: "after a list that is empty", list: "...[], platformer({ level: {} })]", code: 0 },
+      {
+        how: "and drops it",
+        list: "platformer({ level: {} }), base()].filter((each) => each.module.meta.name !== 'level')",
+        code: 1,
+      },
+    ])("that function needs options, and the config calls it $how: exit $code", async (row) => {
+      await install(["@me/base"]);
+      await withKit((code) => asFunction("return own(options.level);")(named(code)));
+      const text = `${IMPORT}import base from "@me/base/module";\nexport default { modules: [${row.list} };\n`;
+      await start(text);
+
+      expect(await add(KIT, "--yes")).toBe(`exit ${row.code}`);
+
+      expect(await config()).toBe(text);
+    });
   });
 
   describe("and a provider", () => {
@@ -125,6 +255,26 @@ describe("gwen add says registered only when the config has the module", () => {
 
       expect(await listed()).toEqual([KIT, "@me/base"]);
       expect(await config()).toContain("modules: [platformer(), ...kits]");
+    });
+
+    it("the config drops it alone: stops, and the lines have both, as nothing stays written", async () => {
+      const text = `export default { modules: [].filter((each) => each.module.meta.name === "${KIT}") };\n`;
+
+      expect(await addWithProvider(text)).toBe("exit 1");
+
+      expect(said).toContain("The code of the config removes @me/base\n");
+      expect(said).toContain("  modules: [base(), platformer(), …]");
+      expect(await config()).toBe(text);
+    });
+
+    it("the config drops it: stops, names it alone, and the config does not change", async () => {
+      const text = `${IMPORT}export default { modules: [platformer()].filter((each) => each.module.meta.name === "${KIT}") };\n`;
+
+      expect(await addWithProvider(text)).toBe("exit 1");
+
+      expect(said).toContain("Failed to register @me/base in config");
+      expect(said).toContain("  modules: [base(), …]");
+      expect(await config()).toBe(text);
     });
   });
 });

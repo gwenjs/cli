@@ -7,6 +7,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { writePackage } from "./npm-registry.js";
 
+const API = import.meta.resolve("@gwenjs/kit/module");
+
+/** The code of a module that does nothing. By its address: the game can be out of the cli. */
+export const moduleCode = (name: string) =>
+  `import { defineGwenModule } from "${API}";\nexport default defineGwenModule({ meta: { name: "${name}" }, setup() {} });\n`;
+
 /** The packages it can install, by name. A package that is not here has the version 1.0.0. */
 export type Published = Record<string, { version: string; manifest?: Record<string, unknown> }>;
 
@@ -23,8 +29,8 @@ export async function fakeInstall(specs: string[], published: Published = {}): P
     await writePackage(path.join(process.cwd(), "node_modules", name), {
       name,
       version,
-      manifest: { exports: { "./module": "./module.js" }, ...more },
-      files: {},
+      manifest: { type: "module", exports: { "./module": "./module.js" }, ...more },
+      files: { "module.js": moduleCode(name) },
     });
     dependencies[name] = `^${version}`;
   }

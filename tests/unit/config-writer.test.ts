@@ -4,7 +4,7 @@
  * Tests the actual file-writing logic — no mocks on config-writer itself.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -132,6 +132,39 @@ describe("appendModuleToConfig", () => {
     await expect(appendModuleToConfig("@gwenjs/audio", { configPath })).rejects.toThrow(
       "[GWEN:ConfigWriter]",
     );
+  });
+
+  it("has nothing to add: writes no file", async () => {
+    const configPath = path.join(tmpDir, "gwen.config.ts");
+
+    await appendModuleToConfig([], { configPath });
+
+    await expect(fs.stat(configPath)).rejects.toThrow("ENOENT");
+  });
+
+  it.each([
+    { how: "puts the old text back", text: "export default { modules: [] };\n", writes: 2 },
+    { how: "writes nothing", text: 'export default { modules: ["@me/kit"] };\n', writes: 0 },
+  ])("the game is not right after it: $how, and gives the lines", async ({ text, writes }) => {
+    const configPath = path.join(tmpDir, "gwen.config.ts");
+    await fs.writeFile(configPath, text);
+    const rename = vi.spyOn(fs, "rename");
+    const seen: string[] = [];
+
+    const end = appendModuleToConfig("@me/kit", {
+      configPath,
+      verify: async () => {
+        seen.push(await fs.readFile(configPath, "utf8"));
+        throw new Error("no kit");
+      },
+    });
+
+    const lines = expect.stringContaining("  modules: [kit(), …]");
+    await expect(end).rejects.toMatchObject({ name: "ConfigWriteError", message: "no kit", lines });
+    expect(rename).toHaveBeenCalledTimes(writes);
+    rename.mockRestore();
+    expect(seen).toEqual([expect.stringMatching(/kit\(\),|"@me\/kit"/)]);
+    expect(await fs.readFile(configPath, "utf8")).toBe(text);
   });
 
   it("appends multiple different modules independently", async () => {
