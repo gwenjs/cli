@@ -98,8 +98,9 @@ describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
     expect(await locks()).toEqual([lock]);
     const root = await read(top, "package.json");
 
-    const { code } = await runGwen(game, "add", "@me/pad");
+    const { code, out } = await runGwen(game, "add", "@me/pad");
 
+    expect(out).toContain(`Installing @me/pad with ${manager}, as ${path.join(top, lock)} says …`);
     expect(await locks()).toEqual([lock]);
     expect(await read(top, lock)).toContain("@me/pad");
     expect(JSON.parse(await read(game, "package.json"))).toHaveProperty([
@@ -121,16 +122,45 @@ describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
       { manager: "yarn", after: ["yarn.lock", "other/one/yarn.lock"] },
       { manager: "bun", after: ["bun.lock", "other/one/bun.lock"] },
       { manager: "npm", after: ["package-lock.json", "other/one/package-lock.json"] },
-    ])("$manager installs in the game, and not in the root", async ({ manager, after }) => {
-      if (process.env["CI"] === undefined && spawnSync(manager, ["--version"]).error) return;
-      await start(manager);
-      const root = await read(top, "package.json");
+    ])(
+      "$manager installs in the game, and keeps the package.json of the root",
+      async ({ manager, after }) => {
+        if (process.env["CI"] === undefined && spawnSync(manager, ["--version"]).error) return;
+        await start(manager);
+        const root = await read(top, "package.json");
 
-      const { code } = await runGwen(game, "add", "@me/pad");
+        const { code } = await runGwen(game, "add", "@me/pad");
 
-      expect((await locks()).toSorted()).toEqual(after.toSorted());
-      expect(await read(game, "node_modules/@me/pad/package.json")).toContain("1.0.0");
-      expect(await read(top, "package.json")).toBe(root);
+        expect((await locks()).toSorted()).toEqual(after.toSorted());
+        expect(await read(game, "node_modules/@me/pad/package.json")).toContain("1.0.0");
+        expect(await read(top, "package.json")).toBe(root);
+        expect(code).toBe(0);
+      },
+    );
+
+    it.each([
+      { manager: "pnpm", marker: "pnpm-workspace.yaml", lock: "pnpm-lock.yaml" },
+      { manager: "yarn", lock: "yarn.lock" },
+      { manager: "yarn 4", marker: "yarn.lock", lock: "yarn.lock" },
+      { manager: "bun", lock: "bun.lock" },
+      { manager: "npm", lock: "package-lock.json" },
+    ])("a game apart, with its own $lock of $manager: changes nothing above", async (each) => {
+      const [command = "", isYarn4] = each.manager.split(" ");
+      if (process.env["CI"] === undefined && spawnSync(command, ["--version"]).error) return;
+      vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", "false");
+      if (isYarn4) await writeYarn4(top, npm.url);
+      await start(isYarn4 ? "yarn" : "pnpm");
+      if (each.marker) await fs.writeFile(path.join(game, each.marker), "");
+      await promisify(execFile)(command, ["install"], { cwd: game });
+      const above = isYarn4 ? "yarn.lock" : "pnpm-lock.yaml";
+      const root = await read(top, above);
+
+      const { code, out } = await runGwen(game, "add", "@me/pad");
+
+      expect(out).toContain("Installing @me/pad …");
+      expect(await read(game, each.lock)).toContain("@me/pad");
+      expect(await read(top, above)).toBe(root);
+      expect((await locks()).toSorted()).toEqual([`other/one/${each.lock}`, above]);
       expect(code).toBe(0);
     });
 
