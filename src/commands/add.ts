@@ -32,6 +32,7 @@ import {
   GwenPackageError,
   loadRawGwenConfig,
   readListedPackages,
+  resolveGwenConfig,
   type GwenApp,
   type PackageIssue,
 } from "@gwenjs/app/resolve";
@@ -134,11 +135,12 @@ const isListed = (name: string) => readListedPackages(process.cwd()).has(name);
 const isOnDisk = async (name: string) => (await packageDir(name, process.cwd())) !== undefined;
 
 /**
- * The config has the module. A copy that the game does not list is not loaded: the install can replace
- * it, and Node would keep the old one.
+ * The config has the module. Its text says it only when it does not load. A copy that the game does not
+ * list is not loaded: the install can replace it, and Node would keep the old one.
  */
 async function isInConfig(name: string): Promise<boolean> {
-  if ((await readConfiguredModules()).includes(name)) return true;
+  const config = await resolveGwenConfig(process.cwd()).catch(() => undefined);
+  if (config === undefined) return (await readConfiguredModules()).includes(name);
   if (!isListed(name) || !(await isOnDisk(name))) return false;
   return (await indexInConfig(name, process.cwd())) !== undefined;
 }
