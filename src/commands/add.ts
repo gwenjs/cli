@@ -44,6 +44,7 @@ import {
   toInstallBeside,
   withTheirNeeds,
 } from "../core/needed-packages.js";
+import { isChanged, readCopies, type Copy } from "../core/listed-copies.js";
 import { npmRefusals } from "../core/npm-peers.js";
 import { parseError } from "../core/types/guards.js";
 import { entryName } from "../utils/config-entry.js";
@@ -122,16 +123,32 @@ function stop(message: string): never {
   process.exit(ExitCode.ERROR_UNKNOWN);
 }
 
+/** Names each package that the install changed and that is not in `names`. */
+async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[]): Promise<void> {
+  const after = await readCopies(process.cwd());
+  for (const [name, was] of before) {
+    const is = after.get(name);
+    if (is === undefined || !isChanged(was, is)) continue;
+    if (names.some((each) => each === name || each.startsWith(`${name}@`))) continue;
+    logger.warn(
+      `[GWEN:add] ${detectPackageManager()} changed ${name}, which nothing asked to change: ` +
+        `it was ${was.version} in ${was.dir}, it is ${is.version} in ${is.dir}.`,
+    );
+  }
+}
+
 /** Runs the package manager. Gives its error, when it has one. */
 async function tryInstall(names: string[], dev: boolean): Promise<string | undefined> {
   const what = names.length === 0 ? "what the game lists" : names.join(", ");
   logger.info(`Installing ${what} …`);
+  const before = await readCopies(process.cwd());
   try {
     await runInstall(names, { dev });
-    return undefined;
   } catch (error: unknown) {
     return `Failed to install ${what}: ${parseError(error)}`;
   }
+  await warnOfChanges(before, names);
+  return undefined;
 }
 
 /** @param state - What to say about the game when the package manager fails. */
