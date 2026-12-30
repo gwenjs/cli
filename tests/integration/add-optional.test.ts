@@ -224,14 +224,32 @@ describe("gwen add of a kit with optional slots", { timeout: 60_000 }, () => {
     });
   });
 
-  it("--without for a kit that the config has already: stops, and says where to write", async () => {
-    await start("npm", { [KIT]: "1.0.0", "@me/pad": "1.0.0" }, WITH_KIT);
+  describe("that the config has already", () => {
+    beforeEach(() => start("npm", { [KIT]: "1.0.0", "@me/pad": "1.0.0" }, WITH_KIT));
 
-    const { code, said } = await add("--without", "camera");
+    it("--yes installs what is missing, and the config does not change", async () => {
+      const { code, said } = await add("--yes");
 
-    expect(said).toContain(`The config has ${KIT} already: write \`false\` there`);
-    expect(code).toBe(1);
-    expect(await config()).toBe(WITH_KIT);
+      expect(said).not.toContain("The config has an error");
+      expect(code).toBe(0);
+      expect(await config()).toBe(WITH_KIT);
+      expect(await modules()).toEqual(expect.arrayContaining(["@me/camera", "@me/sound"]));
+    });
+
+    it("--without installs the others, stops, and what it shows makes the game load", async () => {
+      const { code, said } = await add("--without", "camera");
+
+      const call = "platformer({ modules: { camera: false } })";
+      expect(said).toContain(call);
+      expect(code).toBe(1);
+      expect(await config()).toBe(WITH_KIT);
+      expect(await listed()).not.toHaveProperty(["@me/camera"]);
+      expect(await listed()).toHaveProperty(["@me/sound"]);
+
+      await fs.writeFile(path.join(game, "gwen.config.ts"), WITH_KIT.replace("platformer()", call));
+      expect(await modules()).not.toContain("@me/camera");
+      expect((await add("--without", "camera")).code).toBe(0);
+    });
   });
 
   it("npm puts the kit in the root of the workspace: takes its slots there", async () => {

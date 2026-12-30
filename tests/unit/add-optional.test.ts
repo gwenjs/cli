@@ -480,4 +480,107 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
     expect(said).toContain("@me/camera is not installed");
     expect(await config()).toBe(CONFIG);
   });
+
+  describe("that the config has already", () => {
+    const listing = (call: string, from = `${KIT}/module`) =>
+      `import platformer from "${from}";\nexport default { modules: [${call}] };\n`;
+    const start = async (text: string) => {
+      await fs.writeFile(path.join(game, "gwen.config.ts"), text);
+      await install([KIT, "@me/pad", "@me/camera"]);
+    };
+
+    it("asks only for what is missing", async () => {
+      await start(listing("platformer()"));
+      const prompt = answer(["sound"]);
+
+      expect(await add()).toBe("exit 0");
+
+      expect(prompt).toHaveBeenCalledTimes(1);
+      expect(prompt.mock.lastCall?.[1]).toMatchObject({ initial: ["sound"] });
+      expect(installs()).toEqual([["@me/sound@^1.0.0"]]);
+      expect(await config()).toBe(listing("platformer()"));
+    });
+
+    it.each([
+      { what: "what is missing", more: [], answers: [[]], left: "sound" },
+      { what: "what is on", more: ["--without", "camera"], answers: [], left: "camera" },
+    ])("leaves out $what: stops, and shows the options to write", async (row) => {
+      await start(listing("platformer()"));
+      answer(...row.answers);
+
+      expect(await add(KIT, ...row.more)).toBe("exit 1");
+
+      expect(said).toContain(
+        `The config has ${KIT} already. Leave out ${row.left} there, and run it again.`,
+      );
+      expect(said).toContain(`platformer({ modules: { ${row.left}: false } })`);
+      expect(await config()).toBe(listing("platformer()"));
+    });
+
+    it("no terminal and no option: stops for what is missing, and names it alone", async () => {
+      await start(listing("platformer()"));
+      Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
+
+      expect(await add()).toBe("exit 1");
+
+      expect(said).toContain("which ones to add:\n  sound (@me/sound)\n");
+      expect(installs()).toEqual([]);
+      expect(await config()).toBe(listing("platformer()"));
+    });
+
+    it("--without a slot that the config turns off: takes the others", async () => {
+      const text = listing("platformer({ modules: { camera: false } })");
+      await start(text);
+
+      expect(await add(KIT, "--without", "camera")).toBe("exit 0");
+
+      expect(installs()).toEqual([["@me/sound@^1.0.0"]]);
+      expect(await config()).toBe(text);
+    });
+
+    it("leaves out a kit in it: its slots stay as they are", async () => {
+      const text =
+        'import world from "@me/world/module";\nexport default { modules: [world()] };\n';
+      await start(text);
+      await install(["@me/world"]);
+
+      expect(await add("@me/world", "--without", "my-kit")).toBe("exit 1");
+
+      expect(installs()).toEqual([]);
+      expect(said).toContain('world({ modules: { "my-kit": false } })');
+    });
+
+    it("--without for a module that another kit brings: stops, and names that kit", async () => {
+      const text = 'import calm from "@me/calm/module";\nexport default { modules: [calm()] };\n';
+      await start(text);
+      await install(["@me/calm", "@me/sound"]);
+
+      expect(await add(KIT, "--without", "sound")).toBe("exit 1");
+
+      expect(said).toContain(`@me/calm brings ${KIT}: leave out its slots there.`);
+      expect(await config()).toBe(text);
+    });
+
+    it("from another file: does not list it twice", async () => {
+      await fs.writeFile(path.join(game, "kit.js"), `export { default } from "${KIT}/module";\n`);
+      await start(listing("platformer()", "./kit.js"));
+
+      expect(await add(KIT, "--yes")).toBe("exit 0");
+
+      expect(await config()).toBe(listing("platformer()", "./kit.js"));
+    });
+
+    it("a slot of a kit in it is missing: no word on an error of the config", async () => {
+      const text =
+        'import world from "@me/world/module";\nexport default { modules: [world()] };\n';
+      await start(text);
+      await install(["@me/world"]);
+
+      expect(await add("@me/world", "--yes")).toBe("exit 0");
+
+      expect(said).not.toContain("The config has an error");
+      expect(installs()).toEqual([["@me/sound@^1.0.0"]]);
+      expect(await config()).toBe(text);
+    });
+  });
 });
