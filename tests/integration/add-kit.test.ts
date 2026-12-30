@@ -244,6 +244,10 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
     },
     { where: "in the workspace", prepare: () => startInWorkspace() },
     {
+      where: "in the workspace alone, out of the range",
+      prepare: () => startInWorkspace({ "@me/wide": "2.0.0" }),
+    },
+    {
       where: "in the workspace and in no registry",
       prepare: () => writeFolder().then(() => startInWorkspace(FOLDER)),
     },
