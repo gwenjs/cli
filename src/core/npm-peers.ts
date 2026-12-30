@@ -4,7 +4,7 @@
  * registry, and npm compares them.
  */
 
-import { readListedPackages, type PackageIssue } from "@gwenjs/app/resolve";
+import type { PackageIssue } from "@gwenjs/app/resolve";
 import { execa } from "execa";
 import { readPackageJSON } from "pkg-types";
 import { packageDir } from "./brought-module.js";
@@ -23,40 +23,38 @@ export async function npmRefusals(spec: string, projectDir: string, seen = new S
   const fields = ["version", "peerDependencies", "peerDependenciesMeta"];
   const answer: Manifest | Manifest[] = JSON.parse((await npm("view", spec, ...fields)) || "{}");
   const { peerDependencies = {}, peerDependenciesMeta = {} } = [answer].flat().at(-1) ?? {};
-  const listed = readListedPackages(projectDir);
+  // Not the packages of the root of the workspace: npm gives the game a copy of its own beside them.
+  const game = await readPackageJSON(projectDir);
+  const listed = {
+    ...game.optionalDependencies,
+    ...game.peerDependencies,
+    ...game.devDependencies,
+    ...game.dependencies,
+  };
   // The answer is one version, a list, or an error as an object.
   const versions = async (each: string): Promise<unknown[]> =>
     [JSON.parse((await npm("view", each, "version")) || "[]")]
       .flat()
       .filter((version) => typeof version === "string");
-  // For a copy that no registry has. The root of the workspace can have another version of it.
-  const fits = async (peer: string, name: string, version: string) => {
-    let found = false;
-    const tree = await npm("ls", peer, "--depth=0", "--include-workspace-root");
-    JSON.parse(tree || "{}", (key, value) => {
-      if (key === name && value.version === version) found = true;
-      return value;
-    });
-    return found;
-  };
   const issues: PackageIssue[] = [];
   for (const [name, range] of Object.entries(peerDependencies)) {
     const peer = `${name}@${range}`;
     if (seen.has(peer)) continue;
     seen.add(peer);
-    const own = listed.get(name);
+    const own = listed[name];
     if (own === undefined) {
       if (peerDependenciesMeta[name]?.optional) continue;
       issues.push(...(await npmRefusals(peer, projectDir, seen)));
       continue;
     }
-    // npm accepts the two ranges when one version is in both.
+    // One version is in both ranges: npm can take it. Its own error says when it does not.
     const [mine, theirs] = [await versions(`${name}@${own}`), await versions(peer)];
     if (mine.some((version) => theirs.includes(version))) continue;
     const dir = await packageDir(name, projectDir);
     if (dir === undefined && mine.length === 0) continue;
+    // For a copy that no registry has.
+    if ((await npm("ls", peer, "--depth=0")).includes(`"${name}"`)) continue;
     const version = dir === undefined ? undefined : (await readPackageJSON(dir)).version;
-    if (version !== undefined && (await fits(peer, name, version))) continue;
     const installed = version ?? `${own} (not installed)`;
     const problem = { kind: "range", installed } as const;
     issues.push({ package: name, askedBy: spec, range, optional: false, problem });
