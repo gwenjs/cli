@@ -7,9 +7,9 @@ import { packageDir } from "./brought-module.js";
 export interface NeededPackages {
   /** Needed, and not installed. */
   readonly missing: readonly PackageIssue[];
-  /** Installed by the game in a version that does not go with the module, and the game chose it. */
+  /** Out of the range of the module, in a copy that the game chose: it stays. */
   readonly chosen: readonly PackageIssue[];
-  /** The same, and nothing says that the game wants this one. */
+  /** Installed by the game in a version that does not go with the module. */
   readonly clashing: readonly PackageIssue[];
   /** Not installed, and the module works without them. */
   readonly optional: readonly PackageIssue[];
