@@ -192,16 +192,35 @@ for (const manager of MANAGERS) {
 }
 
 describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () => {
-  it("npm fails for another reason: says the error, and changes nothing", async () => {
-    await start("npm", { "@me/holder": "1.0.0" });
-    const manifest = await read("package.json");
+  it.each([{ here: true }, { here: false }])(
+    "npm fails for another reason: says the error, and changes nothing (packages on the disk: $here)",
+    async ({ here }) => {
+      await start("npm", { "@me/holder": "1.0.0" });
+      if (!here) await fs.rm(path.join(game, "node_modules"), { recursive: true });
+      const manifest = await read("package.json");
 
-    const { code, said } = await add("@me/lost", "--yes");
+      const { code, said } = await add("@me/lost", "--yes");
 
+      expect(code).toBe(1);
+      expect(said).toContain("Failed to install @me/lost: Command failed");
+      expect(await read("package.json")).toBe(manifest);
+      expect(await read("gwen.config.ts")).toBe(CONFIG);
+    },
+  );
+
+  it("npm: a package that the game lists and does not have is out of the range: asks", async () => {
+    await start("npm");
+    const manifest = { type: "module", dependencies: { "@me/base": "1.0.0", "@me/pad": "^2.0.0" } };
+    await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+
+    const { code, said } = await add(KIT);
+
+    expect(said).toContain(`@me/pad is in version 2.0.0, ${KIT} asks for ${RANGE}`);
     expect(code).toBe(1);
-    expect(said).toContain("Failed to install @me/lost: Command failed");
-    expect(await read("package.json")).toBe(manifest);
-    expect(await read("gwen.config.ts")).toBe(CONFIG);
+    expect(await listed()).toEqual(manifest.dependencies);
+
+    expect((await add(KIT, "--yes")).code).toBe(0);
+    expect(await versionOf("@me/pad")).toBe("1.1.0");
   });
 
   it.each(["@me/pad@1.0.0", "@me/pad@latest"])(
