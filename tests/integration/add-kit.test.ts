@@ -116,14 +116,15 @@ async function start(manager: Manager, dependencies: Record<string, string> = {}
   await assertNoLinkOut(game);
 }
 
-/** A game in an npm workspace, whose root lists `@me/base`. The game lists nothing. */
-async function startInWorkspace() {
+/** A game in an npm workspace, whose root lists `@me/base`. */
+async function startInWorkspace(ofRoot = {}, dependencies = {}) {
   game = path.join(top, "game");
   await fs.mkdir(game);
-  const workspace = { workspaces: ["game"], dependencies: { "@me/base": "1.0.0" } };
+  const workspace = { workspaces: ["game"], dependencies: { "@me/base": "1.0.0", ...ofRoot } };
   await fs.writeFile(path.join(top, "package.json"), JSON.stringify(workspace));
   await fs.writeFile(path.join(top, ".npmrc"), `@me:registry=${npm.url}\n`);
-  await fs.writeFile(path.join(game, "package.json"), '{ "name": "game", "type": "module" }');
+  const manifest = { name: "game", type: "module", dependencies };
+  await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
   await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
   await promisify(execFile)("npm", ["install"], { cwd: top });
   await assertNoLinkOut(top);
@@ -219,7 +220,11 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
       prepare: () => start("npm", { "@me/holder": "1.0.0", "@me/wide": ">=1.0.0" }),
       after: removeModules,
     },
-    { where: "in the workspace", prepare: startInWorkspace },
+    {
+      where: "on the disk in a version that npm can change",
+      prepare: () => start("npm", { "@me/holder": "1.0.0", "@me/wide": ">=1.0.0" }),
+    },
+    { where: "in the workspace", prepare: () => startInWorkspace() },
   ])("npm fails for another reason, packages $where: blames none", async ({ prepare, after }) => {
     await prepare();
     await after?.();
@@ -244,6 +249,16 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
     expect(await read("package.json")).toBe(manifest);
     expect(await read("gwen.config.ts")).toContain("base()");
     expect(code).toBe(0);
+  });
+
+  it("npm: the root of the workspace has a copy that fits, not the game: asks", async () => {
+    await startInWorkspace({ "@me/pad": "^1.0.0" }, PAD_OUT_OF_RANGE);
+
+    const { code, said } = await add(KIT);
+
+    expect(said).toContain(`@me/pad is in version 2.0.0, ${KIT} asks for ${RANGE}`);
+    expect(code).toBe(1);
+    expect(await listed()).toEqual(PAD_OUT_OF_RANGE);
   });
 
   it("npm: a package that the game lists and does not have is out of the range: asks", async () => {
