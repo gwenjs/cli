@@ -306,7 +306,8 @@ describe("gwen add of a kit, at a terminal", () => {
   it.each([
     {
       what: "names what is installed, and the lines, a provider before the module",
-      text: "const modules = [];\nexport default { modules };\n",
+      installed: "@me/kit, @me/deep, @you/kit",
+      text: "const list = () => [];\nexport default { modules: list() };\n",
       lines: [
         '  import kit from "@me/kit/module";',
         '  import deep from "@me/deep/module";',
@@ -316,13 +317,14 @@ describe("gwen add of a kit, at a terminal", () => {
       ],
     },
     {
-      what: "leaves out what it has, and a name that it uses",
+      what: "leaves out what it has, and an import of the module",
+      installed: "@me/kit",
       text:
         'import deep from "@me/deep/module";\nimport you from "@you/kit/module";\n' +
-        'const kit = "a name";\nconst modules = [you(), deep()];\nexport default { modules, kit };\n',
-      lines: ['  import kitModule from "@me/kit/module";', "", "  modules: [kitModule(), …]"],
+        'import own from "@me/kit/module";\nexport const later = [own()];\nexport default { modules: [you(), deep()] };\n',
+      lines: ["", "  modules: [own(), …]"],
     },
-  ])("a config that it cannot write: $what", async ({ text, lines }) => {
+  ])("a config that it cannot write: $what", async ({ text, lines, installed }) => {
     await releaseRegistry(registry);
     registry = await useRegistry({
       modules: [needs("a:svc", "b:svc"), gives("@me/deep", "a:svc"), gives("@you/kit", "b:svc")],
@@ -332,7 +334,7 @@ describe("gwen add of a kit, at a terminal", () => {
 
     expect(await add(true)).toBe("exit 1");
 
-    expect(said).toContain("Installed: @me/kit, @me/deep, @you/kit. The config is unchanged.");
+    expect(said).toContain(`Installed: ${installed}. The config is unchanged.`);
     expect(said).toContain(`Write these lines in your config:\n\n${lines.join("\n")}\n`);
     expect(await config()).toBe(text);
   });

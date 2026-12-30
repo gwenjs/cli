@@ -177,7 +177,7 @@ describe("gwen add of a kit that the config has already", () => {
     });
 
     it("the provider cannot be written: names it, and not the kit", async () => {
-      const text = `import platformer from "${KIT}/module";\nconst modules = [platformer()];\nexport default { modules };\n`;
+      const text = `import platformer from "${KIT}/module";\nconst kits = () => [platformer()];\nexport default { modules: kits() };\n`;
       await fs.writeFile(path.join(game, "gwen.config.ts"), text);
 
       expect(await add(KIT, "--yes")).toBe("exit 1");
