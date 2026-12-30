@@ -1,12 +1,23 @@
 /** The installs: packages, what they need in turn, and the versions of the game that have to change. */
 
+import { readListedPackages, type PackageIssue } from "@gwenjs/app/resolve";
+import { consola } from "consola";
 import { withKits } from "../core/apart-game.js";
+import {
+  describeIssue,
+  isAbsent,
+  isChosen,
+  neededBy,
+  toInstall,
+  withTheirNeeds,
+} from "../core/needed-packages.js";
 import { isChanged, readCopies, type Copy } from "../core/listed-copies.js";
-import type { PeerSpecs } from "../core/peer-packages.js";
+import { npmRefusals } from "../core/npm-peers.js";
+import { addPeer, withoutPeers, type PeerSpecs } from "../core/peer-packages.js";
 import { parseError } from "../core/types/guards.js";
 import { logger } from "../utils/logger.js";
 import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
-import { stop, UNCHANGED } from "./add-request.js";
+import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { isOnDisk } from "./add-game.js";
 
 /** Names each package that the install changed and that is not in `names`. */
@@ -36,7 +47,7 @@ interface Packages {
 }
 
 /** Runs the package manager. Gives its error, when it has one. */
-export async function tryInstall(
+async function tryInstall(
   { names: asked, peers = new Map(), listed = [] }: Packages,
   dev: boolean,
 ): Promise<string | undefined> {
@@ -73,4 +84,118 @@ export async function tryInstall(
 export async function install(packages: Packages, dev: boolean, state = UNCHANGED): Promise<void> {
   const failure = await tryInstall(packages, dev);
   if (failure !== undefined) stop(`${failure}\n${state}`);
+}
+
+/** Installs the modules. When npm refuses one for a version of the game, that version changes too. */
+export async function installModules(modules: string[], request: AddRequest): Promise<void> {
+  const own = readListedPackages(process.cwd());
+  const names = modules.filter((name) => !own.has(name));
+  const listed = modules.filter((name) => own.has(name));
+  const peers: PeerSpecs = new Map();
+  for (const name of listed) {
+    const peer = { name, kind: "not-installed", spec: `${name}@${own.get(name)}` } as const;
+    await addPeer(peers, peer, process.cwd());
+  }
+  const failure = await tryInstall({ names, peers, listed }, request.dev);
+  if (failure === undefined) return;
+  const asked = detectPackageManager() === "npm" ? modules : [];
+  const refusals = asked.map((name) => {
+    const version = own.get(name);
+    return npmRefusals(version === undefined ? name : `${name}@${version}`, process.cwd());
+  });
+  const issues = (await Promise.all(refusals).catch(() => [])).flat();
+  const chosen = issues.filter(isChosen);
+  showChosen(chosen);
+  if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
+  await acceptChanges(issues, request, `Nothing is installed. ${UNCHANGED}`);
+  const left = withoutPeers(peers, issues);
+  await install({ names: [...names, ...specs(issues)], peers: left, listed }, request.dev);
+}
+
+/**
+ * Installs what `modules` need beside them, then what these packages need. Ends the command when the
+ * game cannot be complete.
+ *
+ * @returns `modules`, and what was installed for them.
+ */
+export async function completeModules(modules: string[], request: AddRequest): Promise<string[]> {
+  const installed = new Set(modules);
+  const tried = new Set<string>();
+  for (;;) {
+    const state = installedState([...installed]);
+    const { missing, clashing } = neededBy(
+      await withTheirNeeds(modules, process.cwd()),
+      process.cwd(),
+    );
+    const needed = [...missing, ...clashing];
+    if (needed.length === 0) return [...installed];
+    if (needed.some((issue) => tried.has(toInstall(issue)))) {
+      stop(`${state} These packages still do not go together:\n${describe(needed)}`);
+    }
+    await installNeeded(needed, request, state);
+    for (const issue of needed) tried.add(toInstall(issue));
+    for (const issue of needed) installed.add(issue.package);
+  }
+}
+
+/** Installs these packages. Asks first when a version of the game has to change. */
+export async function installNeeded(
+  needed: readonly PackageIssue[],
+  request: AddRequest,
+  state: string,
+): Promise<void> {
+  const clashing = needed.filter((issue) => !isAbsent(issue));
+  await acceptChanges(clashing, request, state);
+  const added: PackageIssue[] = [];
+  const peers: PeerSpecs = new Map();
+  const listed: string[] = [];
+  for (const issue of needed) {
+    const { package: name, problem } = issue;
+    const peer = { name, kind: problem.kind, spec: toInstall(issue) };
+    if (await addPeer(peers, peer, process.cwd())) continue;
+    // An install takes what the game lists. To name it would change how the game lists it.
+    if (problem.kind === "not-installed") listed.push(name);
+    else added.push(issue);
+  }
+  await install({ names: specs(added), peers, listed }, request.dev, state);
+}
+
+/** What to install, once for each package: when two modules disagree, the next check says it. */
+const specs = (issues: readonly PackageIssue[]) => [
+  ...new Map(issues.map((issue) => [issue.package, toInstall(issue)])).values(),
+];
+
+const describe = (issues: readonly PackageIssue[]) =>
+  issues.map((issue) => `  ${describeIssue(issue)}`).join("\n");
+
+/** Asks before a version of the game changes. Outside a terminal, nothing is chosen for the author. */
+export async function acceptChanges(
+  clashing: readonly PackageIssue[],
+  request: AddRequest,
+  state: string,
+): Promise<void> {
+  if (clashing.length === 0) return;
+  logger.warn(`[GWEN:add] A version of the game has to change:\n${describe(clashing)}`);
+  if (request.yes) return;
+  const ask = () => consola.prompt("Change it?", { type: "confirm" });
+  if (process.stdin.isTTY && (await ask()) === true) return;
+  const kept = request.without?.length ? ` --without ${request.without.join(",")}` : "";
+  stop(`${state} To accept, run ${again(request, `--yes${kept}`)}.`);
+}
+
+/** Names the copies that the game chose, out of a range. They stay. */
+export function showChosen(issues: readonly PackageIssue[]): void {
+  for (const issue of issues) {
+    logger.info(`${describeIssue(issue)}. The game chose this copy: it stays as it is.`);
+  }
+}
+
+/** Installs the packages of slots, then what they need. Gives all that is installed. */
+export async function installSlots(
+  issues: readonly PackageIssue[],
+  installed: readonly string[],
+  request: AddRequest,
+): Promise<string[]> {
+  await installNeeded(issues, request, installedState(installed));
+  return completeModules([...installed, ...issues.map((issue) => issue.package)], request);
 }
