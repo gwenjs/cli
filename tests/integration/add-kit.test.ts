@@ -223,7 +223,7 @@ for (const manager of MANAGERS) {
         // yarn does not install the packages that only the peerDependencies list.
         const isAdded = manager === "yarn" && !("devDependencies" in more);
         expect(JSON.parse(await read("package.json"))).toEqual(
-          isAdded ? { ...own, dependencies: { ...dependencies, ...pad } } : own,
+          isAdded ? { ...own, devDependencies: pad } : own,
         );
         expect(code).toBe(0);
       });

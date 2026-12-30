@@ -122,6 +122,31 @@ describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
     },
   );
 
+  it.for(["pnpm", "yarn", "yarn 4", "bun", "npm"])(
+    "%s: a peer of the game that the root installs is not added to the game",
+    async (each, { skip }) => {
+      const [manager = "", isYarn4] = each.split(" ");
+      skip(isAbsent(manager));
+      vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", "false");
+      if (isYarn4) await writeYarn4(top, npm.url);
+      await start(manager);
+      const root = JSON.parse(await read(top, "package.json"));
+      const one = JSON.parse(await read(game, "package.json"));
+      const pad = { "@me/pad": "1.0.0" };
+      const own = { ...one, peerDependencies: pad };
+      const dependencies = { ...root.dependencies, ...pad };
+      await fs.writeFile(path.join(top, "package.json"), JSON.stringify({ ...root, dependencies }));
+      await fs.writeFile(path.join(game, "package.json"), JSON.stringify(own));
+
+      const { code } = await runGwen(game, "add", "@me/pad");
+
+      expect(code).toBe(0);
+      expect(await read(top, "node_modules/@me/pad/package.json")).toContain("1.0.0");
+      expect(JSON.parse(await read(game, "package.json"))).toEqual(own);
+      expect(await read(game, "gwen.config.ts")).toContain("pad()");
+    },
+  );
+
   describe("that does not list the game", () => {
     beforeEach(() => {
       game = path.join(top, "other/one");
