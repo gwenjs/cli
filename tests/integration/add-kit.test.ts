@@ -277,6 +277,18 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
     expect(code).toBe(0);
   });
 
+  it("npm: a package in the peerDependencies of the game is out of the range: asks", async () => {
+    await start("npm");
+    const manifest = { type: "module", peerDependencies: PAD_OUT_OF_RANGE };
+    await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+
+    const { code, said } = await add(KIT);
+
+    expect(said).toContain(`@me/pad is in version 2.0.0 (not installed), ${KIT} asks for ${RANGE}`);
+    expect(code).toBe(1);
+    expect(JSON.parse(await read("package.json"))).toEqual(manifest);
+  });
+
   it("npm: the root of the workspace has a copy that fits, not the game: asks", async () => {
     await startInWorkspace({ "@me/pad": "^1.0.0" }, PAD_OUT_OF_RANGE);
 
