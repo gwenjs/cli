@@ -64,6 +64,7 @@ Installing @gwenjs/physics2d@^1.0.0, @gwenjs/input@^0.2.0 …
 - Un paquet que le jeu liste et n'a pas est installé comme le jeu le liste, même si c'est celui qu'on ajoute. Pour un tag, npm peut prendre une autre version : celle de son fichier de verrouillage, ou une qui va avec le kit. yarn n'installe pas les `peerDependencies` : la commande ajoute un tel paquet aux `dependencies`, dans le même intervalle.
 - **Un paquet optionnel** n'est pas installé. La commande montre la ligne qui l'ajoute.
 - `gwen.config.ts` est écrit en dernier. Si une installation échoue, la config ne change pas, et la commande dit ce qui est installé. Rien n'est retiré.
+- Quand la commande ne peut pas écrire dans la config, par exemple si `modules` n'est pas une liste dans le texte, elle s'arrête avec le code de sortie 1 et montre les lignes à écrire soi-même. Les paquets sont installés.
 - Les paquets dont ces paquets ont besoin sont installés aussi. Si deux d'entre eux demandent des versions qui ne vont pas ensemble, la commande s'arrête.
 - Une deuxième exécution n'installe rien deux fois. Un module que le jeu liste et possède n'est pas mis à jour : utiliser le gestionnaire de paquets pour cela. Donner le nom seul : `gwen add <kit>@1.0.0` s'arrête.
 

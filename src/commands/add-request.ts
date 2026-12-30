@@ -1,0 +1,24 @@
+/** What the author asked to `gwen add`, and what each step of it says. */
+
+import { logger } from "../utils/logger.js";
+import { ExitCode } from "../utils/constants.js";
+
+/** What the author typed. */
+export interface AddRequest {
+  readonly module: string;
+  readonly dev: boolean;
+  readonly yes: boolean;
+}
+
+export const UNCHANGED = "The config is unchanged.";
+export const installedState = (names: readonly string[]) =>
+  `Installed: ${[...new Set(names)].join(", ")}. ${UNCHANGED}`;
+
+/** The command to type again, with `answer`, as `--yes`. */
+export const again = ({ module, dev }: AddRequest, answer: string) =>
+  `"gwen add ${module}${dev ? " --dev" : ""} ${answer}"`;
+
+export function stop(message: string): never {
+  logger.error(`[GWEN:add] ${message}`);
+  process.exit(ExitCode.ERROR_UNKNOWN);
+}

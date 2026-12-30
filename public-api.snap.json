@@ -3,6 +3,7 @@
     "values": [
       "BuildError",
       "ConfigError",
+      "ConfigWriteError",
       "DevServerError",
       "ExitCode",
       "GLOBAL_ARGS",
