@@ -9,6 +9,7 @@ import {
   resolveModuleEntry,
   type GwenModuleEntry,
   type PackageIssue,
+  type ProjectInspection,
 } from "@gwenjs/app/resolve";
 import { isGwenModuleBare, isGwenModuleCall, moduleValueName } from "@gwenjs/kit/module";
 import { slotKey } from "./brought-module.js";
@@ -67,39 +68,64 @@ export async function readSlots(
   projectDir: string,
   left: readonly OptionalSlot[],
 ): Promise<KitSlots> {
-  const config = await resolveGwenConfig(projectDir);
-  const module = await loadModule(kit, projectDir);
+  const { config, module, index } = await loadKit(kit, projectDir);
   if (!isGwenModuleBare(module)) return { slots: [], listedAt: undefined };
-  const entries = config.modules ?? [];
-  const isKit = (entry: unknown) =>
-    (isGwenModuleCall(entry) || isGwenModuleBare(entry)) &&
-    moduleValueName(entry) === moduleValueName(module);
-  const index = entries.findIndex(isKit);
   const modules = overridesFor(left.map(({ at }) => at.split(IN)));
   const call: GwenModuleEntry = { kind: "gwen:module-call", module, options: undefined, modules };
   const extra = index === -1 ? [call] : [];
   const read = await new GwenApp().inspect(config, { root: projectDir, extra });
-  const own = `modules.${index === -1 ? entries.length : index}`;
+  const own = `modules.${index === -1 ? (config.modules ?? []).length : index}`;
+  const slots = slotsIn(own, read);
+  const isUnread = read.modules.length === 0; // Modules bring each other.
+  const found = slots.length > 0 ? [] : errorsOf(read, (each) => isUnread || each === own);
+  if (found.length > 0) throw new Error(found.join("\n"));
+  return { slots, listedAt: index === -1 ? undefined : index };
+}
+
+/** The slots of a module that a kit of the game brings, with their names in that module. */
+export async function readBroughtSlots(module: string, projectDir: string) {
+  const config = await resolveGwenConfig(projectDir);
+  const read = await new GwenApp().inspect(config, { root: projectDir });
+  const places = read.modules.flatMap(({ brings }) => brings.filter((is) => is.module === module));
+  return places.flatMap(({ at }) => slotsIn(at, read));
+}
+
+/** The index of `kit` in `modules` of the config. Undefined when it is not there or does not load. */
+export async function indexInConfig(kit: string, projectDir: string): Promise<number | undefined> {
+  const { index } = await loadKit(kit, projectDir).catch(() => ({ index: -1 }));
+  return index === -1 ? undefined : index;
+}
+
+/** The config, the module of `kit`, and its index in `modules` of the config, -1 for none. */
+async function loadKit(kit: string, projectDir: string) {
+  const config = await resolveGwenConfig(projectDir);
+  const module = await loadModule(kit, projectDir);
+  const isKit = (entry: unknown) =>
+    (isGwenModuleCall(entry) || isGwenModuleBare(entry)) &&
+    isGwenModuleBare(module) &&
+    moduleValueName(entry) === moduleValueName(module);
+  return { config, module, index: (config.modules ?? []).findIndex(isKit) };
+}
+
+const errorsOf = (read: ProjectInspection, isShown: (place: string) => boolean) =>
+  read.issues.flatMap(({ path: at, expected, received }) =>
+    isShown(at) ? `expected ${expected}, received ${received}` : [],
+  );
+
+/** The slots under `own`, the place of a module. */
+function slotsIn(own: string, read: ProjectInspection): OptionalSlot[] {
   const top = `${own}${IN}`;
-  const errors = (isShown: (place: string) => boolean) =>
-    read.issues.flatMap(({ path: at, expected, received }) =>
-      isShown(at) ? `expected ${expected}, received ${received}` : [],
-    );
-  const slots = read.optionalSlots.flatMap(({ at: place, package: name, askedBy, state }) => {
+  return read.optionalSlots.flatMap(({ at: place, package: name, askedBy, state }) => {
     if (!place.startsWith(top)) return [];
     const isAsked = (each: PackageIssue) => each.package === name && each.askedBy === askedBy;
     const issue = state === "missing" ? read.packages.find(isAsked) : undefined;
-    const failure = errors((each) => each === place)[0];
+    const failure = errorsOf(read, (each) => each === place)[0];
     const at = place.slice(top.length);
     const names = at.split(IN);
     const id = `${askedBy} ${names.at(-1)}`;
     const slot = { id, name: names.join("."), at, package: name, state, issue };
     return { ...slot, problem: issue ? describeIssue(issue) : failure };
   });
-  const isUnread = read.modules.length === 0; // Modules bring each other.
-  const found = slots.length > 0 ? [] : errors((each) => isUnread || each === own);
-  if (found.length > 0) throw new Error(found.join("\n"));
-  return { slots, listedAt: index === -1 ? undefined : index };
 }
 
 /** The module of `kit`, which is in the `node_modules` of `root` or of a folder above. */

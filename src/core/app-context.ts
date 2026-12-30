@@ -48,13 +48,16 @@ export async function loadFrameworkContext(projectDir: string): Promise<GwenFram
 /**
  * The modules of the project, from `GwenApp.modules`, and the error that stopped the load. A `setup`
  * that throws comes after the modules are known: a missing plugin is a common cause.
+ *
+ * @param options.fresh - Reads the config again. A process loads it once without this.
  */
 export async function loadProjectModules(
   projectDir: string,
+  options: { readonly fresh?: boolean } = {},
 ): Promise<{ modules: GwenApp["modules"]; error?: unknown }> {
   const app = new GwenApp();
   try {
-    await app.setupModules(await resolveGwenConfig(projectDir), { root: projectDir });
+    await app.setupModules(await resolveGwenConfig(projectDir, options), { root: projectDir });
     return { modules: app.modules };
   } catch (error: unknown) {
     return { modules: app.modules, error };

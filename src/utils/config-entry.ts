@@ -3,8 +3,14 @@ import type { ESTree } from "vite";
 /**
  * The name that the author calls in the entry `index` of `modules`, `platformer` for
  * `platformer({ … })`. Undefined when the text does not say it, as with `...kits`.
+ *
+ * @param isCall - The entry is the result of a call. When the text has no call, another file has it.
  */
-export async function entryName(configText: string, index: number): Promise<string | undefined> {
+export async function entryName(
+  configText: string,
+  index: number,
+  isCall: boolean,
+): Promise<string | undefined> {
   const { parseSync } = await import("vite");
   const { body } = parseSync("config.ts", configText).program;
   const constants = body.flatMap((node) => {
@@ -47,6 +53,7 @@ export async function entryName(configText: string, index: number): Promise<stri
   const entries = list.elements.slice(0, index + 1);
   if (entries.some((each) => each?.type === "SpreadElement")) return undefined;
   const entry = valueOf(entries[index]);
+  if (isCall && entry?.type !== "CallExpression") return undefined;
   const name = entry?.type === "CallExpression" ? entry.callee : entry;
   // A function of the config itself is not the kit.
   return name?.type === "Identifier" && imported.includes(name.name) ? name.name : undefined;
