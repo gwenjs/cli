@@ -170,12 +170,17 @@ describe("gwen add of a kit, at a terminal", () => {
   });
 
   it.each([
-    { lock: "yarn.lock", more: {}, names: ["@me/pad@~1.2.0"] },
-    { lock: "yarn.lock", more: { devDependencies: { "@me/pad": "~1.2.0" } }, names: [] },
-    { lock: "bun.lock", more: {}, names: [] },
+    { lock: "yarn.lock", more: {}, names: ["@me/pad@~1.2.0"], dev: true },
+    {
+      lock: "yarn.lock",
+      more: { devDependencies: { "@me/pad": "~1.2.0" } },
+      names: [],
+      dev: false,
+    },
+    { lock: "bun.lock", more: {}, names: [], dev: false },
   ])(
     "$lock: names $names for a package of the peerDependencies ($more)",
-    async ({ lock, more, names }) => {
+    async ({ lock, more, names, dev }) => {
       await gameWithKit(undefined);
       const peerDependencies = { "@me/pad": "~1.2.0" };
       const manifest = { dependencies: { "@me/kit": "1.0.0" }, peerDependencies, ...more };
@@ -185,7 +190,82 @@ describe("gwen add of a kit, at a terminal", () => {
 
       expect(await add()).toBe("exit 0");
 
-      expect(vi.mocked(runInstall).mock.calls).toEqual([[names, { dev: false }]]);
+      expect(vi.mocked(runInstall).mock.calls).toEqual([[names, { dev }]]);
+    },
+  );
+
+  it("yarn: names only what is not installed when the run of the peers fails", async () => {
+    await gameWithKit(undefined);
+    const manifest = { peerDependencies: { "@me/kit": "1.0.0" } };
+    await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+    await fs.writeFile(path.join(game, "yarn.lock"), "");
+    await fs.rm(path.join(game, "node_modules/@me/kit"), { recursive: true });
+    await releaseRegistry(registry);
+    registry = await useRegistry({
+      modules: [
+        entry("kit", { npm: "@me/kit", requires: { services: ["a:svc"] } }),
+        entry("deep", { npm: "@me/deep", provides: ["a:svc"] }),
+      ],
+    });
+    vi.mocked(runInstall).mockImplementation(async (specs, { dev } = {}) => {
+      if (dev) throw new Error("no network");
+      await fakeInstall(specs);
+    });
+
+    expect(await add(true)).toBe("exit 1");
+
+    expect(said).toContain("Installing @me/deep, @me/kit@1.0.0 …");
+    expect(said).toContain("Failed to install @me/kit@1.0.0: no network\nThe config is unchanged.");
+  });
+
+  it.each([
+    { lock: "yarn.lock", command: 'yarn add "@me/pad@~1.2.0" -D' },
+    { lock: "bun.lock", command: 'bun add "@me/pad@~1.2.0"' },
+  ])("$lock: shows the command for an optional peer of the game", async ({ lock, command }) => {
+    await gameWithKit(undefined, { optional: true });
+    const peerDependencies = { "@me/pad": "~1.2.0" };
+    const manifest = { dependencies: { "@me/kit": "1.0.0" }, peerDependencies };
+    await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+    await fs.writeFile(path.join(game, lock), "");
+
+    expect(await add()).toBe("exit 0");
+
+    expect(said).toContain(`works without @me/pad. To add it: ${command}\n`);
+  });
+
+  it.each([{ fails: false }, { fails: true }])(
+    "yarn: the peers of the game in a run apart, then what the game lists and lacks (it fails: $fails)",
+    async ({ fails }) => {
+      await gameWithKit(undefined);
+      const kit = path.join(game, "node_modules/@me/kit/package.json");
+      const needs = { "@me/pad": "^1.0.0", "@me/sound": "^1.0.0", "@me/base": "1.0.0" };
+      const manifest = JSON.parse(await fs.readFile(kit, "utf8"));
+      await fs.writeFile(kit, JSON.stringify({ ...manifest, peerDependencies: needs }));
+      const peerDependencies = { "@me/pad": "~1.2.0" };
+      const list = (dependencies: object) =>
+        fs.writeFile(
+          path.join(game, "package.json"),
+          JSON.stringify({ dependencies, peerDependencies }),
+        );
+      const dependencies = { "@me/kit": "1.0.0", "@me/base": "1.0.0" };
+      await list(dependencies);
+      await fs.writeFile(path.join(game, "yarn.lock"), "");
+      vi.mocked(runInstall).mockImplementation(async ([spec]) => {
+        if (spec?.startsWith("@me/pad")) return pad("1.2.3");
+        if (spec === undefined && fails) throw new Error("no network");
+        await fakeInstall([spec ?? "@me/base"]);
+        await list({ ...dependencies, "@me/sound": "^1.0.0" });
+      });
+
+      expect(await add()).toBe(fails ? "exit 1" : "exit 0");
+
+      expect(said).toContain("Installing @me/sound@^1.0.0, @me/pad@~1.2.0 …");
+      expect(said.includes("Failed to install what the game lists: no network")).toBe(fails);
+      expect(vi.mocked(runInstall).mock.calls).toEqual([
+        [["@me/sound@^1.0.0"], { dev: false }],
+        [["@me/pad@~1.2.0"], { dev: true }],
+        [[], { dev: false }],
+      ]);
     },
   );
 
