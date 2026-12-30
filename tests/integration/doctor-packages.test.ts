@@ -15,6 +15,7 @@ import {
   assertNoLinkOut,
   serveNpmPackage,
   writePackage,
+  writeYarn4,
   type FixturePackage,
 } from "../npm-registry.js";
 import { isAbsent, machinePath } from "../package-managers.js";
@@ -153,6 +154,46 @@ describe("gwen doctor, packages of the modules", { timeout: 60_000 }, () => {
     );
   });
 
+  const FILE = { "@me/pad": "file:pad" };
+  const INSTALL = "pnpm install --no-frozen-lockfile";
+  it.each([
+    { game: "is in no other field: pnpm installs it", own: {}, command: INSTALL },
+    { game: "is in dependencies too", own: { dependencies: FILE }, command: INSTALL },
+    { game: "is in devDependencies too", own: { devDependencies: FILE }, command: INSTALL },
+    {
+      game: "is in optionalDependencies too",
+      own: { optionalDependencies: FILE },
+      command: INSTALL,
+    },
+    {
+      game: "is out of range in dependencies",
+      own: { dependencies: { "@me/pad": "2.0.0" } },
+      plugin: PAD_2,
+      command: 'pnpm add "@me/pad@^1.0.0"',
+    },
+  ])("adds no dev dependency for a peer that $game", async ({ own, plugin, command }) => {
+    await check(list("@me/kit"), plugin ? [KIT, plugin] : [KIT]);
+    const manifest = { type: "module", peerDependencies: { "@me/pad": "^1.0.0" }, ...own };
+    // By default pnpm installs a peer, and the other fields do not matter.
+    if (Object.keys(own).length > 0) vi.stubEnv("npm_config_auto_install_peers", "false");
+    await fs.writeFile(path.join(game, "package.json"), JSON.stringify(manifest));
+
+    expect((await doctor()).said).toContain(`@me/kit asks for ^1.0.0${repair(command)}`);
+  });
+
+  const TEXT_FIELD = '{ "peerDependencies": { "@me/pad": "1.0.0" }, "dependencies": "x" }';
+  it.each(["{", "null", '{ "peerDependencies": "x" }', TEXT_FIELD])(
+    "answers when the package.json of the game is %j",
+    async (manifest) => {
+      await check(list("@me/kit"), [KIT]);
+      await fs.writeFile(path.join(game, "package.json"), manifest);
+
+      expect((await doctor()).said).toContain(
+        "@me/pad is not installed, @me/kit asks for ^1.0.0\n",
+      );
+    },
+  );
+
   it("reports, once, what the kit of a kit misses", async () => {
     const { said } = await check(list("@me/top", "@me/pad"), [TOP, KIT], NO_PAD);
 
@@ -241,6 +282,66 @@ export default wrap([kit()]);`,
     expect(code).toBe(1);
   });
 
+  const slots = optionalPackages.filter(({ version }) => version === "1.0.0");
+  const inPlatformer = (at: string) => `a slot of ${PLATFORMER} for ${at}`;
+  it.each([
+    {
+      who: "the game",
+      config: list(PLATFORMER).replace("m0()", "m0({ modules: { camera: false, sound: false } })"),
+      off: [
+        `the game turned off ${inPlatformer("@me/camera, at modules.0.modules.camera")}`,
+        `the game turned off ${inPlatformer("@me/sound, at modules.0.modules.sound")}`,
+      ],
+    },
+    {
+      who: "a kit",
+      config: list("@me/calm"),
+      off: [
+        `@me/calm turned off ${inPlatformer("@me/camera, at modules.0.modules.my-kit.modules.camera")}`,
+      ],
+    },
+    { who: "nobody", config: list(PLATFORMER), off: [] },
+  ])("says which optional slots $who turned off", async ({ config, off }) => {
+    const own = Object.fromEntries(slots.map(({ name, version }) => [name, version]));
+    const { code, said } = await check(config, slots, own);
+
+    const [, told] = said.split(PASSED);
+    expect(told?.split("\n[")[0]?.split("\n    ")).toEqual([
+      expect.stringMatching(/^\d module\(s\) checked$/),
+      ...off,
+    ]);
+    expect(code).toBe(0);
+  });
+
+  it("says which slots are off when another one misses its package", async () => {
+    const config = list(PLATFORMER).replace("m0()", "m0({ modules: { camera: false } })");
+    const packages = slots.filter(({ name }) => name === PLATFORMER || name === "@me/pad");
+    const { said } = await check(config, packages, { [PLATFORMER]: "1.0.0", "@me/pad": "1.0.0" });
+
+    expect(said).toContain(
+      `module(s) checked\n    the game turned off a slot of ${PLATFORMER} for`,
+    );
+    expect(said).toContain("✗ contract requirements satisfied: ");
+  });
+
+  it("answers when a module refuses its options, and a slot misses its package", async () => {
+    const refuses = 'validate() { throw new Error("no level"); }, setup() {}';
+    const strict = { ...pack("@me/strict"), files: { "module.js": code("@me/strict", refuses) } };
+    const packages = slots.filter(({ name }) => name === PLATFORMER || name === "@me/pad");
+    const own = { [PLATFORMER]: "1.0.0", "@me/pad": "1.0.0", "@me/strict": "1.0.0" };
+    const { code: exit, said } = await check(
+      list(PLATFORMER, "@me/strict"),
+      [...packages, strict],
+      own,
+    );
+
+    expect(said).toContain("✓ WASM binary: ");
+    const [, contract] = said.split("✗ contract requirements satisfied: ");
+    expect(contract).toContain('"@me/camera"');
+    expect(contract).toContain("\n    no level\n");
+    expect(exit).toBe(1);
+  });
+
   it.each([
     { state: "not JSON", pad: { ...PAD, files: { "package.json": "{" } } },
     { state: "null", pad: { ...PAD, files: { "package.json": "null" } } },
@@ -310,9 +411,14 @@ async function install(manager: string, packages: FixturePackage[], files: Recor
     await fs.mkdir(path.dirname(path.join(game, name)), { recursive: true });
     await fs.writeFile(path.join(game, name), text);
   }
+  if (manager === "yarn 4") await writeYarn4(game, npm.url);
   // The game of an author who made npm accept it.
-  const env = { ...process.env, npm_config_legacy_peer_deps: "true" };
-  await run(manager, ["install"], { cwd: game, env });
+  const env = {
+    ...process.env,
+    npm_config_legacy_peer_deps: "true",
+    YARN_ENABLE_IMMUTABLE_INSTALLS: "false",
+  };
+  await run(manager.split(" ")[0] ?? "", ["install"], { cwd: game, env });
   await assertNoLinkOut(game);
 }
 
@@ -357,6 +463,75 @@ describe("the commands of gwen doctor", { timeout: 90_000 }, () => {
     const after = await doctor();
     expect(after.said).toContain(`${PASSED}8 module(s) checked`);
     expect(after.code).toBe(0);
+  });
+
+  const inPeers = ["npm", "pnpm", "pnpm by default", "yarn", "yarn 4", "bun"].flatMap((manager) => [
+    { manager, listed: "^1.0.0" },
+    // npm refuses a game that asks for one version, with a kit that asks for another one.
+    ...(manager === "npm" ? [] : [{ manager, listed: "2.0.0" }]),
+  ]);
+  it.each(inPeers)("repair, with $manager, a peer of the game in $listed", async (each) => {
+    const [manager = ""] = each.manager.split(" ");
+    if (isAbsent(manager)) return;
+    const peerDependencies = { "@me/pad": each.listed };
+    const own = { dependencies: { "@me/kit": "1.0.0" }, peerDependencies };
+    const byDefault = { "pnpm-workspace.yaml": "packages: ['packages/*']\n" };
+    await install(each.manager, [PAD, PAD_2, KIT], {
+      ...(each.manager === "pnpm by default" ? byDefault : {}),
+      "package.json": JSON.stringify({ name: "game", type: "module", private: true, ...own }),
+      "gwen.config.ts": list("@me/kit"),
+    });
+
+    let last = await doctor();
+    // The version of the game first, then the one of the kit.
+    const turns = each.listed === "^1.0.0" ? 1 : 2;
+    for (let turn = 0; turn < turns && last.code !== 0; turn += 1) {
+      for (const command of commandsOf(last.said)) await run("sh", ["-c", command], { cwd: game });
+      last = await doctor();
+    }
+    expect(last.said).toContain(`${PASSED}2 module(s) checked`);
+    // The repair is in the files of the game: the next install keeps it.
+    const next = run(manager, ["install"], { cwd: game });
+    expect(await next.then(() => "kept", String)).toBe("kept");
+    expect((await doctor()).code).toBe(0);
+  });
+
+  const WITH_PEERS = ["pnpm", "yarn", "yarn 4"];
+  it.each(WITH_PEERS)("repair, with %s, a peer that the workspace installs", async (manager) => {
+    if (isAbsent(manager.split(" ")[0] ?? "")) return;
+    const root = { name: "root", private: true, workspaces: ["packages/*"] };
+    const dependencies = { "@me/kit": "1.0.0", "@me/pad": "1.0.0" };
+    const member = { name: "game", version: "1.0.0", type: "module" };
+    const own = { ...member, peerDependencies: { "@me/pad": "^1.0.0" } };
+    await install(manager, [PAD, pack("@me/pad", {}, {}, "1.1.0"), KIT], {
+      "package.json": JSON.stringify({ ...root, dependencies }),
+      "packages/game/package.json": JSON.stringify(own),
+      "packages/game/gwen.config.ts": list("@me/kit"),
+    });
+    await fs.rm(path.join(game, "node_modules/@me/pad"), { recursive: true });
+    const cwd = path.join(game, "packages/game");
+    const before = await runGwen(cwd, "doctor");
+    expect(before.error).toContain("@me/pad is not installed");
+
+    for (const command of commandsOf(before.error)) await run("sh", ["-c", command], { cwd });
+    expect((await runGwen(cwd, "doctor")).out).toContain(`${PASSED}2 module(s) checked`);
+    // With the plugin in there too, the next install of the workspace gives two copies.
+    expect(JSON.parse(await fs.readFile(path.join(cwd, "package.json"), "utf8"))).toEqual(own);
+  });
+
+  it("repair, with yarn 4, a peer of the game that is a dependency too", async () => {
+    if (isAbsent("yarn")) return;
+    const own = { peerDependencies: { "@me/pad": "^1.0.0" }, type: "module" };
+    const write = (pad: string) =>
+      JSON.stringify({ ...own, dependencies: { "@me/kit": "1.0.0", "@me/pad": pad } });
+    const files = { "package.json": write("2.0.0"), "gwen.config.ts": list("@me/kit") };
+    await install("yarn 4", [PAD, PAD_2, KIT], files);
+    const { said } = await doctor();
+    expect(said).toContain(`Write version "^1.0.0" of @me/pad in ${game}/package.json first\n`);
+
+    await fs.writeFile(path.join(game, "package.json"), write("^1.0.0"));
+    for (const command of commandsOf(said)) await run("sh", ["-c", command], { cwd: game });
+    expect((await doctor()).code).toBe(0);
   });
 
   const inBoth = MANAGERS.flatMap((manager) => [
