@@ -8,13 +8,15 @@ export interface AddRequest {
   readonly module: string;
   readonly dev: boolean;
   readonly yes: boolean;
+  /** The slots of `--without`. Undefined when it is not there. */
+  readonly without: readonly string[] | undefined;
 }
 
 export const UNCHANGED = "The config is unchanged.";
 export const installedState = (names: readonly string[]) =>
   `Installed: ${[...new Set(names)].join(", ")}. ${UNCHANGED}`;
 
-/** The command to type again, with `answer`, as `--yes`. */
+/** The command to type again, with `answer`, `--yes` or `--without camera`. */
 export const again = ({ module, dev }: AddRequest, answer: string) =>
   `"gwen add ${module}${dev ? " --dev" : ""} ${answer}"`;
 

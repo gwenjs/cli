@@ -1,0 +1,162 @@
+/** The optional slots of a kit in `gwen add`: the question, and what it says. */
+
+import type { PackageIssue } from "@gwenjs/app/resolve";
+import { consola } from "consola";
+import { neededBy } from "../core/needed-packages.js";
+import { isWithin, readSlots, type OptionalSlot } from "../core/optional-slots.js";
+import { parseError } from "../core/types/guards.js";
+import { again, installedState, stop, type AddRequest } from "./add-request.js";
+
+const STATES = { on: ", installed", off: ", off", missing: "" } as const;
+const listSlots = (slots: readonly OptionalSlot[]) =>
+  slots.map((slot) => `  ${slot.name} (${slot.package}${STATES[slot.state]})`).join("\n");
+
+const listProblems = (slots: readonly OptionalSlot[]) =>
+  slots.map((slot) => `  ${slot.name}: ${slot.problem}`).join("\n");
+
+/** The names of `--without`. Undefined when it is not there. */
+export function readWithout(value: string | undefined, rawArgs: readonly string[]) {
+  if (value === undefined) return undefined;
+  const names = value.split(",").flatMap((name) => name.trim() || []);
+  const given = rawArgs.filter((arg) => /^--without(=|$)/.test(arg));
+  const isName = (name: string) => !name.startsWith("-"); // `--without --yes` has no name.
+  if (names.length > 0 && names.every(isName) && given.length === 1) return names;
+  return stop("Give --without once, with the names: --without camera,sound");
+}
+
+/** Which of these slots the game takes. With no terminal and no option, nothing is chosen. */
+async function chooseSlots(
+  slots: readonly OptionalSlot[],
+  request: AddRequest,
+  state: string,
+): Promise<readonly OptionalSlot[]> {
+  const { module, yes, without } = request;
+  if (without !== undefined) return slots.filter(({ name }) => !without.includes(name));
+  if (yes) return slots;
+  const names = slots.map(({ name }) => name);
+  if (!process.stdin.isTTY) {
+    stop(
+      `${module} has optional packages, and there is no terminal to ask which ones to add:\n` +
+        `${listSlots(slots)}\n${state}\nTo take them all, run ${again(request, "--yes")}. To leave ` +
+        `some out, name them: ${again(request, `--without ${names.join(",")}`)}.`,
+    );
+  }
+  const answer: unknown = await consola
+    .prompt(`Which optional packages of ${module}?`, {
+      type: "multiselect",
+      required: false,
+      options: slots.map((slot) => ({ value: slot.name, label: `${slot.name} (${slot.package})` })),
+      initial: names,
+      cancel: "reject", // Else Ctrl+C gives `initial`, which is all of them.
+    })
+    .catch(() => undefined);
+  if (!Array.isArray(answer)) stop(state);
+  return slots.filter(({ name }) => answer.includes(name));
+}
+
+/** Stops for a name of `--without` that is not in `seen`. A slot that is not loaded can hold more. */
+function checkNames(
+  slots: readonly OptionalSlot[],
+  seen: ReadonlySet<string>,
+  request: AddRequest,
+  state: string,
+): void {
+  const { module, without = [] } = request;
+  const isKnown = (name: string) =>
+    seen.has(name) || slots.some((own) => own.state !== "on" && name.startsWith(`${own.name}.`));
+  const unknown = without.find((name) => !isKnown(name));
+  if (unknown === undefined) return;
+  const holder = slots.find((slot) => slot.problem && unknown.startsWith(`${slot.name}.`));
+  if (holder)
+    stop(`"${unknown}" is not read, as ${holder.name} fails: ${holder.problem}\n${state}`);
+  const rest = slots.length === 0 ? ", which has none." : `. They are:\n${listSlots(slots)}`;
+  stop(`"${unknown}" is not an optional slot of ${module}${rest}\n${state}`);
+}
+
+/** {@link readSlots}, and what to do when the config or the kit does not load. */
+async function slotsOf(request: AddRequest, left: readonly OptionalSlot[], state: string) {
+  const { module, without } = request;
+  try {
+    const { slots, listedAt } = await readSlots(module, process.cwd(), left);
+    if (listedAt === undefined) return slots;
+    if (without === undefined) return [];
+  } catch (error: unknown) {
+    // No optional package is missing: there is nothing to choose.
+    if (without === undefined && neededBy([module], process.cwd()).optional.length === 0) return [];
+    stop(`The optional packages of ${module} are not read: ${parseError(error)}\n${state}`);
+  }
+  return stop(`The config has ${module} already: write \`false\` there for a slot to leave out.`);
+}
+
+/**
+ * Asks which optional slots of the module to add, and installs their packages. Each turn does one
+ * thing, then reads the slots again: an answer or an install can show the slots of another kit, and can
+ * move the slots that are there. An answer is for the `id` of a slot, which does not move.
+ *
+ * @param modules - What is installed.
+ * @param install - Installs these packages, and gives all that is installed.
+ * @returns `left`: the slots that the author leaves out. `slots`: all of them.
+ */
+export async function addSlots(
+  modules: readonly string[],
+  request: AddRequest,
+  install: (
+    issues: readonly PackageIssue[],
+    installed: readonly string[],
+    request: AddRequest,
+  ) => Promise<readonly string[]>,
+) {
+  const seen = new Set<string>();
+  const taken = new Set<string>();
+  const refused = new Set<string>();
+  const tried = new Set<string>();
+  const readings = new Set<string>();
+  let left: readonly OptionalSlot[] = [];
+  let installed = modules;
+  for (;;) {
+    const state = installedState(installed);
+    const isAnswered = taken.size + refused.size > 0;
+    const without = isAnswered ? left.map((slot) => slot.name) : undefined;
+    const answered = { ...request, without: request.without ?? without };
+    const slots = await slotsOf(answered, left, state);
+    for (const { name } of slots) seen.add(name);
+
+    const out = slots.filter(({ id }) => refused.has(id));
+    const places = out.map(({ at }) => at).join();
+    const isMoved = places !== left.map(({ at }) => at).join();
+    const stuck = out.find((slot) => (isMoved ? readings.has(places) : slot.state !== "off"));
+    if (stuck) stop(`gwen does not turn off ${stuck.name}, which is left out.\n${state}`);
+    if (isMoved) {
+      readings.add(places);
+      left = out;
+      continue;
+    }
+
+    const asked = slots.filter(
+      ({ id, state: is }) => is !== "off" && !taken.has(id) && !refused.has(id),
+    );
+    if (asked.length > 0) {
+      const answer = await chooseSlots(asked, request, state);
+      const no = asked.filter((slot) => !answer.includes(slot));
+      for (const { id } of no) refused.add(id);
+      // A slot in a kit that is refused has no answer: that kit can come by another way.
+      const yes = answer.filter((slot) => !no.some((each) => isWithin(slot, each)));
+      for (const { id } of yes) taken.add(id);
+      continue;
+    }
+
+    checkNames(slots, seen, request, state);
+    const chosen = slots.filter(({ id }) => taken.has(id));
+    const lost = chosen.filter((slot) => slot.problem && (!slot.issue || tried.has(slot.id)));
+    if (lost.length > 0) stop(`These optional slots do not load:\n${listProblems(lost)}\n${state}`);
+
+    const missing = chosen.filter((slot) => slot.issue);
+    if (missing.length === 0) return { left, slots };
+    for (const { id } of missing) tried.add(id);
+    installed = await install(
+      missing.flatMap(({ issue }) => issue ?? []),
+      installed,
+      answered,
+    );
+  }
+}
