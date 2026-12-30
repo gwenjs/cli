@@ -54,6 +54,12 @@ interface Overrides {
  * Reads the optional slots of `kit` in the game, as the build would with the kit in the config, and
  * `left` turned off there. When the config has the kit already, it reads the call of the author as it
  * is. It loads the code of the kit, and changes nothing.
+ *
+ * A slot of `left` that is in another slot of `left` can come back `on` at another place, with the same
+ * `id`, when its kit comes by two ways. Give the slots at their new places, and read again.
+ *
+ * @throws When the package, the config or the kit does not load, or when the kit has an error and no
+ * slot is read.
  */
 export async function readSlots(
   kit: string,
@@ -61,14 +67,19 @@ export async function readSlots(
   left: readonly OptionalSlot[],
 ): Promise<KitSlots> {
   const config = await resolveGwenConfig(projectDir);
+  const module = await loadModule(kit, projectDir);
+  if (!isGwenModuleBare(module)) return { slots: [], listedAt: undefined };
   const entries = config.modules ?? [];
   const isKit = (entry: unknown) =>
-    (isGwenModuleCall(entry) || isGwenModuleBare(entry)) && moduleValueName(entry) === kit;
+    (isGwenModuleCall(entry) || isGwenModuleBare(entry)) &&
+    moduleValueName(entry) === moduleValueName(module);
   const index = entries.findIndex(isKit);
   const modules = overridesFor(left.map(({ at }) => at.split(IN)));
-  const extra = index === -1 ? await entryOf(kit, projectDir, modules) : [];
+  const call: GwenModuleEntry = { kind: "gwen:module-call", module, options: undefined, modules };
+  const extra = index === -1 ? [call] : [];
   const read = await new GwenApp().inspect(config, { root: projectDir, extra });
-  const top = `modules.${index === -1 ? entries.length : index}${IN}`;
+  const own = `modules.${index === -1 ? entries.length : index}`;
+  const top = `${own}${IN}`;
   const slots = read.optionalSlots.flatMap(({ at: place, package: name, askedBy, state }) => {
     if (!place.startsWith(top)) return [];
     const isAsked = (each: PackageIssue) => each.package === name && each.askedBy === askedBy;
@@ -80,20 +91,18 @@ export async function readSlots(
     const slot = { id, name: names.join("."), at, package: name, state, issue };
     return { ...slot, problem: issue ? describeIssue(issue) : failure };
   });
+  const error = read.issues.find((each) => `${each.path}.`.startsWith(`${own}.`));
+  if (error && slots.length === 0) throw new Error(error.received);
   return { slots, listedAt: index === -1 ? undefined : index };
 }
 
-/**
- * The entry that `gwen add` writes for `kit`, which is in the `node_modules` of `root` or of a folder
- * above. None for a package that exports no module value.
- */
-async function entryOf(kit: string, root: string, modules: Overrides): Promise<GwenModuleEntry[]> {
+/** The module of `kit`, which is in the `node_modules` of `root` or of a folder above. */
+async function loadModule(kit: string, root: string): Promise<unknown> {
   const isHere = existsSync(path.join(root, "node_modules", kit));
-  if (!isHere && path.dirname(root) !== root) return entryOf(kit, path.dirname(root), modules);
+  if (!isHere && path.dirname(root) !== root) return loadModule(kit, path.dirname(root));
   const file = pathToFileURL(resolveModuleEntry(root, kit)).href;
   const { default: module }: { default?: unknown } = await import(file);
-  if (!isGwenModuleBare(module)) return [];
-  return [{ kind: "gwen:module-call", module, options: undefined, modules }];
+  return module;
 }
 
 /** The slots of `paths` set to `false`, each one in the kit that holds it. */
