@@ -2,12 +2,22 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import path from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
+import { gameFolders } from "@gwenjs/app/resolve";
 
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const BIN = fileURLToPath(new URL("../bin.js", import.meta.url));
 
+/** `gwen add` runs a real package manager, which changes the `node_modules` of the workspace. */
+function assertNotInCli(cwd: string): void {
+  const isCli = (folder: string) => path.relative(ROOT, folder) === "";
+  if (gameFolders(cwd).some(isCli)) throw new Error(`${cwd} is in the workspace of the cli`);
+}
+
 export async function runGwen(cwd: string, ...args: string[]) {
+  if (args[0] === "add") assertNotInCli(cwd);
   const child = spawn(process.execPath, [BIN, ...args], {
     cwd,
     env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", COLUMNS: "1000" },
