@@ -18,6 +18,7 @@ beforeEach(async () => {
 afterEach(() => fs.rm(top, { recursive: true, force: true }));
 
 const PEER = { peerDependencies: { "@me/pad": "^1.0.0" } };
+const OPTIONAL = { ...PEER, peerDependenciesMeta: { "@me/pad": { optional: true } } };
 const DEV = { devDependencies: { "@me/pad": "^1.0.0" } };
 const AT_ROOT = ["yarn.lock"];
 
@@ -43,6 +44,32 @@ describe("peerFolder", () => {
     { what: "the root installs it", root: { ...PEER, ...DEV }, own: {}, locks: AT_ROOT },
     { what: "the game installs it", root: PEER, own: DEV, locks: AT_ROOT },
     { what: "npm installs it", root: PEER, own: {}, locks: ["package-lock.json"] },
+    {
+      what: "npm leaves out an optional one",
+      root: OPTIONAL,
+      own: {},
+      locks: ["package-lock.json"],
+      folder: "root",
+    },
+    { what: "bun does too", root: {}, own: OPTIONAL, locks: ["bun.lock"], folder: "game" },
+    {
+      what: "npm installs it, the root requires it",
+      root: PEER,
+      own: OPTIONAL,
+      locks: ["package-lock.json"],
+    },
+    {
+      what: "npm installs it, the game requires it",
+      root: OPTIONAL,
+      own: PEER,
+      locks: ["package-lock.json"],
+    },
+    {
+      what: "npm installs an optional one",
+      root: OPTIONAL,
+      own: DEV,
+      locks: ["package-lock.json"],
+    },
     { what: "none lists it", root: {}, own: {}, locks: AT_ROOT },
   ])("$what: $folder", async ({ root, own, locks, folder }) => {
     const manifest = JSON.stringify({ ...root, workspaces: ["games/*"] });
