@@ -44,6 +44,7 @@ A kit asks the game for its plugins. When one is missing, is out of the range of
 
 - Run the commands in the order given, then `gwen doctor` again. They change versions in `package.json`: read them first. npm can refuse them when the game chose a version out of range itself, as for `gwen add`.
 - This check works when `gwen.config.ts` does not load too: a missing plugin is a common cause. It then reads the modules that are written out in the `modules` list.
+- In a workspace, a `package.json` above the game can list the plugin. The line then names each file that lists it, and the version to write there.
 - When another module asks for another range, the line says it. If no version goes with both, change the version of one of the modules.
 - A version out of range that the game chose itself, by a path or an override, is not reported, nor is an optional package that is absent. Two copies are, and the line says when the repair takes the place of a path.
 

@@ -1,6 +1,13 @@
 /** What is wrong with the packages of the modules of a game, and the command that repairs each one. */
 
-import { GwenPackageError, readListedPackages, type PackageIssue } from "@gwenjs/app/resolve";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import {
+  gameFolders,
+  GwenPackageError,
+  readListedPackages,
+  type PackageIssue,
+} from "@gwenjs/app/resolve";
 import { moduleValueName } from "@gwenjs/kit/module";
 import { readPackageJSON } from "pkg-types";
 import { readConfiguredModules } from "../utils/config-writer.js";
@@ -59,19 +66,24 @@ export async function checkPackages(
   const asking = await withTheirNeeds([...names, ...refused.map((each) => each.askedBy)], dir);
   const problems: string[] = [];
   const specs = new Map<string, string>();
+  let isListed = false;
   for (const issue of issues.values()) {
-    const problem = describeIssue(issue, await isThere(issue, dir));
-    problems.push(`${problem}${replaces(issue, dir)}${await othersAsking(issue, asking, dir)}`);
-    if (issue.problem.kind !== "not-installed") specs.set(issue.package, await fixOf(issue, dir));
+    const others = await othersAsking(issue, asking, dir);
+    const problem = `${describeIssue(issue, await isThere(issue, dir))}${replaces(issue, dir)}${others}`;
+    const spec = await fixOf(issue, dir);
+    const files = isAbsent(issue) ? [] : await filesAbove(issue.package, dir);
+    const version = spec.slice(issue.package.length + 1);
+    const edit = `. Write version "${version}" of ${issue.package} in ${files.join(" and in ")} first`;
+    problems.push(files.length > 0 ? problem + edit : problem);
+    if (files.length > 0 || issue.problem.kind === "not-installed") isListed = true;
+    else specs.set(issue.package, spec);
   }
   // One command for all: npm refuses to install a package while another one is out of range.
   const commands = specs.size > 0 ? [await installCommand([...specs.values()], dir)] : [];
-  if ([...issues.values()].some(({ problem }) => problem.kind === "not-installed")) {
-    commands.push(await installCommand([], dir));
-  }
+  if (isListed) commands.push(await installCommand([], dir));
   for (const name of written) {
-    const isListed = [...issues.values()].some((issue) => issue.package === name);
-    if (isListed || (await packageDir(name, dir))) continue;
+    const isGiven = [...issues.values()].some((issue) => issue.package === name);
+    if (isGiven || (await packageDir(name, dir))) continue;
     problems.push(`${name} is not installed`);
     commands.push(`gwen add ${name}`);
   }
@@ -101,6 +113,24 @@ async function fixOf(issue: PackageIssue, dir: string): Promise<string> {
   // The kit can ask for the version of its own copy only.
   const copy = problem.kind === "copies" ? problem.copies.at(-1) : undefined;
   return copy ? `${name}@${copy.version}` : toInstall(issue);
+}
+
+/**
+ * Each `package.json` that lists the package, from the game to the root of its workspace. None when
+ * only the game lists it: an install in the game changes that one.
+ */
+async function filesAbove(name: string, dir: string): Promise<string[]> {
+  const files = gameFolders(dir).map((folder) => path.join(folder, "package.json"));
+  const listing: string[] = [];
+  // For a file that is absent, `readPackageJSON` reads one above it.
+  for (const file of files.filter(existsSync)) {
+    const manifest = await readPackageJSON(file).catch(() => undefined);
+    const { dependencies, devDependencies, peerDependencies, optionalDependencies } =
+      manifest ?? {};
+    const fields = [dependencies, devDependencies, peerDependencies, optionalDependencies];
+    if (fields.some((field) => field && name in field)) listing.push(file);
+  }
+  return listing.some((file) => file !== files[0]) ? listing : [];
 }
 
 /** The game can have named one of the two copies itself: a path, an address. */
