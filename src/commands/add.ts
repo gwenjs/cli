@@ -59,7 +59,7 @@ import {
 } from "../core/needed-packages.js";
 import { isChanged, readCopies, type Copy } from "../core/listed-copies.js";
 import { npmRefusals } from "../core/npm-peers.js";
-import { isPeerOnly } from "../core/peer-packages.js";
+import { addPeer, peerFolder, type PeerSpecs } from "../core/peer-packages.js";
 import { parseError } from "../core/types/guards.js";
 import {
   indexInConfig,
@@ -69,7 +69,12 @@ import {
 } from "../core/optional-slots.js";
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
-import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
+import {
+  detectPackageManager,
+  findLock,
+  installCommand,
+  runInstall,
+} from "../utils/package-manager.js";
 import {
   appendModuleToConfig,
   ConfigWriteError,
@@ -183,8 +188,8 @@ async function warnOfChanges(before: ReadonlyMap<string, Copy>, names: string[])
 interface Packages {
   /** What to add. */
   readonly names: string[];
-  /** The same, for packages that only the `peerDependencies` of the game list. */
-  readonly peers?: string[];
+  /** The same, for packages that only `peerDependencies` list, by folder. */
+  readonly peers?: PeerSpecs;
   /**
    * Packages that the game lists, and that it needs too. With a name to install, npm leaves out those
    * of the root of the workspace: a last run takes them.
@@ -194,21 +199,23 @@ interface Packages {
 
 /** Runs the package manager. Gives its error, when it has one. */
 async function tryInstall(
-  { names, peers = [], listed = [] }: Packages,
+  { names, peers = new Map(), listed = [] }: Packages,
   dev: boolean,
 ): Promise<string | undefined> {
-  const added = [...names, ...peers];
+  const ofFolders = [...peers].map(([cwd, each]) => ({ cwd, specs: [...each.values()] }));
+  const added = [...names, ...ofFolders.flatMap(({ specs }) => specs)];
   let what = added.length === 0 ? "what the game lists" : added.join(", ");
   const lock = findLock(process.cwd());
   const why = lock?.isAbove ? ` with ${lock.manager}, as ${lock.path} says` : "";
   logger.info(`Installing ${what}${why} …`);
   const before = await readCopies(process.cwd());
   try {
-    if (names.length > 0 || peers.length === 0) await runInstall(names, { dev });
+    if (names.length > 0 || peers.size === 0) await runInstall(names, { dev });
     // Not in the `dependencies`: a recent yarn refuses a package that is there and a peer too.
-    if (peers.length > 0) {
-      what = peers.join(", ");
-      await runInstall(peers, { dev: true });
+    for (const { cwd, specs } of ofFolders) {
+      what = specs.join(", ");
+      if (cwd !== process.cwd()) logger.info(`${what}: in ${cwd}, whose package.json lists it.`);
+      await runInstall(specs, { dev: true, cwd });
     }
     const isThere = await Promise.all(listed.map(isOnDisk));
     if (added.length > 0 && isThere.includes(false)) {
@@ -233,11 +240,10 @@ async function installModules(modules: string[], request: AddRequest): Promise<v
   const own = readListedPackages(process.cwd());
   const names = modules.filter((name) => !own.has(name));
   const listed = modules.filter((name) => own.has(name));
-  const peers: string[] = [];
+  const peers: PeerSpecs = new Map();
   for (const name of listed) {
-    if (await isPeerOnly(name, "not-installed", process.cwd())) {
-      peers.push(`${name}@${own.get(name)}`);
-    }
+    const peer = { name, kind: "not-installed", spec: `${name}@${own.get(name)}` } as const;
+    await addPeer(peers, peer, process.cwd());
   }
   const failure = await tryInstall({ names, peers, listed }, request.dev);
   if (failure === undefined) return;
@@ -289,16 +295,17 @@ async function installNeeded(
   const clashing = needed.filter((issue) => !isAbsent(issue));
   await acceptChanges(clashing, request, state);
   const added: PackageIssue[] = [];
-  const peers: PackageIssue[] = [];
+  const peers: PeerSpecs = new Map();
   const listed: string[] = [];
   for (const issue of needed) {
     const { package: name, problem } = issue;
-    if (await isPeerOnly(name, problem.kind, process.cwd())) peers.push(issue);
+    const peer = { name, kind: problem.kind, spec: toInstall(issue) };
+    if (await addPeer(peers, peer, process.cwd())) continue;
     // An install takes what the game lists. To name it would change how the game lists it.
-    else if (problem.kind === "not-installed") listed.push(name);
+    if (problem.kind === "not-installed") listed.push(name);
     else added.push(issue);
   }
-  await install({ names: specs(added), peers: specs(peers), listed }, request.dev, state);
+  await install({ names: specs(added), peers, listed }, request.dev, state);
 }
 
 /** What to install, once for each package: when two modules disagree, the next check says it. */
@@ -348,10 +355,10 @@ async function showOptional(
 ): Promise<void> {
   for (const issue of neededBy([module], process.cwd()).optional) {
     if (slots.some((slot) => slot.package === issue.package)) continue;
-    const pm = detectPackageManager();
-    const isDev = dev || (await isPeerOnly(issue.package, issue.problem.kind, process.cwd()));
-    // Quotes for the shell: a range can have a space, a `>` or a `|`.
-    const command = `${pm} ${pm === "npm" ? "install" : "add"} "${toInstall(issue)}"${isDev ? " -D" : ""}`;
+    const from = process.cwd();
+    const folder = await peerFolder(issue.package, issue.problem.kind, from);
+    const place = { cwd: folder ?? from, from, dev: dev || folder !== undefined };
+    const command = await installCommand([toInstall(issue)], place);
     logger.info(`${module} works without ${issue.package}. To add it: ${command}`);
   }
 }
@@ -379,7 +386,7 @@ async function loadModules(request: AddRequest) {
   let state = UNCHANGED;
   const issues = packagesOf(game.error);
   const issue = issues.find((each) => each.package === module);
-  if (issue !== undefined && (await isPeerOnly(module, issue.problem.kind, process.cwd()))) {
+  if (issue && (await peerFolder(module, issue.problem.kind, process.cwd()))) {
     await installNeeded([issue], request, UNCHANGED);
   } else if (issue !== undefined) {
     if (!isAbsent(issue)) await acceptChanges([issue], request, UNCHANGED);

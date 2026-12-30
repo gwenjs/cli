@@ -100,17 +100,35 @@ async function installFlags(pm: PackageManager, cwd: string): Promise<string[]> 
   if (pm === "npm") return ["--include-workspace-root"];
   if (pm !== "yarn") return [];
   // yarn 1 does not see that a folder of `node_modules` is gone. A later yarn does, and refuses the flag.
+  return (await isYarn1(cwd)) ? ["--check-files"] : ["--no-immutable"];
+}
+
+async function isYarn1(cwd: string): Promise<boolean> {
   const { stdout } = await execa("yarn", ["--version"], { cwd });
-  return stdout.startsWith("1.") ? ["--check-files"] : ["--no-immutable"];
+  return stdout.startsWith("1.");
+}
+
+const readText = (cwd: string, file: string) =>
+  fs.promises.readFile(path.join(cwd, file), "utf8").catch(() => "");
+
+/** pnpm and yarn 1 add a package to the root of a workspace only with a flag, which the others refuse. */
+async function addFlags(pm: PackageManager, cwd: string): Promise<string[]> {
+  if (pm === "pnpm") {
+    // Without this list, the file has only the settings of a game that is in no workspace.
+    const isRoot = /^["']?packages["']?\s*:/m.test(await readText(cwd, "pnpm-workspace.yaml"));
+    return isRoot ? ["-w"] : [];
+  }
+  if (pm !== "yarn" || !(await readText(cwd, "package.json")).includes('"workspaces"')) return [];
+  return (await isYarn1(cwd)) ? ["-W"] : [];
 }
 
 /**
  * Runs an install command for the detected package manager.
  *
  * Maps to:
- * - pnpm: `pnpm add [--save-dev] <packages>`
+ * - pnpm: `pnpm add [-w] [--save-dev] <packages>`
  * - npm:  `npm install [--save-dev] <packages>`
- * - yarn: `yarn add [--dev] <packages>`
+ * - yarn: `yarn add [-W] [--dev] <packages>`
  * - bun:  `bun add [--dev] <packages>`
  *
  * With no package: `<manager> install`, with the flag that makes it take all that the game lists.
@@ -142,23 +160,34 @@ export async function runInstall(
   const args =
     packages.length === 0
       ? ["install", ...(await installFlags(pm, cwd))]
-      : [addSubCommand[pm], ...packages];
+      : [addSubCommand[pm], ...(await addFlags(pm, cwd)), ...packages];
   if (dev && packages.length > 0) args.push(devFlag[pm]);
 
   await execa(pm, args, { cwd, stdio: "inherit" });
 }
 
-/** What {@link runInstall} runs, for an author to copy. Quotes: a range can have a space or a `>`. */
+/**
+ * What {@link runInstall} runs, for an author to copy. Quotes: a range can have a space or a `>`.
+ *
+ * @param options.from - Where the author runs it, for a command of pnpm or yarn that installs in `cwd`.
+ */
 export async function installCommand(
   packages: string[],
-  { cwd, dev = false }: { cwd: string; dev?: boolean },
+  { cwd, dev = false, from = cwd }: { cwd: string; dev?: boolean; from?: string },
 ): Promise<string> {
   const pm = detectPackageManager(cwd);
-  if (packages.length === 0) {
-    // The machine can have no yarn, whose version gives the flag.
-    const flags = await installFlags(pm, cwd).catch(() => []);
-    return [pm, "install", ...flags].join(" ");
-  }
-  const names = packages.map((name) => `"${name}"`).join(" ");
-  return `${pm} ${pm === "npm" ? "install" : "add"} ${dev ? "-D " : ""}${names}`;
+  const place = from === cwd ? [] : [pm === "pnpm" ? "--dir" : "--cwd", `"${cwd}"`];
+  const isPlain = packages.length === 0;
+  // The machine can have no yarn, whose version gives the flag.
+  const flags = await (isPlain ? installFlags(pm, cwd) : addFlags(pm, cwd)).catch(() => []);
+  const devFlag = dev && !isPlain ? ["-D"] : [];
+  const names = packages.map((name) => `"${name}"`);
+  return [
+    pm,
+    ...place,
+    isPlain || pm === "npm" ? "install" : "add",
+    ...flags,
+    ...devFlag,
+    ...names,
+  ].join(" ");
 }
