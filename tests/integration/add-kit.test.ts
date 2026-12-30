@@ -91,6 +91,8 @@ beforeEach(async () => {
   const caches = {
     npm_config_cache: "npm",
     npm_config_store_dir: "pnpm",
+    // pnpm keeps what a registry said by its port, and a later test can get the same port.
+    npm_config_cache_dir: "pnpm-cache",
     YARN_CACHE_FOLDER: "yarn",
     BUN_INSTALL_CACHE_DIR: "bun",
   };
