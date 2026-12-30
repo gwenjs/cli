@@ -17,7 +17,7 @@ import {
   writePackage,
   type NpmRegistry,
 } from "../npm-registry.js";
-import { releaseRegistry, useRegistry } from "../registry-fixture.js";
+import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
 const GENERATED = fileURLToPath(new URL("../.generated", import.meta.url));
@@ -552,6 +552,33 @@ describe("gwen add of a kit that cannot be complete", { timeout: 60_000 }, () =>
       expect(code).toBe(0);
     },
   );
+
+  it.each([
+    { what: "the provider of a module", adds: "@me/sound", own: { "@me/pad": "~1.0.0" } },
+    {
+      what: "a package of a kit",
+      adds: "@me/duo",
+      own: { "@me/pad": "~1.0.0", "@me/duo": "1.0.0" },
+    },
+  ])("npm: the root lists $what, another one is new: installs the two", async ({ adds, own }) => {
+    await releaseRegistry(registry);
+    registry = await useRegistry({
+      modules: [
+        entry("sound", { npm: "@me/sound", requires: { services: ["fixture:svc"] } }),
+        entry("pad", { npm: "@me/pad", provides: ["fixture:svc"] }),
+      ],
+    });
+    await startInWorkspace(own);
+    const root = await read("../package.json");
+    await fs.rm(path.join(top, "node_modules/@me/pad"), { recursive: true });
+
+    const { code } = await add(adds, "--yes");
+
+    expect(await read("../node_modules/@me/pad/package.json")).toContain('"1.0.0"');
+    expect(await listed()).not.toHaveProperty(["@me/pad"]);
+    expect(await read("../package.json")).toBe(root);
+    expect(code).toBe(0);
+  });
 
   it("a module that the root of the workspace lists is not installed again", async () => {
     await startInWorkspace();
