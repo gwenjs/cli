@@ -48,6 +48,17 @@ A kit asks the game for its plugins. When one is missing, is out of the range of
 - When another module asks for another range, the line says it. If no version goes with both, change the version of one of the modules.
 - A version out of range that the game chose itself, by a path or an override, is not reported, nor is an optional package that is absent. Two copies are, and the line says when the repair takes the place of a path.
 
+## Optional packages that are off
+
+A kit can leave you the choice of a package. The check of the packages says which ones are off, who turned each one off, the game or a kit, and where. This is no error:
+
+```
+✓ packages of the modules: 2 module(s) checked
+    the game turned off a slot of @me/platformer for @me/camera, at modules.0.modules.camera
+```
+
+`modules.0` is the first module of the `modules` list. To turn the slot on, take `camera: false` out of there, and run `gwen add` with the kit. When a kit turned it off, write `camera: {}` at that place in the options of your module: `calm({ modules: { "my-kit": { modules: { camera: {} } } } })`.
+
 ## Notes
 
 - Exits with code 1 if any check fails.

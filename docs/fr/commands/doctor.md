@@ -48,6 +48,17 @@ Un kit demande ses plugins au jeu. Quand l'un d'eux manque, est hors de la plage
 - Quand un autre module demande une autre plage, la ligne le dit. Si aucune version ne va aux deux, changer la version de l'un des modules.
 - Une version hors de la plage que le jeu a choisie lui-même, par un chemin ou un override, n'est pas signalée, ni un paquet optionnel absent. Deux copies le sont, et la ligne dit quand la réparation prend la place d'un chemin.
 
+## Paquets optionnels éteints
+
+Un kit peut laisser le choix d'un paquet. La vérification des paquets dit lesquels sont éteints, qui a éteint chacun d'eux, le jeu ou un kit, et où. Ce n'est pas une erreur :
+
+```
+✓ packages of the modules: 2 module(s) checked
+    the game turned off a slot of @me/platformer for @me/camera, at modules.0.modules.camera
+```
+
+`modules.0` est le premier module de la liste `modules`. Pour rallumer l'emplacement, y enlever `camera: false`, puis lancer `gwen add` avec le kit. Quand un kit l'a éteint, écrire `camera: {}` à cette place dans les options de votre module : `calm({ modules: { "my-kit": { modules: { camera: {} } } } })`.
+
 ## Notes
 
 - Se termine avec le code 1 si une vérification échoue.
