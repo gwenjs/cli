@@ -129,6 +129,40 @@ describe("gwen add says registered only when the config has the module", () => {
       expect(await config()).toBe(EMPTY);
     });
 
+    it("the old text cannot come back: says that the config is changed, where, and why", async () => {
+      await withKit(asFunction('throw new Error("no level");'));
+      await start(EMPTY);
+      const { rename } = fs;
+      vi.spyOn(fs, "rename")
+        .mockImplementationOnce(rename)
+        .mockRejectedValue(new Error("the disk is full"));
+
+      expect(await add(KIT, "--yes")).toBe("exit 1");
+
+      expect(await config()).toContain("platformer(),");
+      expect(said).not.toContain("The config is unchanged");
+      expect(said).not.toContain("Write these lines");
+      expect(said).toContain("no level");
+      expect(said).toContain(
+        `${path.join(game, "gwen.config.ts")} is changed, and its old text could not be put back: the disk is full`,
+      );
+      expect(said).toMatch(
+        /Take these lines out of it:\n\n.*platformer\/module";\n\n {2}modules: \[platformer/,
+      );
+    });
+
+    it("nothing can be written: says that the config is unchanged", async () => {
+      await withKit((code) => code);
+      await start(EMPTY);
+      vi.spyOn(fs, "rename").mockRejectedValue(new Error("the disk is full"));
+
+      expect(await add(KIT, "--yes")).toBe("exit 1");
+
+      expect(await config()).toBe(EMPTY);
+      expect(said).toContain("in config: the disk is full\nInstalled: ");
+      expect(said).toContain("The config is unchanged.\nWrite these lines");
+    });
+
     it("the config had an error before: writes the kit, as the error is not of the kit", async () => {
       await withKit((code) => code);
       await start(`${EMPTY}throw new Error("boom");\n`);
