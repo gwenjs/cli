@@ -94,7 +94,9 @@ export async function runInstall(
     bun: "add",
   };
 
-  const args = packages.length === 0 ? ["install"] : [addSubCommand[pm], ...packages];
+  // In a CI, `pnpm install` refuses a package that its lock file does not have. `pnpm add` takes it.
+  const install = pm === "pnpm" ? ["install", "--no-frozen-lockfile"] : ["install"];
+  const args = packages.length === 0 ? install : [addSubCommand[pm], ...packages];
   if (dev && packages.length > 0) args.push(devFlag[pm]);
 
   await execa(pm, args, { cwd, stdio: "inherit" });
