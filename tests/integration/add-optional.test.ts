@@ -36,7 +36,7 @@ beforeEach(async () => {
   const caches = {
     npm_config_cache: "npm",
     npm_config_store_dir: "pnpm",
-    npm_config_cache_dir: "pnpm-cache", // As in `add-kit.test.ts`.
+    npm_config_cache_dir: "pnpm-cache", // As in `useCaches`.
     YARN_CACHE_FOLDER: "yarn",
     BUN_INSTALL_CACHE_DIR: "bun",
   };
