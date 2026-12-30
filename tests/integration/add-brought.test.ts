@@ -68,7 +68,13 @@ beforeEach(async () => {
     files: { "module.js": PAD },
   });
   const bell = { ...pad("1.0.0"), name: "@me/bell" };
-  npm = await serveNpmPackage(work, pad("1.0.0"), pad("2.0.0"), bell);
+  const controls = {
+    name: "@me/controls",
+    version: "1.0.0",
+    manifest: { ...bell.manifest, gwen: { type: "kit" }, peerDependencies: PEERS["@me/controls"] },
+    files: { "module.js": PACKAGES["@me/controls"] },
+  };
+  npm = await serveNpmPackage(work, pad("1.0.0"), pad("2.0.0"), bell, controls);
   vi.stubEnv("npm_config_@me:registry", npm.url);
   // Without these, npm asks the public registry, and writes in the cache of the user.
   vi.stubEnv("npm_config_audit", "false");
@@ -92,6 +98,8 @@ interface AddOptions {
   configFile?: string;
   /** The folder of the game that has the plugin in its `node_modules`. */
   padIn?: string;
+  /** The packages that the game does not have. */
+  absent?: readonly string[];
   /** What `gwen add` adds. */
   adds?: string;
 }
@@ -104,13 +112,20 @@ interface AddOptions {
 async function add(
   config: string,
   dependencies: Record<string, string>,
-  { files = {}, configFile = "gwen.config.ts", padIn = ".", adds = "@me/pad" }: AddOptions = {},
+  {
+    files = {},
+    configFile = "gwen.config.ts",
+    padIn = ".",
+    absent = [],
+    adds = "@me/pad",
+  }: AddOptions = {},
 ) {
   await fs.mkdir(GENERATED, { recursive: true });
   game = await fs.mkdtemp(path.join(GENERATED, "add-"));
   await fs.mkdir(path.join(game, "node_modules/@me"), { recursive: true });
   const linked: Record<string, string> = {};
   for (const [name, code] of Object.entries(PACKAGES)) {
+    if (absent.includes(name)) continue;
     const folder = `kits/${name.slice("@me/".length)}`;
     await writePackage(path.join(game, folder), {
       name,
@@ -335,9 +350,9 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
 
   describe("when the build refuses the game", () => {
     /** The `package.json` of a kit for the build: it reads what the game misses before it runs. */
-    const kitThatNeeds = (peerDependencies: Record<string, string>) => ({
-      "kits/platformer/package.json": JSON.stringify({
-        name: "@me/platformer",
+    const kitThatNeeds = (peerDependencies: Record<string, string>, name = "platformer") => ({
+      [`kits/${name}/package.json`]: JSON.stringify({
+        name: `@me/${name}`,
         version: "1.0.0",
         type: "module",
         exports: { "./module": "./module.js" },
@@ -347,19 +362,64 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     });
     const files = kitThatNeeds({ "@me/pad": "^1.0.0" });
     const config = list("@me/platformer");
-    const NOWHERE = "kits/none";
+    const PAD_ONLY = ["@me/pad"];
 
     it.each([
-      { state: "not listed", dependencies: {} },
-      { state: "listed and not on the disk", dependencies: INSTALLED },
-    ])("the plugin is $state: installs it, and shows how to set it", async ({ dependencies }) => {
-      const { said, ...result } = await add(config, dependencies, { files, padIn: NOWHERE });
+      { state: "not listed", own: {}, range: "^1.0.0" },
+      { state: "listed and not on the disk", own: { "@me/pad": "~1.0.0" }, range: "~1.0.0" },
+    ])("the plugin is $state: installs it, and shows how to set it", async ({ own, range }) => {
+      const { said, ...result } = await add(config, own, { files, absent: PAD_ONLY });
 
       expect(result).toEqual({ code: 0, config });
-      expect(said).toContain("Installing @me/pad@^1.0.0");
+      expect(said).toContain(`Installing @me/pad@${range}`);
       expect(said).toContain("platformer({ modules: { input: { /* options */ } } })");
-      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
+      expect(await listed()).toHaveProperty(["@me/pad"], range);
       expect(JSON.parse(await read("node_modules/@me/pad/package.json")).version).toBe("1.0.0");
+    });
+
+    it("listed and not on the disk, and the kit has another version: keeps the one of the game", async () => {
+      const own = { "@me/pad": "^2.0.0" };
+
+      const { said, ...result } = await add(config, own, { files, padIn: "kits/platformer" });
+
+      expect(result).toEqual({ code: 1, config });
+      expect(said).toContain("Installing @me/pad@^2.0.0");
+      expect(said).toContain('load two copies of "@me/pad"');
+      expect(await listed()).toHaveProperty(["@me/pad"], "^2.0.0");
+    });
+
+    it("for a kit that the config does not have: adds the plugin to the config", async () => {
+      const empty = "export default { modules: [] };\n";
+
+      const { code, said, config: after } = await add(empty, {}, { files, absent: PAD_ONLY });
+
+      expect(after).toMatch(/modules: \[\s*pad\(\)/);
+      expect(said).toContain("installed and registered");
+      expect(code).toBe(0);
+    });
+
+    it.each([
+      { state: "is missing, with its own plugin", absent: ["@me/controls", "@me/pad"] },
+      { state: "misses its own plugin", absent: PAD_ONLY },
+    ])("a kit of a kit $state: installs all, and shows how to set it", async ({ absent }) => {
+      const adventure = list("@me/adventure");
+      const { said, ...result } = await add(
+        adventure,
+        {},
+        {
+          files: {
+            ...kitThatNeeds({ "@me/controls": "^1.0.0" }, "adventure"),
+            ...(absent.includes("@me/controls") ? {} : kitThatNeeds(INSTALLED, "controls")),
+          },
+          absent,
+          adds: "@me/controls",
+        },
+      );
+
+      expect(result).toEqual({ code: 0, config: adventure });
+      expect(said).toContain('adventure({ modules: { "my-controls": { /* options */ } } })');
+      expect(await listed()).toHaveProperty(["@me/controls"]);
+      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
     });
 
     it("another package is missing too: installs the plugin, and says what is left", async () => {
@@ -368,7 +428,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
         {},
         {
           files: kitThatNeeds({ "@me/pad": "^1.0.0", "@me/bell": "^1.0.0" }),
-          padIn: NOWHERE,
+          absent: PAD_ONLY,
         },
       );
 
@@ -398,7 +458,11 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     it("for another plugin than the one to add: says it, and adds that one alone", async () => {
       const adds = "@me/bell";
 
-      const { code, said, config: after } = await add(config, {}, { files, padIn: NOWHERE, adds });
+      const {
+        code,
+        said,
+        config: after,
+      } = await add(config, {}, { files, absent: PAD_ONLY, adds });
 
       expect(said).toContain('"@me/platformer" needs "@me/pad"');
       expect(said).not.toContain("Installing @me/pad");
@@ -409,7 +473,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     it("the kit itself, as the build asks: installs what it misses", async () => {
       const adds = "@me/platformer";
 
-      const { said, ...result } = await add(config, {}, { files, padIn: NOWHERE, adds });
+      const { said, ...result } = await add(config, {}, { files, absent: PAD_ONLY, adds });
 
       expect(result).toEqual({ code: 0, config });
       expect(said).not.toContain("is not seen");
