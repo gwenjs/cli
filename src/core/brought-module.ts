@@ -2,9 +2,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { GwenApp, PackageIssue } from "@gwenjs/app/resolve";
+import type { GwenApp } from "@gwenjs/app/resolve";
 import { readPackageJSON } from "pkg-types";
-import { toInstall } from "./needed-packages.js";
 
 type Modules = GwenApp["modules"];
 
@@ -76,17 +75,6 @@ export async function versionInUse(
   for (const name of chain.reverse()) dir = (await packageDir(name, dir)) ?? dir;
   const manifest = await readPackageJSON(dir);
   return manifest.name === plugin ? manifest.version : undefined;
-}
-
-/**
- * What to install for a plugin that the game misses: the version that its kit runs, when the kit has
- * a copy, as pnpm installs it. Else what the game lists, or the range of the kit.
- */
-export async function missingSpec(issue: PackageIssue, projectDir: string): Promise<string> {
-  const kit = await packageDir(issue.askedBy, projectDir);
-  const dir = kit && (await packageDir(issue.package, kit));
-  const version = dir && (await readPackageJSON(dir)).version;
-  return version ? `${issue.package}@${version}` : toInstall(issue);
 }
 
 /** The folder of the package `name` for a file of `from`, as Node finds it. */

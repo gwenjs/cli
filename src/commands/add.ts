@@ -29,18 +29,13 @@ import { consola } from "consola";
 import { defineCommand } from "citty";
 import { readPackageJSON } from "pkg-types";
 import { loadProjectModules } from "../core/app-context.js";
-import {
-  bringersOf,
-  missingSpec,
-  packageDir,
-  versionInUse,
-  type Bringer,
-} from "../core/brought-module.js";
+import { bringersOf, packageDir, versionInUse, type Bringer } from "../core/brought-module.js";
 import {
   describeIssue,
   isAbsent,
   neededBy,
   toInstall,
+  toInstallBeside,
   withTheirNeeds,
 } from "../core/needed-packages.js";
 import { npmRefusals } from "../core/npm-peers.js";
@@ -158,8 +153,10 @@ async function installModules(names: string[], request: AddRequest): Promise<voi
 /**
  * Installs what `modules` need beside them, then what these packages need. Ends the command when the
  * game cannot be complete.
+ *
+ * @returns `modules`, and what was installed for them.
  */
-async function completeModules(modules: string[], request: AddRequest): Promise<void> {
+async function completeModules(modules: string[], request: AddRequest): Promise<string[]> {
   const installed = new Set(modules);
   const tried = new Set<string>();
   for (;;) {
@@ -169,7 +166,7 @@ async function completeModules(modules: string[], request: AddRequest): Promise<
       process.cwd(),
     );
     const needed = [...missing, ...clashing];
-    if (needed.length === 0) return;
+    if (needed.length === 0) return [...installed];
     if (needed.some((issue) => tried.has(toInstall(issue)))) {
       stop(`${state} These packages still do not go together:\n${describe(needed)}`);
     }
@@ -216,18 +213,23 @@ function showOptional({ module, dev }: AddRequest): void {
 const packagesOf = (error: unknown) => (error instanceof GwenPackageError ? error.packages : []);
 
 /**
- * The modules of the game. A build that refuses the game for `plugin` does not give them: the kit
- * that asks for it brings it, so the plugin is installed first. The config never gets it.
+ * The modules of the game. A build that refuses the game for `module`, or for what it needs, does not
+ * give them: these packages are installed first, then the game says if a kit brings `module`.
  */
-async function loadModules(plugin: string, dev: boolean) {
+async function loadModules(request: AddRequest) {
+  const { module, dev } = request;
   const first = await loadProjectModules(process.cwd());
-  const issue = packagesOf(first.error).find((each) => each.package === plugin);
-  if (issue === undefined) return first;
-  if (!isAbsent(issue)) stop(`${UNCHANGED}\n${parseError(first.error)}`);
-  await install([await missingSpec(issue, process.cwd())], dev);
+  const issues = packagesOf(first.error);
+  const issue = issues.find((each) => each.package === module);
+  if (issue === undefined && !issues.some(({ askedBy }) => askedBy === module)) return first;
+  if (issue !== undefined) {
+    if (!isAbsent(issue)) stop(`${UNCHANGED}\n${parseError(first.error)}`);
+    await install([await toInstallBeside(issue, process.cwd())], dev);
+  }
+  const installed = await completeModules([module], request);
   const second = await loadProjectModules(process.cwd());
-  if (second.modules.length > 0) return second;
-  return stop(`Installed: ${plugin}. ${UNCHANGED}\n${parseError(second.error)}`);
+  if (issue === undefined || second.error === undefined || second.modules.length > 0) return second;
+  return stop(`Installed: ${installed.join(", ")}. ${UNCHANGED}\n${parseError(second.error)}`);
 }
 
 /** Says who brings `plugin`, and where its options go. */
@@ -290,7 +292,8 @@ export const addCommand = defineCommand({
       );
     }
 
-    const { modules, error } = await loadModules(moduleName, isDev);
+    const request: AddRequest = { module: moduleName, dev: isDev, yes: assumeYes };
+    const { modules, error } = await loadModules(request);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
       if (!(await isListed(moduleName))) {
@@ -306,8 +309,7 @@ export const addCommand = defineCommand({
       await showBringers(moduleName, bringers);
       process.exit(ExitCode.SUCCESS);
     }
-    const isAsking = packagesOf(error).some(({ askedBy }) => askedBy === moduleName);
-    if (modules.length === 0 && error !== undefined && !isAsking) {
+    if (modules.length === 0 && error !== undefined) {
       logger.warn(
         `[GWEN:add] The config has an error, so a kit that brings ${moduleName} is not seen: ` +
           parseError(error),
@@ -320,7 +322,6 @@ export const addCommand = defineCommand({
       assumeYes,
     );
 
-    const request: AddRequest = { module: moduleName, dev: isDev, yes: assumeYes };
     const isInstalled = (await isListed(moduleName)) && (await isOnDisk(moduleName));
     const names = isInstalled ? providers : [moduleName, ...providers];
     if (names.length > 0) await installModules(names, request);

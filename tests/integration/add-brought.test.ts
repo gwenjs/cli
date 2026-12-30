@@ -470,6 +470,26 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
       expect(code).toBe(0);
     });
 
+    it("the kit itself, and another kit misses a package: installs what the first one needs", async () => {
+      const others = kitThatNeeds({ "@me/bell": "^1.0.0" }, "controls");
+      const adds = "@me/platformer";
+
+      const { said, ...result } = await add(
+        config,
+        {},
+        {
+          files: { ...files, ...others },
+          absent: PAD_ONLY,
+          adds,
+        },
+      );
+
+      expect(result).toEqual({ code: 0, config });
+      expect(said).toContain('"@me/controls" needs "@me/bell"');
+      expect(await listed()).toHaveProperty(["@me/pad"], "^1.0.0");
+      expect(await listed()).not.toHaveProperty(["@me/bell"]);
+    });
+
     it("the kit itself, as the build asks: installs what it misses", async () => {
       const adds = "@me/platformer";
 
