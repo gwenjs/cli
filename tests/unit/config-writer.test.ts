@@ -57,6 +57,17 @@ describe("appendModuleToConfig", () => {
     expect(occurrences).toBe(1);
   });
 
+  it("writes once a module that it gets twice", async () => {
+    const configPath = path.join(tmpDir, "gwen.config.ts");
+    await fs.writeFile(configPath, "export default { modules: [] };\n");
+
+    await appendModuleToConfig(["@me/kit", "@me/kit"], { configPath });
+
+    const content = await fs.readFile(configPath, "utf8");
+    expect(content.split("@me/kit/module")).toHaveLength(2);
+    expect(content.split("(),")).toHaveLength(2);
+  });
+
   it("throws when the config file does not exist", async () => {
     const configPath = path.join(tmpDir, "nonexistent.ts");
     await expect(appendModuleToConfig("@gwenjs/audio", { configPath })).rejects.toThrow(

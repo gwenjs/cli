@@ -23,6 +23,12 @@ vi.mock("../../src/utils/package-manager.js", async (load) => ({
 }));
 
 const CONFIG = "export default { modules: [] };\n";
+const LINES = `Write these lines in your config:
+
+  import kit from "@me/kit/module";
+
+  modules: [kit(), …]
+`;
 
 let game: string;
 let registry: string;
@@ -292,6 +298,100 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(await add(true)).toBe("exit 0");
 
     expect(installs()).toEqual([["@me/kit", "@me/deep"], ["@me/pad@^1.0.0"]]);
+  });
+
+  const needs = (...services: string[]) => entry("kit", { npm: "@me/kit", requires: { services } });
+  const gives = (npm: string, service: string) => entry(npm, { npm, provides: [service] });
+
+  it.each([
+    {
+      what: "names what is installed, and the lines, a provider before the module",
+      text: "const modules = [];\nexport default { modules };\n",
+      lines: [
+        '  import kit from "@me/kit/module";',
+        '  import deep from "@me/deep/module";',
+        '  import kitModule from "@you/kit/module";',
+        "",
+        "  modules: [kitModule(), deep(), kit(), …]",
+      ],
+    },
+    {
+      what: "leaves out what it has, and a name that it uses",
+      text:
+        'import deep from "@me/deep/module";\nimport you from "@you/kit/module";\n' +
+        'const kit = "a name";\nconst modules = [you(), deep()];\nexport default { modules, kit };\n',
+      lines: ['  import kitModule from "@me/kit/module";', "", "  modules: [kitModule(), …]"],
+    },
+  ])("a config that it cannot write: $what", async ({ text, lines }) => {
+    await releaseRegistry(registry);
+    registry = await useRegistry({
+      modules: [needs("a:svc", "b:svc"), gives("@me/deep", "a:svc"), gives("@you/kit", "b:svc")],
+    });
+    publish({});
+    await fs.writeFile(path.join(game, "gwen.config.ts"), text);
+
+    expect(await add(true)).toBe("exit 1");
+
+    expect(said).toContain("Installed: @me/kit, @me/deep, @you/kit. The config is unchanged.");
+    expect(said).toContain(`Write these lines in your config:\n\n${lines.join("\n")}\n`);
+    expect(await config()).toBe(text);
+  });
+
+  it("a module and its provider go in the config in one write", async () => {
+    await releaseRegistry(registry);
+    registry = await useRegistry({ modules: [needs("a:svc"), gives("@me/deep", "a:svc")] });
+    publish({});
+    const { rename } = fs;
+    vi.spyOn(fs, "rename")
+      .mockImplementationOnce(rename)
+      .mockRejectedValue(new Error("a second write"));
+
+    expect(await add(true)).toBe("exit 0");
+
+    expect(await config()).toContain("kit(),");
+    expect(await config()).toContain("deep(),");
+  });
+
+  it.each([
+    {
+      step: "writes",
+      fail: () => fs.mkdir(path.join(game, "gwen.config.ts.tmp")),
+      reason: "EISDIR",
+    },
+    {
+      step: "renames",
+      fail: () => vi.spyOn(fs, "rename").mockRejectedValue(new Error("no space left")),
+      reason: "no space left",
+    },
+  ])("the disk refuses when it $step the config: shows the lines", async ({ fail, reason }) => {
+    publish({});
+    await fail();
+
+    expect(await add()).toBe("exit 1");
+
+    expect(said).toContain(reason);
+    expect(said).toContain("Installed: @me/kit. The config is unchanged.");
+    expect(said).toContain(LINES);
+    expect(await config()).toBe(CONFIG);
+  });
+
+  it("the disk refuses the config: removes the file that it wrote beside", async () => {
+    publish({});
+    vi.spyOn(fs, "rename").mockRejectedValue(new Error("no space left"));
+
+    expect(await add()).toBe("exit 1");
+
+    expect(await fs.readdir(game)).not.toContain("gwen.config.ts.tmp");
+  });
+
+  it("there is no config: says it, and shows the lines", async () => {
+    await fs.rm(path.join(game, "gwen.config.ts"));
+    publish({});
+
+    expect(await add()).toBe("exit 1");
+
+    expect(said).toContain("Could not read config file");
+    expect(said).toContain(LINES);
   });
 
   it("stops when two modules ask for versions that do not go together", async () => {
