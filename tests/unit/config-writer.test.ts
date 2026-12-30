@@ -68,6 +68,55 @@ describe("appendModuleToConfig", () => {
     expect(content.split("(),")).toHaveLength(2);
   });
 
+  describe("with the options of a module", () => {
+    const moduleOptions = { "@me/kit": "{ modules: { camera: false } }", "@me/other": "{ x: 1 }" };
+    const write = async (text: string, names = ["@me/kit", "@me/pad"]) => {
+      const configPath = path.join(tmpDir, "gwen.config.ts");
+      await fs.writeFile(configPath, text);
+      const end: unknown = await appendModuleToConfig(names, {
+        configPath,
+        moduleOptions,
+      }).catch((error: unknown) => error);
+      return { end, content: await fs.readFile(configPath, "utf8") };
+    };
+
+    it("writes them in the call of that module only", async () => {
+      const { content } = await write("export default { modules: [] };\n");
+
+      expect(content).toContain("  pad(),\n  kit({ modules: { camera: false } }),");
+    });
+
+    it("cannot write: gives them in the lines", async () => {
+      const { end } = await write("export default {};\n");
+
+      const lines = expect.stringContaining(
+        "modules: [pad(), kit({ modules: { camera: false } }), …]",
+      );
+      expect(end).toMatchObject({ name: "ConfigWriteError", lines });
+    });
+
+    it("the text names the modules already: writes nothing, and gives the lines of each", async () => {
+      const text = '// soon: "@me/kit" "@me/other"\nexport default { modules: [] };\n';
+      const { end, content } = await write(text, ["@me/kit", "@me/other"]);
+
+      const message = expect.stringContaining("already names @me/kit, @me/other");
+      const lines = expect.stringContaining(
+        "modules: [other({ x: 1 }), kit({ modules: { camera: false } }), …]",
+      );
+      expect(end).toMatchObject({ name: "ConfigWriteError", message, lines });
+      expect(content).toBe(text);
+    });
+
+    it("the config calls the module already: the lines have its call, and no second import", async () => {
+      const text = 'import own from "@me/kit/module";\nexport default { modules: [own()] };\n';
+      const { end, content } = await write(text, ["@me/kit"]);
+
+      const lines = "\n  modules: [own({ modules: { camera: false } }), …]\n";
+      expect(end).toMatchObject({ name: "ConfigWriteError", lines });
+      expect(content).toBe(text);
+    });
+  });
+
   it("throws when the config file does not exist", async () => {
     const configPath = path.join(tmpDir, "nonexistent.ts");
     await expect(appendModuleToConfig("@gwenjs/audio", { configPath })).rejects.toThrow(
