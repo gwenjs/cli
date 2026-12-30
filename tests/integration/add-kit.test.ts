@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { packageDir } from "../../src/core/brought-module.js";
 import {
   assertNoLinkOut,
   serveNpmPackage,
@@ -129,10 +130,11 @@ const FOLDER = { "@me/wide": "file:./wide" };
 const writeFolder = () => writePackage(path.join(top, "wide"), plugin("@me/wide", "1.5.0"));
 
 /** A game in an npm workspace, whose root lists `@me/base`. */
-async function startInWorkspace(ofRoot = {}, dependencies = {}) {
+async function startInWorkspace(ofRoot = {}, dependencies = {}, workspaces = ["game"]) {
   game = path.join(top, "game");
   await fs.mkdir(game);
-  const workspace = { workspaces: ["game"], dependencies: { "@me/base": "1.0.0", ...ofRoot } };
+  if (workspaces.length > 1) await writePackage(path.join(game, "pad"), plugin("@me/pad", "2.5.0"));
+  const workspace = { workspaces, dependencies: { "@me/base": "1.0.0", ...ofRoot } };
   await fs.writeFile(path.join(top, "package.json"), JSON.stringify(workspace));
   await fs.writeFile(path.join(top, ".npmrc"), `@me:registry=${npm.url}\n`);
   const manifest = { name: "game", type: "module", dependencies };
@@ -226,7 +228,7 @@ for (const manager of MANAGERS) {
 /** The ways of an author to name a copy, and what each package manager does with it for a kit. */
 const CHOICES: {
   copy: string;
-  own: string | Partial<Record<Manager, string>>;
+  own: string;
   version: string;
   more?: Record<string, unknown>;
   kept: readonly Manager[];
@@ -236,11 +238,10 @@ const CHOICES: {
   { copy: "a link", own: "link:./pad", version: "2.5.0", kept: ["yarn"], changed: ["pnpm"] },
   {
     copy: "a package of the workspace",
-    own: { pnpm: "workspace:*", bun: "workspace:*", npm: "*" },
+    own: "workspace:*",
     version: "2.5.0",
     more: { workspaces: ["pad"] },
     kept: ["pnpm", "bun"], // yarn refuses to add a package to the root of a workspace.
-    changed: ["npm"],
   },
   {
     copy: "a tag",
@@ -263,10 +264,7 @@ const CHOICES: {
 ];
 const cases = (managers: "kept" | "changed") =>
   CHOICES.flatMap(({ own, ...choice }) =>
-    (choice[managers] ?? []).map((manager) => {
-      const spec = typeof own === "string" ? own : (own[manager] ?? "");
-      return { ...choice, manager, own: { "@me/pad": spec } };
-    }),
+    (choice[managers] ?? []).map((manager) => ({ ...choice, manager, own: { "@me/pad": own } })),
   ).filter(({ manager }) => !absent(manager));
 
 describe(
@@ -310,6 +308,47 @@ describe(
         expect(await versionOf("@me/pad")).toBe("2.0.0");
         expect(said).toContain("The game chose this copy");
         expect(code).toBe(0);
+      },
+    );
+
+    const inWorkspace = {
+      copy: "a package of the workspace",
+      manager: "npm",
+      version: "2.5.0",
+    } as const;
+    it.each([...cases("changed"), { ...inWorkspace, own: { "@me/pad": "*" } }])(
+      "$copy, that $manager changes: warns, and adds the kit",
+      async ({ copy, manager, own, version }) => {
+        if (copy === inWorkspace.copy) await startInWorkspace({}, own, ["game", "game/pad"]);
+        else {
+          await writePad();
+          await start(manager, own);
+        }
+        const before = await packageDir("@me/pad", game);
+
+        const { code, said } = await add(KIT);
+
+        const after = await packageDir("@me/pad", game);
+        expect(said).toContain(
+          `[warn] [GWEN:add] ${manager} changed @me/pad, which nothing asked to change: ` +
+            `it was ${version} in ${before}, it is 1.1.0 in ${after}.`,
+        );
+        expect(await listed()).toMatchObject(own);
+        expect(await read("gwen.config.ts")).toContain("platformer()");
+        expect(code).toBe(0);
+      },
+    );
+
+    it.each(MANAGERS.filter((manager) => !absent(manager)))(
+      "with %s: no warning for a version that the author accepts to change",
+      async (manager) => {
+        await start(manager, PAD_OUT_OF_RANGE);
+
+        const { code, said } = await add(KIT, "--yes");
+
+        expect(code).toBe(0);
+        expect(await versionOf("@me/pad")).toBe("1.1.0");
+        expect(said).not.toContain("nothing asked to change");
       },
     );
 
