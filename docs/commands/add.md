@@ -89,6 +89,7 @@ To set its options, write them in gwen.config.ts. Keep the options that are alre
 ## Notes
 
 - A package is listed when the `package.json` of the game has it in a dependency field, `peerDependencies` included, or when one above it does, up to the root of the workspace.
-- The package manager is the one of the nearest lock file (npm / pnpm / yarn / bun), from the folder of the game up to the root of its workspace. With no lock file, it is npm. In a folder that the workspace does not list, a recent yarn refuses the game: list it, or give it an empty `yarn.lock`.
+- The package manager is the one of the nearest lock file (npm / pnpm / yarn / bun), from the folder of the game up to the root of its workspace. When that file is above the game, the command names it. With no lock file, it is npm.
+- The same holds for a game in a folder that the workspace does not list. pnpm then adds the game to the lock file of the workspace, and a recent yarn refuses the game. To keep the game apart, give it its own lock file: run the install of the package manager that you want once, in the folder of the game. Two cases need an empty file there first: `pnpm-workspace.yaml` for pnpm in a pnpm workspace, `yarn.lock` for a recent yarn.
 - The module is registered in `gwen.config.ts` automatically, as an imported value: `gwen add @gwenjs/physics2d` adds `import physics2d from '@gwenjs/physics2d/module'` and puts `physics2d()` first in the `modules` array. The entries already there stay as they are. Pass the options of the module as the argument of the call: `physics2d({ gravity: 0 })`.
 - Run `gwen prepare` after adding a module to regenerate `.gwen/` type definitions.

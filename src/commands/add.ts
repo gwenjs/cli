@@ -50,7 +50,7 @@ import { npmRefusals } from "../core/npm-peers.js";
 import { parseError } from "../core/types/guards.js";
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
-import { detectPackageManager, runInstall } from "../utils/package-manager.js";
+import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
 import { appendModuleToConfig, readConfiguredModules } from "../utils/config-writer.js";
 import { getModules, type GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
@@ -150,7 +150,11 @@ async function tryInstall(
   listed: readonly string[] = [],
 ): Promise<string | undefined> {
   const what = names.length === 0 ? "what the game lists" : names.join(", ");
-  logger.info(`Installing ${what} …`);
+  const lock = findLock(process.cwd());
+  const isAbove =
+    lock !== undefined && path.dirname(lock.path) !== (await fs.realpath(process.cwd()));
+  const why = isAbove ? ` with ${lock.manager}, as ${lock.path} says` : "";
+  logger.info(`Installing ${what}${why} …`);
   const before = await readCopies(process.cwd());
   try {
     await runInstall(names, { dev });
