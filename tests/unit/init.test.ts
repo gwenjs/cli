@@ -516,6 +516,39 @@ describe("initCommand scaffold (integration)", () => {
     });
   }
 
+  /** What the command says after the files. */
+  async function nextSteps(): Promise<string> {
+    const { logger } = await import("../../src/utils/logger.js");
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+    await scaffold();
+    const lines = info.mock.calls.map(([line]) => String(line));
+    info.mockRestore();
+    return lines.slice(lines.indexOf("  Next steps:")).join("\n");
+  }
+
+  it("in a workspace, names the lock file above and says that the workspace must list the game", async () => {
+    await fs.writeFile(path.join(tmpDir, "pnpm-workspace.yaml"), 'packages: ["games/*"]\n');
+    await fs.writeFile(path.join(tmpDir, "pnpm-lock.yaml"), "");
+    const lock = path.join(await fs.realpath(tmpDir), "pnpm-lock.yaml");
+
+    const steps = await nextSteps();
+
+    expect(steps).toContain("    pnpm install\n");
+    expect(steps).toContain(
+      `The game is in the workspace of ${lock}. It must list "test-game" before the install.`,
+    );
+    expect(steps).toContain("To keep the game apart, see the docs of gwen init.");
+  });
+
+  it("in no workspace, names no lock file", async () => {
+    await fs.writeFile(path.join(tmpDir, "yarn.lock"), "");
+
+    const steps = await nextSteps();
+
+    expect(steps).toContain("    yarn install\n");
+    expect(steps).not.toContain("workspace");
+  });
+
   it("creates package.json with Vite 8, TypeScript 6, oxlint, oxfmt", async () => {
     await scaffold();
     const pkg = await readJson(path.join(projectDir, "package.json"));

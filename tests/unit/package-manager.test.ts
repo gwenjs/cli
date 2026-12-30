@@ -105,6 +105,28 @@ describe("detectPackageManager, in a workspace", () => {
     expect(detected()).toBe("npm");
   });
 
+  it.each([
+    { git: "a folder", file: ".git/HEAD" },
+    { git: "a file, as in a worktree", file: ".git" },
+  ])(
+    "does not read a lock file above the root of the repository of the game ($git)",
+    async (each) => {
+      await write("package.json", ROOT);
+      await write("yarn.lock");
+      await write(`games/one/${each.file}`);
+
+      expect(detected()).toBe("npm");
+    },
+  );
+
+  it("reads the lock file at the root of the repository", async () => {
+    await write("package.json", ROOT);
+    await write("yarn.lock");
+    await write(".git/HEAD");
+
+    expect(detected()).toBe("yarn");
+  });
+
   it("does not read a lock file above a game that is in no workspace", async () => {
     await write("package.json", "{}");
     await write("yarn.lock");
