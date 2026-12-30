@@ -16,7 +16,7 @@ interface Manifest {
 }
 
 /** The text names a copy: a path, an address or a tag, but `latest`. */
-const namesCopy = (listed: string) =>
+export const namesCopy = (listed: string) =>
   !/^(npm|catalog):|^latest$/.test(listed) && /[:/]|^(?![vx](\d|\b))[a-z]/i.test(listed);
 
 /** The packages that the game lists and that make npm refuse `spec`. Empty for another cause. */
