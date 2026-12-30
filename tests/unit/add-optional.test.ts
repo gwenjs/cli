@@ -359,27 +359,22 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
     );
   });
 
-  it("the config names the kit in a comment: shows the lines, so that no answer is lost", async () => {
-    const text = `// soon: "${KIT}"\n${CONFIG}`;
+  it.each([
+    { what: "names the kit", text: `// soon: "${KIT}"\n${CONFIG}` },
+    {
+      what: "has a list with the kit",
+      text: `import platformer from "${KIT}/module";\nexport default {\n  // modules: [platformer()],\n  modules: [],\n};\n`,
+    },
+  ])("a comment of the config $what: writes the answers", async ({ text }) => {
     await fs.writeFile(path.join(game, "gwen.config.ts"), text);
 
-    expect(await add(KIT, "--without", "camera")).toBe("exit 1");
+    expect(await add(KIT, "--without", "camera")).toBe("exit 0");
 
-    expect(said).toContain("modules: [platformer({ modules: { camera: false } }), …]");
-    expect(await config()).toBe(text);
+    expect(await config()).toMatch(/^ +platformer\(\{ modules: \{ camera: false \} \}\),$/m);
   });
 
-  it.each([
-    {
-      where: "a comment",
-      text: "export default {\n  // modules: [platformer()],\n  modules: [],\n};",
-    },
-    {
-      where: "another object",
-      text: "export const old = { modules: [platformer()] };\nexport default { modules: [] };",
-    },
-  ])("a list of modules in $where has the kit: shows the lines too", async ({ text }) => {
-    const whole = `import platformer from "${KIT}/module";\n${text}\n`;
+  it("another list of the config has the kit: shows the lines, so that no answer is lost", async () => {
+    const whole = `import platformer from "${KIT}/module";\nexport const old = { modules: [platformer()] };\nexport default { modules: [] };\n`;
     await fs.writeFile(path.join(game, "gwen.config.ts"), whole);
 
     expect(await add(KIT, "--without", "camera")).toBe("exit 1");

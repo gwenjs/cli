@@ -270,7 +270,7 @@ describe("gwen add of a kit with optional slots", { timeout: 60_000 }, () => {
   });
 
   it("a config that the command cannot write: installs, and shows the lines", async () => {
-    const text = "const modules = [];\nexport default { modules };\n";
+    const text = "const list = () => [];\nexport default { modules: list() };\n";
     await start("npm", {}, text);
 
     const { code, said } = await add("--without", "camera");

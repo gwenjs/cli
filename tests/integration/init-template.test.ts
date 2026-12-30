@@ -349,13 +349,19 @@ describe("gwen init with a template", () => {
     expect(await fs.readdir(tmp)).toEqual([]);
   });
 
-  it("writes nothing when a module cannot be added to the config of the template", async () => {
-    await serve({ ...TEMPLATE, "template/gwen.config.ts": "export default {};\n" });
+  it.each([
+    { how: "has no list", text: "export default {};\n" },
+    {
+      how: "uses the module in a condition",
+      text: 'import alpha from "@fixture/alpha/module";\nexport default { modules: [...(dev ? [alpha()] : [])] };\n',
+    },
+  ])("writes nothing when the config of the template $how", async ({ text }) => {
+    await serve({ ...TEMPLATE, "template/gwen.config.ts": text });
     expect(await exitCodeOf(init({ modules: "@fixture/alpha" }))).toBe(
       `exit ${ExitCode.ERROR_UNKNOWN}`,
     );
     expect(errors).toEqual([
-      '[GWEN:init] Could not use the template of the preset "platformer": @fixture/alpha cannot be added, template/gwen.config.ts has no "modules: []" array. Nothing was written.',
+      '[GWEN:init] Could not use the template of the preset "platformer": @fixture/alpha cannot be added, template/gwen.config.ts has no "modules: []" array that can take it. Nothing was written.',
     ]);
     expect(await fs.readdir(work)).toEqual([]);
     expect(await fs.readdir(tmp)).toEqual([]);

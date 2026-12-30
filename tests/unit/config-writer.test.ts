@@ -95,11 +95,12 @@ describe("appendModuleToConfig", () => {
       expect(end).toMatchObject({ name: "ConfigWriteError", lines });
     });
 
-    it("the text names the modules already: writes nothing, and gives the lines of each", async () => {
-      const text = '// soon: "@me/kit" "@me/other"\nexport default { modules: [] };\n';
+    it("the code uses the modules elsewhere: writes nothing, and gives the lines of each", async () => {
+      const text =
+        'import kit from "@me/kit/module";\nimport other from "@me/other/module";\nexport const later = [kit(), other()];\nexport default { modules: [] };\n';
       const { end, content } = await write(text, ["@me/kit", "@me/other"]);
 
-      const message = expect.stringContaining("already names @me/kit, @me/other");
+      const message = expect.stringContaining("already uses @me/kit, @me/other");
       const lines = expect.stringContaining(
         "modules: [other({ x: 1 }), kit({ modules: { camera: false } }), …]",
       );
@@ -193,6 +194,109 @@ describe("appendModuleToConfig writes the module as an imported value", () => {
     expect(await writeAndAppend(config, "@gwenjs/physics2d")).toBe(config);
   });
 
+  it.each([
+    {
+      how: "a comment on the line of the last import",
+      text: 'import a from "a"; // of "me"\nexport default { modules: [] };\n',
+      start: 'import a from "a"; // of "me"\nimport input from "@gwenjs/input/module"\nexport',
+    },
+    {
+      how: "the config on the line of the last import",
+      text: 'import a from "a"; export default { modules: [] };\n',
+      start: 'import a from "a";\nimport input from "@gwenjs/input/module"\n export',
+    },
+    {
+      how: "an import after the list",
+      text: 'export default { modules: [] };\nimport a from "a";\n',
+      start: "import input from '@gwenjs/input/module'\nexport",
+    },
+    {
+      how: "a letter that takes two places",
+      text: '// 🎮 é\nimport a from "a";\nexport default { modules: [] };\n',
+      start: '// 🎮 é\nimport a from "a";\nimport input from "@gwenjs/input/module"\nexport',
+    },
+    {
+      how: "a type of the module",
+      text: 'import type { Options } from "@gwenjs/input/module";\nimport { type Pad } from "@gwenjs/input/module";\nexport const own: Options & Pad = {};\nexport default { modules: [] };\n',
+      start:
+        'import type { Options } from "@gwenjs/input/module";\nimport { type Pad } from "@gwenjs/input/module";\nimport input from "@gwenjs/input/module"\nexport',
+    },
+  ])("writes the import and the call beside $how", async ({ text, start }) => {
+    const content = await writeAndAppend(text, "@gwenjs/input");
+
+    expect(content.slice(0, start.length)).toBe(start);
+    expect(content).toContain("export default { modules: [\n  input(),\n] };\n");
+  });
+
+  it.each([
+    ["satisfies", "export default { modules: [§] } satisfies Config;"],
+    ["as", "export default { modules: [§] as const };"],
+    ["a list that is not null", "export default { modules: [§]! };"],
+    ["an exported constant", "export const modules = [§];\nexport default { modules };"],
+    ["a constant that is spread", "const base = { modules: [§] };\nexport default { ...base };"],
+    ["an export by its name", "const own = { modules: [§] };\nexport { own as default };"],
+    ["a function", "export default () => ({ modules: [§] });"],
+    ["a call in defineConfig", "export default defineConfig(wrap({ modules: [§] }));"],
+    ["two methods", "export default { modules: [§].filter(Boolean).flat() };"],
+    [
+      "a call with modules of its own",
+      "export default wrap({ modules: [§a({ modules: { b: false } })] });",
+    ],
+    ["a quote in an expression", "export const quote = /'/;\nexport default { modules: [§] };"],
+    [
+      "a list of another object",
+      'export const old = { modules: ["a"] };\nexport default { modules: [§].filter(Boolean) };',
+    ],
+  ])("writes in the list of a config with %s", async (_, code) => {
+    const content = await writeAndAppend(code.replace("§", '"@me/a", '), "@gwenjs/input");
+
+    expect(content).toBe(
+      `import input from '@gwenjs/input/module'\n${code.replace("§", 'input(), "@me/a", ')}`,
+    );
+  });
+
+  it.each([
+    [
+      "two lists, and none is of the config",
+      "const a = { modules: [] };\nconst b = { modules: [] };",
+    ],
+    ["its list in a function", "const old = { modules: [] };\nexport default { modules: make() };"],
+    ["the list of a tool alone", 'export default { vite: { resolve: { modules: ["src"] } } };'],
+    ["a constant of itself", "const a = a;\nexport default { modules: a };"],
+  ])("does not write in a config with %s", async (_, code) => {
+    await expect(writeAndAppend(code, "@gwenjs/input")).rejects.toMatchObject({
+      message: expect.stringContaining("Could not find the list of modules"),
+      lines: expect.stringContaining("  modules: [input(), …]"),
+    });
+  });
+
+  it("names the import apart from a name that comes after a quote in an expression", async () => {
+    const content = await writeAndAppend(
+      "export const quote = /'/;\nconst input = 1;\nexport default { modules: [], input };\n",
+      "@gwenjs/input",
+    );
+    expect(content).toContain("inputModule(),");
+  });
+
+  it("uses another value of the package: writes the module", async () => {
+    const content = await writeAndAppend(
+      'import { Keys } from "@gwenjs/input";\nexport default { modules: [], jump: Keys.Space };\n',
+      "@gwenjs/input",
+    );
+    expect(content).toContain("input(),");
+  });
+
+  it.each([
+    { how: "another name of the module", text: 'import { pad } from "@gwenjs/input/module";\n' },
+    { how: "a module with a longer name", text: 'import inputs from "@gwenjs/input2/module";\n' },
+  ])("does not call $how", async ({ text }) => {
+    const config = `${text}export default { modules: ["@gwenjs/input2"] };\n`;
+
+    expect(await writeAndAppend(config, "@gwenjs/input")).toBe(
+      `${text}import input from "@gwenjs/input/module"\nexport default { modules: [input(), "@gwenjs/input2"] };\n`,
+    );
+  });
+
   it("names the import apart from a binding the config already has", async () => {
     const content = await writeAndAppend(
       `import input from './input'\nexport default { modules: [] }\n`,
@@ -212,6 +316,15 @@ describe("readConfiguredModules", () => {
 
   afterEach(async () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it("lists nothing of a comment, of another object, or of an entry that is not a module", async () => {
+    const configPath = path.join(tmpDir, "gwen.config.ts");
+    await fs.writeFile(
+      configPath,
+      'export const old = { modules: ["@me/old"] };\nexport default {\n  // modules: ["@me/soon"],\n  modules: ["@me/kit", 3, ...kits],\n};\n',
+    );
+    expect(await readConfiguredModules({ configPath })).toEqual(["@me/kit"]);
   });
 
   it("lists the packages of imported module values and of string entries, in order", async () => {
