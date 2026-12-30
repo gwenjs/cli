@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertNoLinkOut, serveNpmPackage, writeYarn4, type NpmRegistry } from "../npm-registry.js";
-import { isAbsent, machinePath } from "../package-managers.js";
+import { isAbsent, useCaches } from "../package-managers.js";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
@@ -44,19 +44,7 @@ beforeEach(async () => {
     module("@me/pad", "2.0.0"),
     module("@me/kit", "1.0.0", { "@me/pad": "^1.0.0" }, "@me/pad"),
   );
-  const caches = {
-    npm_config_cache: "npm",
-    npm_config_store_dir: "pnpm",
-    npm_config_cache_dir: "pnpm-cache", // As in `add-kit.test.ts`.
-    YARN_CACHE_FOLDER: "yarn",
-    YARN_GLOBAL_FOLDER: "yarn4",
-    BUN_INSTALL_CACHE_DIR: "bun",
-  };
-  for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
-  vi.stubEnv("PATH", machinePath());
-  // Without these, npm asks the public registry.
-  vi.stubEnv("npm_config_audit", "false");
-  vi.stubEnv("npm_config_update_notifier", "false");
+  useCaches(work);
   // In a CI, yarn 4 refuses the first install, which writes its lock file.
   vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", "false");
 });
@@ -75,6 +63,7 @@ const versionOf = async (name: string): Promise<unknown> =>
   (await read(`node_modules/${name}/package.json`)).version;
 
 const IN_DEV = { devDependencies: { "@me/pad": "2.0.0" } };
+const NO_MODULE = "export default { modules: [] };\n";
 const CONFIG = `import kit from "@me/kit/module";\nexport default { modules: [kit()] };\n`;
 
 const MANAGERS = ["npm", "pnpm", "pnpm without peers", "yarn", "yarn 4", "bun"];
@@ -85,7 +74,7 @@ async function start(manager: string, own: object, first: object = BASE) {
   const [command = ""] = manager.split(" ");
   await write("package.json", JSON.stringify(first));
   await write(".npmrc", `@me:registry=${npm.url}\n`);
-  await write("gwen.config.ts", "export default { modules: [] };\n");
+  await write("gwen.config.ts", NO_MODULE);
   if (manager === "yarn 4") await writeYarn4(game, npm.url);
   // Else pnpm takes the workspace of the tests.
   const setting = manager === "pnpm without peers" ? "autoInstallPeers: false\n" : "";
@@ -176,3 +165,48 @@ describe.each(MANAGERS)(
     );
   },
 );
+
+describe("gwen add of a peer of the root of the workspace", { timeout: 60_000 }, () => {
+  const KIT = { dependencies: { "@me/kit": "1.0.0" } };
+  const cases = ["pnpm without peers", "yarn", "yarn 4"].flatMap((manager) => [
+    { manager, by: "the root", added: "@me/pad", root: KIT, own: {}, config: CONFIG },
+    { manager, by: "the game", added: "@me/pad", root: {}, own: KIT, config: CONFIG },
+    { manager, by: "the command", added: "@me/kit", root: {}, own: {}, config: NO_MODULE },
+  ]);
+
+  it.each(cases)("$manager, the kit installed by $by: the game loads", async (each) => {
+    const { manager, added, root, own, config } = each;
+    const [command = ""] = manager.split(" ");
+    if (isOut(manager)) return;
+    const peerDependencies = { "@me/pad": "^1.0.0" };
+    const top = { name: "top", private: true, workspaces: ["games/*"], ...root };
+    const one = { name: "one", version: "1.0.0", type: "module", ...own };
+    const member = path.join(game, "games/one");
+    await fs.mkdir(member, { recursive: true });
+    await write("package.json", JSON.stringify({ ...top, peerDependencies }));
+    await write("games/one/package.json", JSON.stringify(one));
+    await write("games/one/gwen.config.ts", config);
+    for (const folder of [".", "games/one"]) {
+      await write(`${folder}/.npmrc`, `@me:registry=${npm.url}\n`);
+    }
+    if (manager === "yarn 4") await writeYarn4(game, npm.url);
+    if (command === "pnpm") {
+      await write("pnpm-workspace.yaml", 'packages: ["games/*"]\nautoInstallPeers: false\n');
+    }
+    await run(command, ["install"], { cwd: game });
+    await assertNoLinkOut(game);
+
+    const { code, out, error } = await runGwen(member, "add", added, "--yes");
+
+    expect(out + error).not.toContain("[error]");
+    expect(code).toBe(0);
+    expect(out).toContain(
+      `@me/pad@^1.0.0: in ${await fs.realpath(game)}, whose package.json lists`,
+    );
+    const after = await runGwen(member, "doctor");
+    expect(after.out + after.error).toContain("✓ packages of the modules: 2 module(s) checked");
+    const { devDependencies, ...rest } = await read("package.json");
+    expect(rest).toEqual({ ...top, peerDependencies });
+    expect(devDependencies).toEqual(peerDependencies);
+  });
+});

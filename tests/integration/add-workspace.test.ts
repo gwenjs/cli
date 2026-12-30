@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertNoLinkOut, serveNpmPackage, writeYarn4, type NpmRegistry } from "../npm-registry.js";
-import { isAbsent, machinePath } from "../package-managers.js";
+import { isAbsent, useCaches } from "../package-managers.js";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { runGwen } from "../run-gwen.js";
 
@@ -35,19 +35,7 @@ beforeEach(async () => {
   const manifest = { type: "module", exports: { "./module": "./module.js" } };
   const pad = { name: "@me/pad", version: "1.0.0", manifest, files: { "module.js": PAD } };
   npm = await serveNpmPackage(work, pad, { ...pad, name: "@me/base" });
-  const caches = {
-    npm_config_cache: "npm",
-    npm_config_store_dir: "pnpm",
-    npm_config_cache_dir: "pnpm-cache", // As in `add-kit.test.ts`.
-    YARN_CACHE_FOLDER: "yarn",
-    YARN_GLOBAL_FOLDER: "yarn4",
-    BUN_INSTALL_CACHE_DIR: "bun",
-  };
-  for (const [name, folder] of Object.entries(caches)) vi.stubEnv(name, path.join(work, folder));
-  vi.stubEnv("PATH", machinePath());
-  // Without these, npm asks the public registry.
-  vi.stubEnv("npm_config_audit", "false");
-  vi.stubEnv("npm_config_update_notifier", "false");
+  useCaches(work);
 });
 
 afterEach(async () => {
@@ -144,6 +132,44 @@ describe("gwen add in a game of a workspace", { timeout: 60_000 }, () => {
       expect(await read(top, "node_modules/@me/pad/package.json")).toContain("1.0.0");
       expect(JSON.parse(await read(game, "package.json"))).toEqual(own);
       expect(await read(game, "gwen.config.ts")).toContain("pad()");
+    },
+  );
+
+  it.for(["pnpm", "yarn", "yarn 4", "bun", "npm"])(
+    "%s: the game is the root of its workspace",
+    async (each, { skip }) => {
+      const [manager = "", isYarn4] = each.split(" ");
+      skip(isAbsent(manager));
+      vi.stubEnv("YARN_ENABLE_IMMUTABLE_INSTALLS", "false");
+      if (isYarn4) await writeYarn4(top, npm.url);
+      // With one pattern only, pnpm does not ask if the root is the right place.
+      const patterns = ["games/*", "apps/*"];
+      const workspaces = manager === "pnpm" ? {} : { workspaces: patterns };
+      const own = { name: "root", private: true, type: "module", ...workspaces };
+      const files = {
+        ".npmrc": `@me:registry=${npm.url}\n`,
+        "package.json": JSON.stringify({ ...own, dependencies: { "@me/base": "1.0.0" } }),
+        "gwen.config.ts": CONFIG,
+        ...(manager === "pnpm"
+          ? { "pnpm-workspace.yaml": `packages: ${JSON.stringify(patterns)}\n` }
+          : {}),
+      };
+      for (const [name, text] of Object.entries(files)) {
+        await fs.writeFile(path.join(top, name), text);
+      }
+      await promisify(execFile)(manager, ["install"], { cwd: top });
+      await assertNoLinkOut(top);
+
+      const { code, out, error } = await runGwen(top, "add", "@me/pad");
+
+      expect(out + error).not.toContain("[error]");
+      expect(code).toBe(0);
+      expect(await read(top, "node_modules/@me/pad/package.json")).toContain("1.0.0");
+      expect(JSON.parse(await read(top, "package.json"))).toEqual({
+        ...own,
+        dependencies: { "@me/base": "1.0.0", "@me/pad": "^1.0.0" },
+      });
+      expect(await read(top, "gwen.config.ts")).toContain("pad()");
     },
   );
 
