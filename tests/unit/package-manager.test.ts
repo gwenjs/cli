@@ -141,18 +141,21 @@ describe("runInstall", () => {
   });
 
   it.each([
-    { pm: "npm", lock: "package-lock.json" },
-    { pm: "pnpm", lock: "pnpm-lock.yaml" },
-    { pm: "yarn", lock: "yarn.lock" },
-    { pm: "bun", lock: "bun.lock" },
-  ])("with no package, $pm installs what the game lists, dev or not", async ({ pm, lock }) => {
-    await fs.writeFile(path.join(tmpDir, lock), "", "utf8");
-    const execaMock = vi.fn().mockResolvedValue(undefined);
-    vi.doMock("execa", () => ({ execa: execaMock }));
-    const { runInstall } = await import("../../src/utils/package-manager.js");
-    await runInstall([], { dev: true, cwd: tmpDir });
-    expect(execaMock.mock.calls).toEqual([[pm, ["install"], { cwd: tmpDir, stdio: "inherit" }]]);
-  });
+    { pm: "npm", lock: "package-lock.json", args: ["install"] },
+    { pm: "pnpm", lock: "pnpm-lock.yaml", args: ["install", "--no-frozen-lockfile"] },
+    { pm: "yarn", lock: "yarn.lock", args: ["install"] },
+    { pm: "bun", lock: "bun.lock", args: ["install"] },
+  ])(
+    "with no package, $pm installs what the game lists, dev or not",
+    async ({ pm, lock, args }) => {
+      await fs.writeFile(path.join(tmpDir, lock), "", "utf8");
+      const execaMock = vi.fn().mockResolvedValue(undefined);
+      vi.doMock("execa", () => ({ execa: execaMock }));
+      const { runInstall } = await import("../../src/utils/package-manager.js");
+      await runInstall([], { dev: true, cwd: tmpDir });
+      expect(execaMock.mock.calls).toEqual([[pm, args, { cwd: tmpDir, stdio: "inherit" }]]);
+    },
+  );
 
   it("supports multiple packages in a single call", async () => {
     await fs.writeFile(path.join(tmpDir, "pnpm-lock.yaml"), "", "utf8");
