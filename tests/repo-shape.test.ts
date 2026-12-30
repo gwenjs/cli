@@ -39,13 +39,14 @@ describe("repository shape", () => {
     expect(ci).toMatch(/needs\.conformance\.result/);
   });
 
+  /** The test files that vitest takes with these arguments, which `pnpm test` gives to it too. */
+  const filesOf = (args: string): string[] => {
+    const command = `node_modules/.bin/vitest list --filesOnly ${args}`;
+    const listed = execSync(command, { cwd: root, encoding: "utf8" });
+    return listed.split("\n").filter((file) => file.startsWith("tests/"));
+  };
+
   it("runs each test file in exactly one part of the stack job", () => {
-    /** The test files that vitest takes with these arguments, which `pnpm test` gives to it too. */
-    const filesOf = (args: string): string[] => {
-      const command = `node_modules/.bin/vitest list --filesOnly ${args}`;
-      const listed = execSync(command, { cwd: root, encoding: "utf8" });
-      return listed.split("\n").filter((file) => file.startsWith("tests/"));
-    };
     const parts = [...ci.matchAll(/^ +tests: (.+)$/gm)].map(([, args = ""]) => filesOf(args));
 
     expect(parts.flat().sort()).toEqual(filesOf("").sort());
@@ -54,6 +55,42 @@ describe("repository shape", () => {
     expect(ci.match(/^ +- part: /gm)).toHaveLength(parts.length);
     expect(ci).toContain("TESTS: ${{ matrix.tests }}\n");
     expect(ci).toContain('--cmd "pnpm test $TESTS"');
+  });
+
+  it("installs a browser in each part of the stack job whose tests name one, and in no other", () => {
+    /** The file, and the files of `tests/` that it imports, in turn. */
+    const withImports = (file: string): string[] => {
+      const all = new Set([file]);
+      for (const each of all) {
+        const imports = /\b(?:from|import)(?:[\s(]|\/\*(?:(?!\*\/).)*\*\/)*["'`](\.[^"'`]+)/g;
+        for (const [, from = ""] of read(each).matchAll(imports)) {
+          const imported = join(each, "..", from).replace(/\.[jt]s$/, "");
+          if (imported.startsWith("tests/")) all.add(`${imported}.ts`).add(`${imported}/index.ts`);
+        }
+      }
+      return [...all];
+    };
+    const COMMENT = /^\s*(?:\/\/.*|\*\/|\/?\*(?:(?!\*\/).)*(?:\*\/)?)/gm;
+    // Out of a comment. This file names them too, and opens no browser.
+    const namesBrowser = (file: string) =>
+      file !== "tests/repo-shape.test.ts" &&
+      /playwright|chromium/i.test(read(file).replace(COMMENT, ""));
+    const install = "pnpm exec playwright install --with-deps chromium";
+    const parts = ci.split(/^ +- part: /m).slice(1);
+
+    const users = parts.map((part) => {
+      const [, args = ""] = /^ +tests: (.+)$/m.exec(part) ?? [];
+      return filesOf(args).filter((file) => withImports(file).some(namesBrowser));
+    });
+    const installs = parts.map((part) => part.includes(`\n            browser: ${install}\n`));
+
+    expect(users[1]).toEqual([]);
+    expect(installs).toEqual([true, false]);
+    expect(users.map((files) => files.length > 0)).toEqual(installs);
+    expect(parts.map((part) => /^ +browser:/m.test(part))).toEqual(installs);
+    expect(ci.match(/playwright\S* install/g)).toHaveLength(1);
+    expect(ci).toContain("INSTALL_BROWSER: ${{ matrix.browser }}\n");
+    expect(ci).toContain('${INSTALL_BROWSER:+--cmd "$INSTALL_BROWSER"} \\\n');
   });
 
   it("makes CI Status wait for each part of the stack job, in 15 minutes at most", () => {
