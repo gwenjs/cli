@@ -26,150 +26,33 @@
  * the call of the kit where the options of the module go.
  */
 
-import { readListedPackages, resolveGwenConfig, type PackageIssue } from "@gwenjs/app/resolve";
-import { consola } from "consola";
+import { resolveGwenConfig } from "@gwenjs/app/resolve";
 import { defineCommand } from "citty";
 import { isReady, issuesAbove } from "../core/apart-game.js";
 import { loadProjectModules } from "../core/app-context.js";
 import { bringersOf, versionInUse } from "../core/brought-module.js";
-import {
-  describeIssue,
-  isAbsent,
-  isChosen,
-  neededBy,
-  toInstall,
-  toInstallBeside,
-  withTheirNeeds,
-} from "../core/needed-packages.js";
-import { npmRefusals } from "../core/npm-peers.js";
-import { addPeer, peerFolder, withoutPeers, type PeerSpecs } from "../core/peer-packages.js";
+import { isAbsent, neededBy, toInstallBeside, withTheirNeeds } from "../core/needed-packages.js";
+import { peerFolder } from "../core/peer-packages.js";
 import { parseError } from "../core/types/guards.js";
 import { indexInConfig, optionsWithout } from "../core/optional-slots.js";
 import { logger } from "../utils/logger.js";
-import { detectPackageManager } from "../utils/package-manager.js";
 import { appendModuleToConfig, ConfigWriteError } from "../utils/config-writer.js";
 import { getModules } from "../utils/module-registry.js";
 import { ExitCode } from "../utils/constants.js";
-import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
+import { installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { addSlots, readWithout } from "./add-slots.js";
 import { checkConfig, isInConfig, isListed, isPeer, packagesOf } from "./add-game.js";
-import { install, tryInstall } from "./add-install.js";
+import {
+  acceptChanges,
+  completeModules,
+  install,
+  installModules,
+  installNeeded,
+  installSlots,
+  showChosen,
+} from "./add-install.js";
 import { resolveProviders } from "./add-providers.js";
 import { leaveOutInKit, showBringers, showOptional, stopToLeaveOut } from "./add-show.js";
-
-/** Installs the modules. When npm refuses one for a version of the game, that version changes too. */
-async function installModules(modules: string[], request: AddRequest): Promise<void> {
-  const own = readListedPackages(process.cwd());
-  const names = modules.filter((name) => !own.has(name));
-  const listed = modules.filter((name) => own.has(name));
-  const peers: PeerSpecs = new Map();
-  for (const name of listed) {
-    const peer = { name, kind: "not-installed", spec: `${name}@${own.get(name)}` } as const;
-    await addPeer(peers, peer, process.cwd());
-  }
-  const failure = await tryInstall({ names, peers, listed }, request.dev);
-  if (failure === undefined) return;
-  const asked = detectPackageManager() === "npm" ? modules : [];
-  const refusals = asked.map((name) => {
-    const version = own.get(name);
-    return npmRefusals(version === undefined ? name : `${name}@${version}`, process.cwd());
-  });
-  const issues = (await Promise.all(refusals).catch(() => [])).flat();
-  const chosen = issues.filter(isChosen);
-  showChosen(chosen);
-  if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
-  await acceptChanges(issues, request, `Nothing is installed. ${UNCHANGED}`);
-  const left = withoutPeers(peers, issues);
-  await install({ names: [...names, ...specs(issues)], peers: left, listed }, request.dev);
-}
-
-/**
- * Installs what `modules` need beside them, then what these packages need. Ends the command when the
- * game cannot be complete.
- *
- * @returns `modules`, and what was installed for them.
- */
-async function completeModules(modules: string[], request: AddRequest): Promise<string[]> {
-  const installed = new Set(modules);
-  const tried = new Set<string>();
-  for (;;) {
-    const state = installedState([...installed]);
-    const { missing, clashing } = neededBy(
-      await withTheirNeeds(modules, process.cwd()),
-      process.cwd(),
-    );
-    const needed = [...missing, ...clashing];
-    if (needed.length === 0) return [...installed];
-    if (needed.some((issue) => tried.has(toInstall(issue)))) {
-      stop(`${state} These packages still do not go together:\n${describe(needed)}`);
-    }
-    await installNeeded(needed, request, state);
-    for (const issue of needed) tried.add(toInstall(issue));
-    for (const issue of needed) installed.add(issue.package);
-  }
-}
-
-/** Installs these packages. Asks first when a version of the game has to change. */
-async function installNeeded(
-  needed: readonly PackageIssue[],
-  request: AddRequest,
-  state: string,
-): Promise<void> {
-  const clashing = needed.filter((issue) => !isAbsent(issue));
-  await acceptChanges(clashing, request, state);
-  const added: PackageIssue[] = [];
-  const peers: PeerSpecs = new Map();
-  const listed: string[] = [];
-  for (const issue of needed) {
-    const { package: name, problem } = issue;
-    const peer = { name, kind: problem.kind, spec: toInstall(issue) };
-    if (await addPeer(peers, peer, process.cwd())) continue;
-    // An install takes what the game lists. To name it would change how the game lists it.
-    if (problem.kind === "not-installed") listed.push(name);
-    else added.push(issue);
-  }
-  await install({ names: specs(added), peers, listed }, request.dev, state);
-}
-
-/** What to install, once for each package: when two modules disagree, the next check says it. */
-const specs = (issues: readonly PackageIssue[]) => [
-  ...new Map(issues.map((issue) => [issue.package, toInstall(issue)])).values(),
-];
-
-const describe = (issues: readonly PackageIssue[]) =>
-  issues.map((issue) => `  ${describeIssue(issue)}`).join("\n");
-
-/** Asks before a version of the game changes. Outside a terminal, nothing is chosen for the author. */
-async function acceptChanges(
-  clashing: readonly PackageIssue[],
-  request: AddRequest,
-  state: string,
-): Promise<void> {
-  if (clashing.length === 0) return;
-  logger.warn(`[GWEN:add] A version of the game has to change:\n${describe(clashing)}`);
-  if (request.yes) return;
-  const ask = () => consola.prompt("Change it?", { type: "confirm" });
-  if (process.stdin.isTTY && (await ask()) === true) return;
-  const kept = request.without?.length ? ` --without ${request.without.join(",")}` : "";
-  stop(`${state} To accept, run ${again(request, `--yes${kept}`)}.`);
-}
-
-/** Names the copies that the game chose, out of a range. They stay. */
-function showChosen(issues: readonly PackageIssue[]): void {
-  for (const issue of issues) {
-    logger.info(`${describeIssue(issue)}. The game chose this copy: it stays as it is.`);
-  }
-}
-
-/** Installs the packages of slots, then what they need. Gives all that is installed. */
-async function installSlots(
-  issues: readonly PackageIssue[],
-  installed: readonly string[],
-  request: AddRequest,
-): Promise<string[]> {
-  await installNeeded(issues, request, installedState(installed));
-  return completeModules([...installed, ...issues.map((issue) => issue.package)], request);
-}
 
 /**
  * The modules of the game. A build that refuses the game for `module`, or for what it needs, does not
