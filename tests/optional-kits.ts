@@ -53,8 +53,16 @@ calm.files["module.js"] = code("@me/calm", { "my-kit": KIT }, {}).replace(
   "need0({ modules: { camera: false } })",
 );
 
+/** Brings the world always, and turns off the slot that holds the platformer. */
+const hush = fixture("@me/hush", { needs: { world: "@me/world" } });
+hush.files["module.js"] = code("@me/hush", { world: "@me/world" }, {}).replace(
+  "need0()",
+  'need0({ modules: { "my-kit": false } })',
+);
+
 export const optionalPackages: FixturePackage[] = [
   calm,
+  hush,
   fixture("@me/base"),
   fixture("@me/pad"),
   fixture("@me/camera"),
@@ -70,6 +78,7 @@ export const optionalPackages: FixturePackage[] = [
   fixture("@me/left", { needs: { kit: KIT } }),
   fixture("@me/right", { needs: { kit: KIT } }),
   fixture("@me/mixed", { can: { a: KIT, b: "@me/calm" } }),
+  fixture("@me/far", { can: { a: "@me/world", b: "@me/hush" } }),
   fixture("@me/odd", { can: { "x.modules.y": "@me/camera" } }),
   // The same name of slot as in the kit that it can bring.
   fixture("@me/pair", { can: { camera: "@me/pad", kit: KIT } }),
