@@ -157,7 +157,7 @@ async function loadGwenVitePlugin(_projectDir: string): Promise<GwenVitePluginFa
   try {
     // In Node.js ESM, dynamic import() uses standard resolution logic.
     // It will look into node_modules of the project, or follow pnpm workspace links.
-    const mod = (await import("@gwenjs/vite")) as GwenViteModule;
+    const mod: GwenViteModule = await import("@gwenjs/vite");
 
     let gwenPlugin: GwenVitePluginFactory | null = null;
 

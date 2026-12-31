@@ -34,13 +34,13 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
+    setLogLevel({ verbose: args.verbose, debug: args.debug });
 
     logger.debug("Starting format");
 
     const result = await coreFormat({
-      check: args.check as boolean,
-      path: args.path as string,
+      check: args.check,
+      path: args.path,
     });
 
     if (result.output) console.log(result.output);

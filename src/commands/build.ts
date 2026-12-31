@@ -40,14 +40,14 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
+    setLogLevel({ verbose: args.verbose, debug: args.debug });
 
     logger.info("Building project...");
 
     const result = await coreBuild({
       mode: args.mode === "debug" ? "debug" : "release",
       outDir: args.outDir,
-      dryRun: args.dryRun as boolean,
+      dryRun: args.dryRun,
     });
 
     if (!result.success) {

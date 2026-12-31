@@ -127,8 +127,7 @@ export async function generateFiles(
   opts: ScaffoldPackageOptions,
   cwd: string = process.cwd(),
 ): Promise<void> {
-  const { name, gwenVersion, withCi, withDocs, scope } = opts;
-  const type: PackageType = opts.type ?? "standard";
+  const { name, gwenVersion, type, withCi, withDocs, scope } = opts;
   const outputDir = path.join(cwd, name);
   const srcDir = path.join(outputDir, "src");
 
@@ -252,7 +251,7 @@ export const scaffoldPackageCommand = defineCommand({
     },
   },
   async run({ args }) {
-    const opts = await resolveOptions(args as Parameters<typeof resolveOptions>[0]);
+    const opts = await resolveOptions(args);
 
     if (!opts.name) {
       logger.error("[GWEN:scaffold:package] Package name cannot be empty.");

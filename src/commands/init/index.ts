@@ -144,7 +144,7 @@ export const initCommand = defineCommand({
   },
   async run({ args }) {
     // ── Project name ─────────────────────────────────────────────────────────
-    let name = (args.name as string | undefined)?.trim() ?? "";
+    let name = args.name?.trim() ?? "";
     const modulesArg = args.modules?.trim();
 
     if (!name && process.stdin.isTTY) {
@@ -163,7 +163,7 @@ export const initCommand = defineCommand({
     // ── Preset and optional module selection ──────────────────────────────────
     const { presets, modules: availableModules } = await getRegistry();
     const byNpm = new Map(availableModules.map((m) => [m.npm, m]));
-    const presetArg = (args.preset as string | undefined)?.trim();
+    const presetArg = args.preset?.trim();
     const presetName = presetArg || "default";
     const preset = presets.find((p) => p.name === presetName);
 

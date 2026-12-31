@@ -54,7 +54,7 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
+    setLogLevel({ verbose: args.verbose, debug: args.debug });
 
     // Validate port with lightweight runtime checks
     let port: number | undefined;
@@ -71,8 +71,8 @@ export default defineCommand({
     await coreDev({
       port,
       open: args.open,
-      debug: args.debug as boolean,
-      verbose: args.verbose as boolean,
+      debug: args.debug,
+      verbose: args.verbose,
     });
   },
 });
