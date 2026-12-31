@@ -41,7 +41,7 @@ gwen build --dry-run --verbose
 
 ## Votre propre page
 
-Un jeu n'a pas besoin d'`index.html` : GWEN fabrique sa page. Pour choisir un titre, une icône ou une police, écrire un `index.html` à la racine du jeu, ou dans le dossier de `vite.root` s'il est donné. `gwen dev` montre cette page et `gwen build` la publie.
+Un jeu n'a pas besoin d'`index.html` : GWEN fabrique sa page. Pour choisir un titre, une icône ou une police, écrire un `index.html` à la racine du jeu. Si `vite.root` est donné, l'écrire plutôt dans ce dossier. `gwen dev` montre cette page et `gwen build` la publie.
 
 ```html
 <!doctype html>
@@ -65,6 +65,7 @@ Un jeu n'a pas besoin d'`index.html` : GWEN fabrique sa page. Pour choisir un ti
 
 - GWEN ajoute le script qui démarre le jeu : inutile de l'écrire.
 - Garder la hauteur (`height`) : sans elle, la page n'a pas de place pour dessiner le jeu.
+- Avec `vite.root`, une adresse qui commence par `/` part de ce dossier. Pour `web`, mettre l'icône dans `web/assets` et écrire `/assets/icon.svg`.
 - GWEN n'écrit jamais dans ce fichier. Le supprimer pour revenir à la page de GWEN.
 
 ## Le dossier de sortie
