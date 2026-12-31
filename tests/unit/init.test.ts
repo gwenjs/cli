@@ -10,6 +10,7 @@
 
 import { DEFAULT_PORT_DEV } from "../../src/utils/constants.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { runCommand } from "citty";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -34,11 +35,12 @@ import {
   asteroidActorTemplate,
 } from "../../src/commands/init/templates/game/actor.js";
 import { initCommand } from "../../src/commands/init/index.js";
-import { getRegistry } from "../../src/utils/module-registry.js";
+import { getRegistry, type GwenModule } from "../../src/utils/module-registry.js";
+import { flags } from "../flags.js";
 
 // ─── Module registry mock ─────────────────────────────────────────────────────
 
-const registryModules = vi.hoisted(() => [
+const registryModules = vi.hoisted((): GwenModule[] => [
   {
     name: "physics2d",
     displayName: "Physics 2D",
@@ -509,11 +511,7 @@ describe("initCommand scaffold (integration)", () => {
   });
 
   async function scaffold(name = "test-game", modules = ""): Promise<void> {
-    await initCommand.run({
-      args: { name, modules },
-      cmd: initCommand,
-      rawArgs: [],
-    });
+    await runCommand(initCommand, { rawArgs: [name, ...flags({ modules })] });
   }
 
   /** What the command says after the files. */
@@ -658,7 +656,7 @@ describe("initCommand scaffold (integration)", () => {
     return named;
   }
 
-  it.each([
+  it.each<[string, string[]]>([
     ["with", ["@gwenjs/input"]],
     ["without", []],
   ])("writes no src/router.ts and no router name %s the input preset", async (_, modules) => {
@@ -763,7 +761,7 @@ describe("initCommand interactive prompts", () => {
   it("asks for the name of the project in a terminal", async () => {
     const { consola } = await import("consola");
     vi.spyOn(consola, "prompt").mockResolvedValueOnce("asked-game");
-    await initCommand.run({ args: { modules: "" }, cmd: initCommand, rawArgs: [] });
+    await runCommand(initCommand, { rawArgs: flags({ modules: "" }) });
     expect(await fs.readdir(tmpDir)).toEqual(["asked-game"]);
   });
 
@@ -772,11 +770,7 @@ describe("initCommand interactive prompts", () => {
     // Mock prompt: return empty array (no extra modules selected)
     vi.spyOn(consola, "prompt").mockResolvedValueOnce([] as unknown as string);
 
-    await initCommand.run({
-      args: { name: "my-prompted-game", modules: undefined },
-      cmd: initCommand,
-      rawArgs: [],
-    });
+    await runCommand(initCommand, { rawArgs: ["my-prompted-game"] });
 
     const exists = await fs
       .access(path.join(tmpDir, "my-prompted-game", "package.json"))
