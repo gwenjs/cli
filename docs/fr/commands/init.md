@@ -66,6 +66,8 @@ my-game/
 
 Le jeu garde une seule position par entité : le composant `Position`. Le `init` du prefab l'écrit depuis les props du spawn, les systèmes la déplacent et `Render.ts` dessine à partir d'elle.
 
+`package.json` et `README.md` nomment les versions de Node qu'il faut au CLI : voir [`gwen doctor`](./doctor). Avec une autre version, un gestionnaire de paquets peut afficher un avertissement, ne rien dire, ou s'arrêter. Yarn 1 s'arrête, à l'installation et à chaque script.
+
 ## Exemples
 
 ```bash
@@ -125,7 +127,7 @@ Le jeu de départ se déplace et tire grâce au service `input`. Quand aucun mod
 
 ## Templates
 
-Un preset peut nommer un **template** à la place du jeu de départ : un petit projet entier, rangé dans le paquet npm d'un kit. `gwen init` télécharge le paquet dans un dossier temporaire, copie son dossier `template/` dans votre projet, puis supprime le dossier temporaire. Dans `package.json`, il ne change que le `name`, et ne demande pas quels modules vous voulez.
+Un preset peut nommer un **template** à la place du jeu de départ : un petit projet entier, rangé dans le paquet npm d'un kit. `gwen init` télécharge le paquet dans un dossier temporaire, copie son dossier `template/` dans votre projet, puis supprime le dossier temporaire. Dans `package.json`, il change le `name`, et ajoute les `engines` du CLI quand le template n'en a pas. Il ne demande pas quels modules vous voulez.
 
 - `--modules` ajoute des modules au template : dans `gwen.config.ts`, et dans les dépendances quand le template ne les a pas. La config du template doit pour cela avoir un tableau `modules: []`.
 - Le dossier du projet doit être absent ou vide. Sinon, `gwen init` s'arrête avec le code 4.

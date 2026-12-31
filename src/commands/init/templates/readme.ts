@@ -33,6 +33,8 @@ A game built with the [GWEN Engine](https://github.com/gwenjs/gwen) — a hybrid
 
 ## Getting started
 
+You need Node.js 22 (≥ 22.18.0) or Node.js ≥ 24.3.0.
+
 \`\`\`bash
 pnpm install
 pnpm dev
