@@ -76,6 +76,9 @@ export async function dev(opts: DevOptions = {}): Promise<void> {
   const prepareResult = await prepare({
     projectDir,
     verbose: opts.verbose,
+  }).catch((error: unknown) => {
+    logger.error(`Failed to prepare project artifacts: ${parseError(error)}`);
+    throw error;
   });
 
   if (!prepareResult.success) {
@@ -86,16 +89,14 @@ export async function dev(opts: DevOptions = {}): Promise<void> {
     throw new Error("Prepare failed");
   }
 
-  // 3. Build Vite config
-  const viteConfig = await buildViteConfig(projectDir, configPath, {
-    mode: "development",
-    port: opts.port,
-    open: opts.open,
-    debug: opts.debug,
-  });
-
-  // 4. Create and start Vite server
+  // 3. Build Vite config, create and start the server
   try {
+    const viteConfig = await buildViteConfig(projectDir, configPath, {
+      mode: "development",
+      port: opts.port,
+      open: opts.open,
+      debug: opts.debug,
+    });
     const server = await createServer(viteConfig);
     await server.listen();
 

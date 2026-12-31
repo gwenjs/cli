@@ -68,11 +68,17 @@ export default defineCommand({
     // Keep the banner as the very first visible output of `gwen dev`.
     logger.log(GWEN_ASCII);
 
-    await coreDev({
-      port,
-      open: args.open,
-      debug: args.debug,
-      verbose: args.verbose,
-    });
+    try {
+      await coreDev({
+        port,
+        open: args.open,
+        debug: args.debug,
+        verbose: args.verbose,
+      });
+    } catch (error: unknown) {
+      // The dev server says its error. The stack is for `--debug`: the logger would add its own.
+      if (args.debug) console.error(error);
+      process.exit(ExitCode.ERROR_UNKNOWN);
+    }
   },
 });

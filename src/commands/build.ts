@@ -50,13 +50,7 @@ export default defineCommand({
       dryRun: args.dryRun,
     });
 
-    if (!result.success) {
-      for (const error of result.errors) {
-        logger.error(error);
-      }
-      process.exit(ExitCode.ERROR_BUILD);
-    }
-
-    logger.success(`Build complete in ${result.durationMs}ms`);
+    // The build says its errors, and its end.
+    if (!result.success) process.exit(ExitCode.ERROR_BUILD);
   },
 });
