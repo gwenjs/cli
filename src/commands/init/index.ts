@@ -43,14 +43,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { readPackageJSON } from "pkg-types";
-import { consola } from "consola";
 import { defineCommand } from "citty";
 import { logger } from "../../utils/logger.js";
 import { isValidName, INVALID_NAME_MESSAGE } from "../../utils/validation.js";
 import { getRegistry } from "../../utils/module-registry.js";
 import { getLatestNpmVersion } from "../../utils/npm-version.js";
 import { findLock } from "../../utils/package-manager.js";
-import { stopWithoutTerminal } from "../../utils/prompt.js";
+import { ask, stopWithoutTerminal } from "../../utils/prompt.js";
 import { DEFAULT_PORT_DEV, ExitCode } from "../../utils/constants.js";
 import { parseError } from "../../core/types/guards.js";
 import { isFreeFolder, writeTemplateProject } from "./template.js";
@@ -149,11 +148,7 @@ export const initCommand = defineCommand({
     const modulesArg = args.modules?.trim();
 
     if (!name && process.stdin.isTTY) {
-      name = (await consola.prompt("Project name:", {
-        type: "text",
-        default: "my-game",
-      })) as string;
-      name = name.trim();
+      name = String(await ask("Project name:", { type: "text", default: "my-game" })).trim();
       if (!name) {
         logger.error("[GWEN:init] Project name cannot be empty.");
         process.exit(ExitCode.ERROR_VALIDATION);
@@ -228,7 +223,7 @@ export const initCommand = defineCommand({
     } else if (!asksModules) {
       extraModules = [];
     } else {
-      extraModules = (await consola.prompt("Select optional modules:", {
+      const answer = await ask("Select optional modules:", {
         type: "multiselect",
         options: availableModules
           .filter((m) => !presetModules.includes(m.npm))
@@ -237,7 +232,8 @@ export const initCommand = defineCommand({
             label: m.displayName,
             hint: m.npm,
           })),
-      })) as unknown as string[];
+      });
+      extraModules = Array.isArray(answer) ? answer.map(String) : [];
     }
 
     const modules = [...new Set([...presetModules, ...extraModules])];

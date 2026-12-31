@@ -1,7 +1,7 @@
 /** The modules that give the services that the new module needs. */
 
-import { consola } from "consola";
 import { logger } from "../utils/logger.js";
+import { ask } from "../utils/prompt.js";
 import { readConfiguredModules } from "../utils/config-writer.js";
 import type { GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
@@ -53,5 +53,5 @@ async function confirmProvider(consumer: string, service: string, provider: stri
     logger.warn(`[GWEN:add] ${question} Not asked outside a terminal: re-run with --yes.`);
     return false;
   }
-  return (await consola.prompt(question, { type: "confirm" })) === true;
+  return (await ask(question, { type: "confirm" })) === true;
 }

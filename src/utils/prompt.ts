@@ -12,6 +12,7 @@
  */
 
 import readline from "node:readline";
+import { consola } from "consola";
 import { ExitCode } from "./constants.js";
 import { INTERRUPTED } from "./end.js";
 import { logger } from "./logger.js";
@@ -30,6 +31,43 @@ export function stopWithoutTerminal(command: string, missing: string[], example:
     `[GWEN:${command}] There is no terminal to ask in. Missing: ${missing.join(", ")}. Example: ${example}`,
   );
   process.exit(ExitCode.ERROR_VALIDATION);
+}
+
+/** Ends the command at a question that has no answer. The question can have hidden the cursor. */
+function endAtQuestion(): never {
+  if (process.stdout.isTTY) process.stdout.write("\x1b[?25h");
+  process.exit(INTERRUPTED);
+}
+
+/**
+ * Asks a question of `consola`, in a terminal. Ctrl+C, Escape and Ctrl+D end the command there, with
+ * the code of Ctrl+C: `consola` alone gives an answer that the author did not choose.
+ *
+ * @param options - The options of `consola.prompt`. It has other ways to cancel: they are not used.
+ * @param state - What the command did before the question. It is said when the command ends there.
+ */
+export async function ask(
+  message: string,
+  options: Parameters<typeof consola.prompt>[1],
+  state?: string,
+): Promise<unknown> {
+  const close = (): never => {
+    if (state) logger.error(state);
+    return endAtQuestion();
+  };
+  // `consola` does not know Ctrl+D: it closes the input, and the answer never comes.
+  const onKey = (_text: unknown, key?: readline.Key) => {
+    if (key?.ctrl && key.name === "d") close();
+  };
+  process.stdin.on("keypress", onKey);
+  try {
+    return await consola.prompt(message, { ...options, cancel: "reject" });
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === "ConsolaPromptCancelledError") return close();
+    throw error;
+  } finally {
+    process.stdin.off("keypress", onKey);
+  }
 }
 
 /**
@@ -116,11 +154,10 @@ export async function promptSelect<T extends string>(
         process.stdin.pause();
         process.stdout.write("\x1b[?25h"); // show cursor
         resolve(choices[index]!.value);
-      } else if (key === "\u0003") {
-        // Ctrl+C
+      } else if (key === "\u0003" || key === "\u0004") {
+        // Ctrl+C, Ctrl+D
         process.stdin.setRawMode(false);
-        process.stdout.write("\x1b[?25h");
-        process.exit(INTERRUPTED);
+        endAtQuestion();
       }
     };
 

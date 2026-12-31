@@ -1,10 +1,10 @@
 /** The optional slots of a kit in `gwen add`: the question, and what it says. */
 
 import type { PackageIssue } from "@gwenjs/app/resolve";
-import { consola } from "consola";
 import { neededBy } from "../core/needed-packages.js";
 import { isWithin, readSlots, type KitSlots, type OptionalSlot } from "../core/optional-slots.js";
 import { parseError } from "../core/types/guards.js";
+import { ask } from "../utils/prompt.js";
 import { again, installedState, stop, type AddRequest } from "./add-request.js";
 
 const STATES = { on: ", installed", off: ", off", missing: "" } as const;
@@ -42,15 +42,15 @@ async function chooseSlots(
         `some out, name them: ${again(request, `--without ${names.join(",")}`)}.`,
     );
   }
-  const answer: unknown = await consola
-    .prompt(`Which optional packages of ${module}?`, {
-      type: "multiselect",
-      required: false,
-      options: slots.map((slot) => ({ value: slot.name, label: `${slot.name} (${slot.package})` })),
-      initial: names,
-      cancel: "reject", // Else Ctrl+C gives `initial`, which is all of them.
-    })
-    .catch(() => undefined);
+  const options = slots.map(({ name, package: from }) => ({
+    value: name,
+    label: `${name} (${from})`,
+  }));
+  const answer = await ask(
+    `Which optional packages of ${module}?`,
+    { type: "multiselect", required: false, options, initial: names },
+    `[GWEN:add] ${state}`,
+  );
   if (!Array.isArray(answer)) stop(state);
   return slots.filter(({ name }) => answer.includes(name));
 }

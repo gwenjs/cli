@@ -1,7 +1,6 @@
 /** The installs: packages, what they need in turn, and the versions of the game that have to change. */
 
 import { readListedPackages, type PackageIssue } from "@gwenjs/app/resolve";
-import { consola } from "consola";
 import { withKits } from "../core/apart-game.js";
 import {
   describeIssue,
@@ -17,6 +16,7 @@ import { addPeer, withoutPeers, type PeerSpecs } from "../core/peer-packages.js"
 import { parseError } from "../core/types/guards.js";
 import { logger } from "../utils/logger.js";
 import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
+import { ask } from "../utils/prompt.js";
 import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { isOnDisk } from "./add-game.js";
 
@@ -177,8 +177,8 @@ export async function acceptChanges(
   if (clashing.length === 0) return;
   logger.warn(`[GWEN:add] A version of the game has to change:\n${describe(clashing)}`);
   if (request.yes) return;
-  const ask = () => consola.prompt("Change it?", { type: "confirm" });
-  if (process.stdin.isTTY && (await ask()) === true) return;
+  const isAccepted = () => ask("Change it?", { type: "confirm" }, `[GWEN:add] ${state}`);
+  if (process.stdin.isTTY && (await isAccepted()) === true) return;
   const kept = request.without?.length ? ` --without ${request.without.join(",")}` : "";
   stop(`${state} To accept, run ${again(request, `--yes${kept}`)}.`);
 }
