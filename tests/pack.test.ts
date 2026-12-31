@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { isRecord } from "../src/core/types/guards.js";
 
 const root = join(import.meta.dirname, "..");
 
@@ -25,9 +26,8 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
 
 describe("npm pack", () => {
   it("prints only its JSON when another process holds .git/config and CI is set", () => {
-    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
-      scripts: Record<string, string>;
-    };
+    const manifest: unknown = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    if (!isRecord(manifest) || !isRecord(manifest.scripts)) throw new Error("no scripts to copy");
     const dir = mkdtempSync(join(tmpdir(), "gwen-cli-pack-"));
     try {
       // The conformance checks run two `npm pack` at once: both run `prepare`, which writes .git/config.

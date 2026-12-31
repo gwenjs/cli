@@ -62,12 +62,10 @@ describe("generateManifest", () => {
     const ctx = makeCtx();
     await generateManifest(ctx);
     const raw = await fs.readFile(path.join(tmpDir, "gwen-manifest.json"), "utf8");
-    const manifest = JSON.parse(raw) as Record<string, unknown>;
-    expect(manifest.version).toBeTypeOf("string");
-    expect(manifest.builtAt).toBeTypeOf("string");
-    expect(manifest.engine).toEqual(BASE_CONFIG.engine);
-    const plugins = manifest.plugins as Array<Record<string, unknown>>;
-    expect(plugins[0]).toEqual({ name: "gwen_core", type: "wasm" });
+    const manifest: unknown = JSON.parse(raw);
+    expect(manifest).toMatchObject({ version: expect.any(String), builtAt: expect.any(String) });
+    expect(manifest).toHaveProperty("engine", BASE_CONFIG.engine);
+    expect(manifest).toHaveProperty(["plugins", 0], { name: "gwen_core", type: "wasm" });
   });
 
   it("names a plugin after its name, else its export, else its source", async () => {

@@ -8,6 +8,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import readline from "node:readline";
+import { PassThrough } from "node:stream";
+import { runCommand } from "citty";
 import { createJiti } from "jiti";
 import { FRAMEWORK_RANGES } from "@gwenjs/schema";
 import {
@@ -52,6 +54,18 @@ import { normalizeScope, isValidScope } from "../../src/utils/validation.js";
 
 async function makeTempDir(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "gwen-scaffold-pkg-"));
+}
+
+/** A real readline interface, and what a person types in it. `node:readline` is a mock here. */
+async function typedLines() {
+  const { createInterface } = await vi.importActual<typeof readline>("node:readline");
+  const input = new PassThrough();
+  return { answers: createInterface({ input }), input };
+}
+
+/** Says if the input is a terminal, for one test. */
+function setTerminal(isTTY: boolean): void {
+  Object.defineProperty(process.stdin, "isTTY", { value: isTTY, configurable: true });
 }
 
 async function fileExists(p: string): Promise<boolean> {
@@ -375,9 +389,9 @@ describe("moduleTemplate", () => {
         root,
       );
       const jiti = createJiti(import.meta.url, { fsCache: false, moduleCache: false });
-      const loaded = (await jiti.import(path.join(root, "audio", "src", "module.ts"))) as {
+      const loaded = await jiti.import<{
         default: { setup: (options: object, kit: object) => unknown };
-      };
+      }>(path.join(root, "audio", "src", "module.ts"));
       const kit = {
         addPlugin: (declaration: unknown) => {
           recorded.push(declaration);
@@ -724,8 +738,6 @@ describe("resolveOptions", () => {
 
   describe("scope resolution", () => {
     it("normalizes scope from --scope flag (strips @)", async () => {
-      const mockStdout = { isTTY: false, write: vi.fn() };
-      vi.spyOn(process, "stdout", "get").mockReturnValue(mockStdout as any);
       const opts = await resolveOptions({
         name: "my-plugin",
         scope: "@monorg",
@@ -738,8 +750,6 @@ describe("resolveOptions", () => {
     });
 
     it("normalizes scope from --scope flag (lowercases)", async () => {
-      const mockStdout = { isTTY: false, write: vi.fn() };
-      vi.spyOn(process, "stdout", "get").mockReturnValue(mockStdout as any);
       const opts = await resolveOptions({
         name: "my-plugin",
         scope: "MYORG",
@@ -752,8 +762,6 @@ describe("resolveOptions", () => {
     });
 
     it("returns undefined scope when flag not provided in non-TTY", async () => {
-      const mockStdout = { isTTY: false, write: vi.fn() };
-      vi.spyOn(process, "stdout", "get").mockReturnValue(mockStdout as any);
       const opts = await resolveOptions({
         name: "my-plugin",
         renderer: false,
@@ -765,8 +773,6 @@ describe("resolveOptions", () => {
     });
 
     it("throws on invalid scope from flag", async () => {
-      const mockStdout = { isTTY: false, write: vi.fn() };
-      vi.spyOn(process, "stdout", "get").mockReturnValue(mockStdout as any);
       await expect(
         resolveOptions({
           name: "my-plugin",
@@ -1004,14 +1010,12 @@ describe("resolveOptions — interactive prompt branches", () => {
 
 describe("scaffold command surface", () => {
   it("does not expose plugin or module subcommands", () => {
-    const subs = (scaffoldCommand as any).subCommands ?? {};
-    expect(subs.plugin).toBeUndefined();
-    expect(subs.module).toBeUndefined();
+    expect(scaffoldCommand.subCommands).not.toHaveProperty("plugin");
+    expect(scaffoldCommand.subCommands).not.toHaveProperty("module");
   });
 
   it("exposes only the package subcommand", () => {
-    const subs = (scaffoldCommand as any).subCommands ?? {};
-    expect(subs.package).toBeDefined();
+    expect(scaffoldCommand.subCommands).toEqual({ package: scaffoldPackageCommand });
   });
 });
 
@@ -1464,9 +1468,9 @@ describe("scaffoldPackageCommand run() handler", () => {
     successSpy = vi.spyOn(logger, "success").mockImplementation(() => {});
     infoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
     errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
-    vi.spyOn(process, "exit").mockImplementation((() => {
+    vi.spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
-    }) as never);
+    });
   });
 
   afterEach(async () => {
@@ -1475,10 +1479,10 @@ describe("scaffoldPackageCommand run() handler", () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
+  const runPackage = (...rawArgs: string[]) => runCommand(scaffoldPackageCommand, { rawArgs });
+
   it("logs success message for a standard package", async () => {
-    await (scaffoldPackageCommand as any).run({
-      args: { name: "my-pkg", renderer: false, "with-ci": false, "with-docs": false },
-    });
+    await runPackage("my-pkg", "--no-renderer", "--no-with-ci", "--no-with-docs");
     expect(successSpy).toHaveBeenCalledWith(
       expect.stringContaining("Package scaffolded at my-pkg/"),
     );
@@ -1486,9 +1490,7 @@ describe("scaffoldPackageCommand run() handler", () => {
   });
 
   it("logs success message for a renderer package", async () => {
-    await (scaffoldPackageCommand as any).run({
-      args: { name: "my-renderer", renderer: true, "with-ci": false, "with-docs": false },
-    });
+    await runPackage("my-renderer", "--renderer", "--no-with-ci", "--no-with-docs");
     expect(successSpy).toHaveBeenCalledWith(
       expect.stringContaining("Renderer package scaffolded at my-renderer/"),
     );
@@ -1497,47 +1499,29 @@ describe("scaffoldPackageCommand run() handler", () => {
 
   it("exits with validation error when name is invalid", async () => {
     await expect(
-      (scaffoldPackageCommand as any).run({
-        args: { name: "INVALID NAME", renderer: false, "with-ci": false, "with-docs": false },
-      }),
+      runPackage("INVALID NAME", "--no-renderer", "--no-with-ci", "--no-with-docs"),
     ).rejects.toThrow("process.exit");
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Invalid package name"));
   });
 
   it("shows CI instructions when --with-ci is true", async () => {
-    await (scaffoldPackageCommand as any).run({
-      args: { name: "my-pkg", renderer: false, "with-ci": true, "with-docs": false },
-    });
+    await runPackage("my-pkg", "--no-renderer", "--with-ci", "--no-with-docs");
     expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining("NPM_TOKEN"));
   });
 
   it("shows docs instructions when --with-docs is true", async () => {
-    await (scaffoldPackageCommand as any).run({
-      args: { name: "my-pkg", renderer: false, "with-ci": false, "with-docs": true },
-    });
+    await runPackage("my-pkg", "--no-renderer", "--no-with-ci", "--with-docs");
     expect(infoSpy).toHaveBeenCalledWith(expect.stringContaining("docs:dev"));
   });
 
   it("exits with error when name is empty after interactive prompt", async () => {
-    // Make readline return empty string so resolveOptions ends up with name=""
-    vi.mocked(readline.createInterface).mockImplementationOnce(
-      () =>
-        ({
-          once: vi.fn((event: string, cb: (line: string) => void) => {
-            if (event === "line") cb("");
-          }),
-          close: vi.fn(),
-        }) as any,
-    );
-    Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
-    const args = { _: [], renderer: false, "with-ci": false, "with-docs": false, scope: "acme" };
-    await expect(
-      scaffoldPackageCommand.run?.({
-        args: { name: "", "gwen-version": "", ...args },
-        cmd: scaffoldPackageCommand,
-        rawArgs: [],
-      }),
-    ).rejects.toThrow("process.exit");
+    const { answers, input } = await typedLines();
+    vi.mocked(readline.createInterface).mockReturnValueOnce(answers);
+    setTerminal(true);
+    const run = runPackage("--no-renderer", "--no-with-ci", "--no-with-docs", "--scope", "acme");
+    await vi.waitFor(() => expect(answers.listenerCount("line")).toBe(1));
+    input.write("\n");
+    await expect(run).rejects.toThrow("process.exit");
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("Package name cannot be empty"));
   });
 });
@@ -1546,18 +1530,12 @@ describe("scaffoldPackageCommand run() handler", () => {
 
 describe("promptString — readline path", () => {
   it("resolves with trimmed input from readline", async () => {
-    let lineCallback: ((line: string) => void) | undefined;
-    const mockRl = {
-      once: vi.fn((event: string, cb: (line: string) => void) => {
-        if (event === "line") lineCallback = cb;
-      }),
-      close: vi.fn(),
-    };
-    const createInterfaceSpy = vi.spyOn(readline, "createInterface").mockReturnValue(mockRl as any);
+    const { answers, input } = await typedLines();
+    const createInterfaceSpy = vi.spyOn(readline, "createInterface").mockReturnValue(answers);
     const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
 
     const promise = promptString("Enter name");
-    lineCallback!("  test value  ");
+    input.write("  test value  \n");
     const result = await promise;
 
     expect(result).toBe("test value");
@@ -1574,8 +1552,8 @@ describe("promptSelect — TTY keyboard navigation", () => {
   const originalIsTTY = process.stdin.isTTY;
 
   beforeEach(() => {
-    (process.stdin as any).isTTY = true;
-    (process.stdin as any).setRawMode = vi.fn();
+    setTerminal(true);
+    Object.defineProperty(process.stdin, "setRawMode", { value: vi.fn(), configurable: true });
     vi.spyOn(process.stdin, "resume").mockImplementation(() => process.stdin);
     vi.spyOn(process.stdin, "pause").mockImplementation(() => process.stdin);
     vi.spyOn(process.stdin, "setEncoding").mockImplementation(() => process.stdin);
@@ -1584,7 +1562,7 @@ describe("promptSelect — TTY keyboard navigation", () => {
 
   afterEach(() => {
     process.stdin.removeAllListeners("data");
-    (process.stdin as any).isTTY = originalIsTTY;
+    setTerminal(originalIsTTY);
     vi.restoreAllMocks();
   });
 
@@ -1632,13 +1610,16 @@ describe("promptSelect — TTY keyboard navigation", () => {
   });
 
   it("ends with 130 when Ctrl+C is pressed", async () => {
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as never);
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("process.exit");
+    });
     const choices = [
       { label: "Option A", value: "a" as const },
       { label: "Option B", value: "b" as const },
     ];
-    promptSelect("Pick", choices);
-    process.stdin.emit("data", "\u0003"); // Ctrl+C
+    void promptSelect("Pick", choices);
+    // Ctrl+C
+    expect(() => process.stdin.emit("data", "\u0003")).toThrow("process.exit");
     expect(exitSpy).toHaveBeenCalledWith(130);
     exitSpy.mockRestore();
   });

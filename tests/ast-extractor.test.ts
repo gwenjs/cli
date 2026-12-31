@@ -165,10 +165,10 @@ describe("ast-extractor", () => {
       const metadata = extractProjectMetadata(dir);
 
       expect(metadata.scenes.has("GameScene")).toBe(true);
-      const scene = metadata.scenes.get("GameScene")!;
-      expect(scene.systems).toContain("PlayerSystem");
-      expect(scene.systems).toContain("EnemySystem");
-      expect(scene.systems).toHaveLength(2);
+      const scene = metadata.scenes.get("GameScene");
+      expect(scene?.systems).toContain("PlayerSystem");
+      expect(scene?.systems).toContain("EnemySystem");
+      expect(scene?.systems).toHaveLength(2);
     });
 
     it("handles defineScene with no engine.use() calls (returns empty array)", () => {

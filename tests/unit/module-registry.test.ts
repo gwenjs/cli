@@ -92,7 +92,7 @@ describe("getModules — cache miss (no cache file)", () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(modules).toHaveLength(1);
-    expect(modules[0]!.npm).toBe("@gwenjs/physics2d");
+    expect(modules[0]?.npm).toBe("@gwenjs/physics2d");
   });
 
   it("writes the fetched registry to the cache file", async () => {
@@ -103,9 +103,8 @@ describe("getModules — cache miss (no cache file)", () => {
     await getModules();
 
     const raw = await fs.readFile(cachePath, "utf8");
-    const cached = JSON.parse(raw) as { fetchedAt: number; data: unknown };
-    expect(cached.fetchedAt).toBeTypeOf("number");
-    expect(cached.data).toMatchObject({ version: "1" });
+    const cached: unknown = JSON.parse(raw);
+    expect(cached).toMatchObject({ fetchedAt: expect.any(Number), data: { version: "1" } });
   });
 });
 

@@ -36,6 +36,7 @@ import {
 } from "../../src/commands/init/templates/game/actor.js";
 import { initCommand } from "../../src/commands/init/index.js";
 import { getRegistry, type GwenModule } from "../../src/utils/module-registry.js";
+import { isRecord } from "../../src/core/types/guards.js";
 import { flags } from "../flags.js";
 
 // ─── Module registry mock ─────────────────────────────────────────────────────
@@ -96,8 +97,9 @@ async function makeTempDir(): Promise<string> {
 }
 
 async function readJson(filePath: string): Promise<Record<string, unknown>> {
-  const raw = await fs.readFile(filePath, "utf8");
-  return JSON.parse(raw) as Record<string, unknown>;
+  const content: unknown = JSON.parse(await fs.readFile(filePath, "utf8"));
+  if (!isRecord(content)) throw new Error(`${filePath} holds no object`);
+  return content;
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -112,89 +114,89 @@ async function fileExists(filePath: string): Promise<boolean> {
 describe("packageJsonTemplate", () => {
   it("includes Vite 8 in devDependencies", () => {
     const content = packageJsonTemplate("my-game", "1.2.3");
-    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
-    expect(pkg.devDependencies?.vite).toMatch(/^\^8\./);
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toMatchObject({ devDependencies: { vite: expect.stringMatching(/^\^8\./) } });
   });
 
   it("includes TypeScript 6 in devDependencies", () => {
     const content = packageJsonTemplate("my-game", "1.2.3");
-    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
-    expect(pkg.devDependencies?.typescript).toMatch(/^\^6\./);
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toMatchObject({
+      devDependencies: { typescript: expect.stringMatching(/^\^6\./) },
+    });
   });
 
   it("includes oxlint and oxfmt in devDependencies", () => {
     const content = packageJsonTemplate("my-game", "1.2.3");
-    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
-    expect(pkg.devDependencies?.oxlint).toBeDefined();
-    expect(pkg.devDependencies?.oxfmt).toBeDefined();
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toMatchObject({
+      devDependencies: { oxlint: expect.any(String), oxfmt: expect.any(String) },
+    });
   });
 
   it("includes lint, format, and typecheck scripts", () => {
     const content = packageJsonTemplate("my-game", "1.2.3");
-    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
-    expect(pkg.scripts?.lint).toBe("oxlint src/");
-    expect(pkg.scripts?.format).toBe("oxfmt src/");
-    expect(pkg.scripts?.typecheck).toBe("tsc --noEmit");
-    expect(pkg.scripts?.["lint:fix"]).toBeDefined();
-    expect(pkg.scripts?.["format:check"]).toBeDefined();
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toMatchObject({
+      scripts: {
+        lint: "oxlint src/",
+        format: "oxfmt src/",
+        typecheck: "tsc --noEmit",
+        "lint:fix": expect.any(String),
+        "format:check": expect.any(String),
+      },
+    });
   });
 
   it("adds no module the caller did not pass", () => {
     const content = packageJsonTemplate("my-game", "1.2.3");
-    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
-    expect(pkg.dependencies?.["@gwenjs/renderer-canvas2d"]).toBeUndefined();
-    expect(pkg.dependencies?.["@gwenjs/input"]).toBeUndefined();
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toHaveProperty("dependencies", {
+      "@gwenjs/core": "^1.2.3",
+      "@gwenjs/app": "^1.2.3",
+    });
   });
 
   it("stamps the registry range of a module instead of the gwen version", () => {
     const content = packageJsonTemplate("my-game", "1.2.3", ["@x/a", "@x/b"], { "@x/a": "~0.4.0" });
-    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
-    expect(pkg.dependencies?.["@x/a"]).toBe("~0.4.0");
-    expect(pkg.dependencies?.["@x/b"]).toBe("^1.2.3");
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toMatchObject({ dependencies: { "@x/a": "~0.4.0", "@x/b": "^1.2.3" } });
   });
 
   it("stamps extra modules into dependencies", () => {
     const content = packageJsonTemplate("my-game", "1.2.3", ["@gwenjs/physics2d"]);
-    const pkg = JSON.parse(content) as Record<string, Record<string, string>>;
-    expect(pkg.dependencies?.["@gwenjs/physics2d"]).toBe("^1.2.3");
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toMatchObject({ dependencies: { "@gwenjs/physics2d": "^1.2.3" } });
   });
 
   it("uses the project name as the package name", () => {
     const content = packageJsonTemplate("awesome-game", "1.0.0");
-    const pkg = JSON.parse(content) as { name: string };
-    expect(pkg.name).toBe("awesome-game");
+    const pkg: unknown = JSON.parse(content);
+    expect(pkg).toMatchObject({ name: "awesome-game" });
   });
 });
 
 describe("tsconfigTemplate", () => {
   it("uses moduleResolution: bundler", () => {
-    const config = JSON.parse(tsconfigTemplate()) as {
-      compilerOptions: Record<string, unknown>;
-    };
-    expect(config.compilerOptions.moduleResolution).toBe("bundler");
+    const config: unknown = JSON.parse(tsconfigTemplate());
+    expect(config).toMatchObject({ compilerOptions: { moduleResolution: "bundler" } });
   });
 
   it("enables strict mode", () => {
-    const config = JSON.parse(tsconfigTemplate()) as {
-      compilerOptions: Record<string, unknown>;
-    };
-    expect(config.compilerOptions.strict).toBe(true);
+    const config: unknown = JSON.parse(tsconfigTemplate());
+    expect(config).toMatchObject({ compilerOptions: { strict: true } });
   });
 
   it("sets noEmit: true", () => {
-    const config = JSON.parse(tsconfigTemplate()) as {
-      compilerOptions: Record<string, unknown>;
-    };
-    expect(config.compilerOptions.noEmit).toBe(true);
+    const config: unknown = JSON.parse(tsconfigTemplate());
+    expect(config).toMatchObject({ compilerOptions: { noEmit: true } });
   });
 });
 
 describe("oxlintTemplate", () => {
   it("sets no-explicit-any to error", () => {
-    const config = JSON.parse(oxlintTemplate()) as {
-      rules: Record<string, unknown>;
-    };
-    expect(config.rules["no-explicit-any"]).toBe("error");
+    const config: unknown = JSON.parse(oxlintTemplate());
+    expect(config).toMatchObject({ rules: { "no-explicit-any": "error" } });
   });
 
   it("is valid JSON", () => {
@@ -208,8 +210,8 @@ describe("oxfmtTemplate", () => {
   });
 
   it("uses 2-space indentation", () => {
-    const config = JSON.parse(oxfmtTemplate()) as { indentWidth: number };
-    expect(config.indentWidth).toBe(2);
+    const config: unknown = JSON.parse(oxfmtTemplate());
+    expect(config).toMatchObject({ indentWidth: 2 });
   });
 });
 
@@ -522,38 +524,40 @@ describe("initCommand scaffold (integration)", () => {
   it("creates package.json with Vite 8, TypeScript 6, oxlint, oxfmt", async () => {
     await scaffold();
     const pkg = await readJson(path.join(projectDir, "package.json"));
-    const dev = pkg.devDependencies as Record<string, string>;
-    expect(dev.vite).toMatch(/^\^8\./);
-    expect(dev.typescript).toMatch(/^\^6\./);
-    expect(dev.oxlint).toBeDefined();
-    expect(dev.oxfmt).toBeDefined();
+    expect(pkg.devDependencies).toMatchObject({
+      vite: expect.stringMatching(/^\^8\./),
+      typescript: expect.stringMatching(/^\^6\./),
+      oxlint: expect.any(String),
+      oxfmt: expect.any(String),
+    });
   });
 
   it("creates package.json with all required scripts", async () => {
     await scaffold();
     const pkg = await readJson(path.join(projectDir, "package.json"));
-    const scripts = pkg.scripts as Record<string, string>;
-    expect(scripts.lint).toBeDefined();
-    expect(scripts.format).toBeDefined();
-    expect(scripts.typecheck).toBeDefined();
-    expect(scripts["lint:fix"]).toBeDefined();
-    expect(scripts["format:check"]).toBeDefined();
+    expect(pkg.scripts).toMatchObject({
+      lint: expect.any(String),
+      format: expect.any(String),
+      typecheck: expect.any(String),
+      "lint:fix": expect.any(String),
+      "format:check": expect.any(String),
+    });
   });
 
   it("creates tsconfig.json with strict + bundler moduleResolution", async () => {
     await scaffold();
     const tsconfig = await readJson(path.join(projectDir, "tsconfig.json"));
-    const opts = tsconfig.compilerOptions as Record<string, unknown>;
-    expect(opts.strict).toBe(true);
-    expect(opts.moduleResolution).toBe("bundler");
-    expect(opts.noEmit).toBe(true);
+    expect(tsconfig.compilerOptions).toMatchObject({
+      strict: true,
+      moduleResolution: "bundler",
+      noEmit: true,
+    });
   });
 
   it("creates oxlint.json with no-explicit-any error rule", async () => {
     await scaffold();
     const config = await readJson(path.join(projectDir, "oxlint.json"));
-    const rules = config.rules as Record<string, unknown>;
-    expect(rules["no-explicit-any"]).toBe("error");
+    expect(config.rules).toMatchObject({ "no-explicit-any": "error" });
   });
 
   it("creates .oxfmtrc.json", async () => {
@@ -732,7 +736,7 @@ describe("initCommand interactive prompts", () => {
   it("uses module selection prompt when --modules flag is omitted", async () => {
     const { consola } = await import("consola");
     // Mock prompt: return empty array (no extra modules selected)
-    vi.spyOn(consola, "prompt").mockResolvedValueOnce([] as unknown as string);
+    vi.spyOn(consola, "prompt").mockImplementationOnce(async () => []);
 
     await runCommand(initCommand, { rawArgs: ["my-prompted-game"] });
 
