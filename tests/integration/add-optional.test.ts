@@ -10,7 +10,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertNoLinkOut, serveNpmPackage, type NpmRegistry } from "../npm-registry.js";
+import {
+  assertNoLinkOut,
+  serveNpmPackage,
+  writePackage,
+  type NpmRegistry,
+} from "../npm-registry.js";
 import { isAbsent, machinePath } from "../package-managers.js";
 import { KIT, optionalPackages } from "../optional-kits.js";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
@@ -267,6 +272,36 @@ describe("gwen add of a kit with optional slots", { timeout: 60_000 }, () => {
 
     expect(await config()).toContain("platformer({ modules: { camera: false } })");
     expect(await listed()).toHaveProperty(["@me/sound"]);
+  });
+
+  it("in the repository of the kit: takes this kit, and does not install it there", async () => {
+    const kit = optionalPackages.find(({ name }) => name === KIT);
+    if (kit === undefined) throw new Error(`no ${KIT}`);
+    await writePackage(top, kit);
+    await fs.writeFile(path.join(top, ".npmrc"), `@me:registry=${npm.url}\n`);
+    await promisify(execFile)("npm", ["install"], { cwd: top });
+    await assertNoLinkOut(top);
+    game = path.join(top, "playground");
+    await fs.mkdir(game);
+    await fs.writeFile(path.join(game, "gwen.config.ts"), CONFIG);
+
+    const { code, said } = await add("--without", "camera");
+
+    expect(said).toContain(`${KIT} installed and registered`);
+    expect(code).toBe(0);
+    expect(npm.requests).not.toContain(`/${KIT}`);
+    const { dependencies, devDependencies } = JSON.parse(await read("../package.json"));
+    expect({ dependencies, devDependencies }).toEqual({ devDependencies: { "@me/sound": "^1.0.0" } });
+    expect(await config()).toContain("platformer({ modules: { camera: false } })");
+    expect(await modules()).toEqual(expect.arrayContaining([KIT, "@me/pad", "@me/sound"]));
+
+    const before = [await read("../package.json"), await config()];
+    npm.requests.length = 0;
+    const again = await add("--without", "camera");
+    expect(again.said).toContain(`${KIT} is in the config`);
+    expect(again.code).toBe(0);
+    expect(npm.requests).toEqual([]);
+    expect([await read("../package.json"), await config()]).toEqual(before);
   });
 
   it("a config that the command cannot write: installs, and shows the lines", async () => {
