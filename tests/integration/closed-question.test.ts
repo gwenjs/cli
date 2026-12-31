@@ -12,8 +12,8 @@ import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { CTRL_C, CTRL_D, ESCAPE, runInTerminal, type Typed } from "../terminal.js";
 
 const BIN = fileURLToPath(new URL("../../bin.js", import.meta.url));
-/** It says that it ran, and installs nothing. */
-const NPM = '#!/bin/sh\necho "$@" >> npm-ran\n';
+/** It says that it ran, then does what the test wrote in `npm-does`: nothing without it. */
+const NPM = '#!/bin/sh\necho "$@" >> npm-ran\n[ ! -f npm-does ] || . ./npm-does\n';
 /** The code of a config can leave a timer, which keeps the command alive. */
 const CONFIG = "setInterval(() => {}, 1000);\nexport default { modules: [] };\n";
 const KEYS = [
@@ -121,9 +121,10 @@ async function start(...packages: (typeof PAD)[]) {
 
 const WITH_OPTIONAL = { ...WITH_SLOT, manifest: { ...WITH_SLOT.manifest, ...OPTIONAL } };
 const HERO = module("@fixture/hero", "1.0.0");
-const STATE = "Installed: @me/kit. The config is unchanged.";
+const UNCHANGED = "The config is unchanged.";
+const STATE = `Installed: @me/kit. ${UNCHANGED}`;
 const QUESTIONS = [
-  { what: "the provider", kit: HERO, others: [], at: "Install it?", state: "" },
+  { what: "the provider", kit: HERO, others: [], at: "Install it?", state: UNCHANGED },
   { what: "a version to change", kit: WITH_PAD, others: [PAD_2], at: "Change it?", state: STATE },
   {
     what: "the optional packages",
@@ -154,6 +155,54 @@ describe.concurrent.each(QUESTIONS)(
   },
 );
 
+/** `npm` changes the plugin of the game to 1.0.0, then refuses the provider for `@me/other` 2.0.0. */
+const NPM_DOES = `case "$*" in
+  "install @fixture/hero@"*) cp -R next/. node_modules/@fixture/hero; cp next.json package.json ;;
+  install*) exit 1 ;;
+  "view @fixture/pad "*) echo '{"version":"1.0.0","peerDependencies":{"@me/other":"^1.0.0"}}' ;;
+  "view @me/other@^1.0.0 "*) echo '"1.0.0"' ;;
+  "view @me/other@"*) echo '"2.0.0"' ;;
+  *) echo '{}' ;;
+esac
+`;
+const KIT = module("@me/kit", "1.0.0", { [HERO.name]: "^1.0.0" }, HERO.name);
+const CHANGE = { at: "Change it?", keys: "y" };
+const LATER = [
+  { what: "the provider", before: [CHANGE], at: "Install it?" },
+  {
+    what: "a version that the provider changes",
+    before: [CHANGE, { at: "Install it?", keys: "y" }],
+    at: "Change it?",
+  },
+];
+
+describe.concurrent.each(LATER)(
+  "gwen add at the question of $what, after an install",
+  { timeout: 20_000 },
+  ({ before, at }) => {
+    it.for(KEYS)("$key ends with 130 and says what is installed", async ({ keys }, { expect }) => {
+      const game = await start({ ...HERO, version: "2.0.0" }, KIT, module("@me/other", "2.0.0"));
+      const manifest = await fs.readFile(path.join(game, "package.json"), "utf8");
+      const config = `import hero from "@fixture/hero/module";
+import kit from "@me/kit/module";
+export default { modules: [hero(), kit()] };\n`;
+      await fs.writeFile(path.join(game, "gwen.config.ts"), config);
+      await writePackage(path.join(game, "next"), HERO);
+      const next = manifest.replace('hero":"2.0.0"', 'hero":"^1.0.0"');
+      await fs.writeFile(path.join(game, "next.json"), next);
+      await fs.writeFile(path.join(game, "npm-does"), NPM_DOES);
+
+      const end = await gwen(game, ["add", HERO.name], ...before, { at, keys });
+
+      expect(end).toMatchObject(CLOSED);
+      const last = end.said.slice(end.said.lastIndexOf(at));
+      expect(last).toContain(`Installed: ${HERO.name}. ${UNCHANGED}`);
+      expect(end.said).not.toContain("Nothing is installed");
+      expect(await fs.readFile(path.join(game, "gwen.config.ts"), "utf8")).toBe(config);
+    });
+  },
+);
+
 it("gwen add still installs what the author accepts", { timeout: 20_000 }, async ({ expect }) => {
   const game = await start(HERO);
 
@@ -165,6 +214,14 @@ it("gwen add still installs what the author accepts", { timeout: 20_000 }, async
 
 describe.concurrent("gwen scaffold package", { timeout: 20_000 }, () => {
   const TYPE = "Package type";
+
+  it.for(KEYS.slice(0, 2))("$key after a text ends with 130", async ({ keys }, { expect }) => {
+    const game = await folder();
+    const end = await gwen(game, ["scaffold", "package"], { at: "Package name", keys: `a${keys}` });
+
+    expect(end).toMatchObject(CLOSED);
+    expect(await files(game)).toEqual([]);
+  });
 
   it.for(KEYS.slice(0, 2))("$key at a list ends with 130", async ({ keys }, { expect }) => {
     const game = await folder();
