@@ -11,6 +11,22 @@ import { runGwen } from "../run-gwen.js";
 
 const run = promisify(execFile);
 const SOURCES = fileURLToPath(new URL("../../bin.js", import.meta.url));
+const COMMANDS = [
+  "init",
+  "dev",
+  "build",
+  "prepare",
+  "preview",
+  "add",
+  "eject",
+  "scaffold",
+  "lint",
+  "format",
+  "info",
+  "doctor",
+];
+/** `commands/build.js`, `commands/scaffold/index.js`, and the same in `.ts`. */
+const FILE = /\/(?:dist|src)\/commands\/(\w+)(?:\/index)?\.[jt]s$/;
 
 let dir: string;
 
@@ -37,24 +53,48 @@ async function loadedBy(start: () => Promise<unknown>): Promise<string[]> {
   return runs.flatMap(({ result }) => result.map(({ url }) => url));
 }
 
-/** The commands of gwen, and the packages that a start must not load. */
+/** What a start of gwen loads: its entry, the files of its commands, and the TypeScript compiler. */
 const seen = (scripts: string[]) => ({
-  compiled: scripts.some((url) => url.endsWith("/dist/commands/add.js")),
-  sources: scripts.some((url) => url.endsWith("/src/commands/add.ts")),
+  compiled: scripts.some((url) => url.endsWith("/dist/bin.js")),
+  sources: scripts.some((url) => url.endsWith("/src/bin.ts")),
+  commands: COMMANDS.filter((name) => scripts.some((url) => FILE.exec(url)?.[1] === name)),
   compiler: scripts.some((url) => url.includes("/node_modules/ts-morph/")),
 });
 
-it("gwen --version is compiled, and does not load the TypeScript compiler", async () => {
+it("gwen --version is compiled, and loads no command", async () => {
   const scripts = await loadedBy(() => runGwen(dir, "--version"));
 
-  expect(seen(scripts)).toEqual({ compiled: true, sources: false, compiler: false });
+  expect(seen(scripts)).toEqual({
+    compiled: true,
+    sources: false,
+    commands: [],
+    compiler: false,
+  });
+});
+
+it.each(COMMANDS)("gwen %s loads no other command", async (command) => {
+  const scripts = await loadedBy(() => runGwen(dir, command, "--help"));
+
+  expect(seen(scripts).commands).toEqual([command]);
+});
+
+it("gwen build loads no other command when it builds", async () => {
+  const scripts = await loadedBy(() => runGwen(dir, "build", "--dry-run"));
+
+  expect(seen(scripts).commands).toEqual(["build"]);
 });
 
 // The way of `pnpm dev`. The other tests start the compiled cli.
-it("gwen --version runs from the sources, as pnpm dev does", { timeout: 60_000 }, async () => {
+it("gwen --help runs from the sources, as pnpm dev does", { timeout: 60_000 }, async () => {
   vi.stubEnv("GWEN_CLI_FORCE_JITI", "1");
 
-  const scripts = await loadedBy(() => run(process.execPath, [SOURCES, "--version"]));
+  const scripts = await loadedBy(() => run(process.execPath, [SOURCES, "--help"]));
 
-  expect(seen(scripts)).toEqual({ compiled: false, sources: true, compiler: false });
+  // The help needs all the commands, and none of them needs the compiler to start.
+  expect(seen(scripts)).toEqual({
+    compiled: false,
+    sources: true,
+    commands: COMMANDS,
+    compiler: false,
+  });
 });
