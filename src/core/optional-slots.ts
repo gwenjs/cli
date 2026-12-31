@@ -1,6 +1,5 @@
 /** The optional slots of a kit that `gwen add` adds, and the call that leaves some of them out. */
 
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createJiti } from "jiti";
@@ -119,7 +118,7 @@ export async function indexInConfig(
 
 /**
  * The name of the module of `kit`, imported as the config does it: Node accepts more kinds of packages
- * than `loadModule`. A kit can give a function of its own, which calls its module. Undefined when the
+ * than `loadKit`. A kit can give a function of its own, which calls its module. Undefined when the
  * kit does not say it, as when that function needs options.
  */
 async function nameAsImported(kit: string, projectDir: string): Promise<string | undefined> {
@@ -143,7 +142,7 @@ async function indexInText(kit: string, projectDir: string): Promise<number> {
 /** The config, the module of `kit`, and its index in `modules` of the config, -1 for none. */
 async function loadKit(kit: string, projectDir: string) {
   const config = await resolveGwenConfig(projectDir);
-  const module = await loadModule(kit, projectDir);
+  const module = await importAsConfig(entryOf(kit, projectDir), projectDir);
   const isKit = (entry: unknown) =>
     (isGwenModuleCall(entry) || isGwenModuleBare(entry)) &&
     isGwenModuleBare(module) &&
@@ -172,11 +171,16 @@ function slotsIn(own: string, read: ProjectInspection): OptionalSlot[] {
   });
 }
 
-/** The module of `kit`, which is in the `node_modules` of `root` or of a folder above. */
-async function loadModule(kit: string, root: string): Promise<unknown> {
-  const isHere = existsSync(path.join(root, "node_modules", kit));
-  if (!isHere && path.dirname(root) !== root) return loadModule(kit, path.dirname(root));
-  return importAsConfig(resolveModuleEntry(root, kit), root);
+/** The file of the module of `kit`, found as an import of the game finds it. */
+function entryOf(kit: string, projectDir: string): string {
+  try {
+    return resolveModuleEntry(projectDir, kit);
+  } catch (error: unknown) {
+    if (!(error instanceof SyntaxError)) throw error;
+    // The error of JSON does not name the file.
+    const which = `The nearest package.json of the game, or the one of ${kit}, is not JSON`;
+    throw new Error(`${which}: ${error.message}`, { cause: error });
+  }
 }
 
 /** The default export of `id`, read as the config reads its imports: a kit can be `.ts` files. */

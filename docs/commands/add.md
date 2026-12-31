@@ -70,6 +70,7 @@ Installing @gwenjs/audio@^0.2.0 …
 - `gwen.config.ts` is written last. When an install fails, the config does not change, and the command says what is installed. Nothing is removed.
 - When the command cannot write in the config, as when `modules` is not a list in the text, or when the code uses the module in another place or leaves it out of the list, it stops with the exit code 1 and shows the lines to write yourself. It is the same when the config does not load with the module, as for a kit that needs options: the config gets its old text back. If the old text cannot be put back, the command says it, and shows the lines to take out. The packages are installed.
 - The packages that these packages need are installed too. When two of them ask for versions that do not go together, the command stops.
+- **In the repository of the kit itself**, for a game with no `package.json` of its own, `gwen add <kit>` takes the kit of this repository, as an import does. It does not install the kit, only the optional packages that you take. First install the packages that the kit always needs: the command does not add them. It does not check the versions of what the kit needs, optional packages included. When another kit of the config brings this one, the game has to list it, and the command installs it.
 - A second run installs nothing twice. A module that the game lists and has is not updated: use your package manager for that. Give the name alone: `gwen add <kit>@1.0.0` stops.
 
 ## A plugin that a kit already brings
