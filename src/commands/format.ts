@@ -44,6 +44,7 @@ export default defineCommand({
     });
 
     if (result.output) console.log(result.output);
+    if (result.error) logger.error(`[GWEN:format] ${result.error}`);
 
     if (!result.success) {
       process.exit(result.exitCode);

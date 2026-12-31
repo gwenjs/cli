@@ -4,7 +4,7 @@
  * Formats source code using oxfmt to ensure consistent style.
  */
 
-import { execSafe } from "../utils/processes.js";
+import { runTool } from "./run-tool.js";
 
 /**
  * Options for formatting
@@ -23,11 +23,13 @@ export interface FormatOptions {
  * @property {boolean} success - Whether formatting succeeded
  * @property {number} exitCode - Process exit code
  * @property {string} output - Formatting output (stdout or stderr)
+ * @property {string} [error] - Why oxfmt did not start, or was stopped
  */
 export interface FormatResult {
   success: boolean;
   exitCode: number;
   output: string;
+  error?: string;
 }
 
 /**
@@ -58,11 +60,5 @@ export async function format(opts: FormatOptions = {}): Promise<FormatResult> {
 
   args.push(path);
 
-  const result = await execSafe("oxfmt", args);
-
-  return {
-    success: result.success,
-    exitCode: result.exitCode,
-    output: result.stdout || result.stderr,
-  };
+  return runTool("oxfmt", args);
 }

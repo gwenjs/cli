@@ -32,6 +32,7 @@ import { checkPackages, isTold, readSlots, slotsOff } from "../core/package-chec
 import { parseError } from "../core/types/guards.js";
 import { getModules } from "../utils/module-registry.js";
 import { isNodeSupported, NODE_RANGE } from "../utils/node-version.js";
+import { withRepair } from "../utils/repair.js";
 import { analyseRequirements } from "../utils/requirements.js";
 
 /**
@@ -110,9 +111,7 @@ export const CHECKS: HealthCheck[] = [
       const { app, config, error } = await project;
       const { problems, commands } = await checkPackages(await project, process.cwd());
       if (problems.length > 0) {
-        const repair = commands.length > 0 ? ["To repair, run:"] : [];
-        const lines = [...problems, ...repair, ...commands.map((each) => `  ${each}`)];
-        return { ok: false, message: lines.join("\n    ") };
+        return { ok: false, message: withRepair(problems, commands) };
       }
       if (config === undefined) return { ok: false, message: NOT_LOADED };
       const count = app.modules.length || config.modules.length;

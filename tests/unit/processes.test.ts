@@ -25,12 +25,13 @@ describe("execSafe", () => {
     });
   });
 
-  it("gives 1 for a command that does not exist", async () => {
+  it("gives 1 for a command that does not exist, and why it did not start", async () => {
     expect(await execSafe("gwen-no-such-command", [])).toEqual({
       success: false,
       stdout: "",
       stderr: "",
       exitCode: 1,
+      failure: expect.stringContaining("spawn gwen-no-such-command ENOENT"),
     });
   });
 });
