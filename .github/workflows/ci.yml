@@ -33,19 +33,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # One part would be too near the limit. The first one takes each test file but
-    # tests/integration/add-*, the second one each of these that the third one does not name.
+    # tests/integration/add-* and doctor-repair, the second one each of these that the third one
+    # does not name.
     # tests/repo-shape.test.ts checks that each file is in one part, and in one only.
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: lint, format, build, typecheck, test
-            tests: --exclude 'tests/integration/add-*.test.ts'
+            tests: --exclude 'tests/integration/add-*.test.ts' --exclude '**/doctor-repair.test.ts'
             browser: pnpm exec playwright install --with-deps chromium
           # No test of the next parts opens a browser: tests/repo-shape.test.ts checks it. The
           # install downloads packages of Ubuntu, which once took the 15 minutes.
           - part: test of gwen add
-            tests: tests/integration/add- --exclude '**/add-kit.test.ts' --exclude '**/add-peers*.test.ts'
+            tests: tests/integration/add- tests/integration/doctor-repair.test.ts --exclude '**/add-kit.test.ts' --exclude '**/add-peers*.test.ts'
           - part: test of gwen add, kit and peers
             tests: tests/integration/add-kit.test.ts tests/integration/add-peers
     steps:
