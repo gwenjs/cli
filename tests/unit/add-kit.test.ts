@@ -8,6 +8,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { runCommand } from "citty";
 import { consola } from "consola";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCommand } from "../../src/commands/add.js";
@@ -87,10 +88,8 @@ async function gameWithKit(spec: string | undefined, { optional = false } = {}):
 
 /** Runs `gwen add @me/kit` to its end, and gives how it ends. */
 async function add(yes = false, dev = false): Promise<string> {
-  const args = { module: "@me/kit", dev, yes };
-  const end: unknown = await Promise.resolve(
-    addCommand.run({ args, cmd: addCommand, rawArgs: [] }),
-  ).catch((error: unknown) => error);
+  const rawArgs = ["@me/kit", ...(yes ? ["--yes"] : []), ...(dev ? ["--dev"] : [])];
+  const end: unknown = await runCommand(addCommand, { rawArgs }).catch((error: unknown) => error);
   return end instanceof Error ? end.message : "no exit";
 }
 const answer = (value: boolean) =>

@@ -8,6 +8,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { runCommand } from "citty";
 import { consola } from "consola";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCommand } from "../../src/commands/add.js";
@@ -66,7 +67,7 @@ async function add(module: string, yes = false): Promise<void> {
   vi.spyOn(process, "exit").mockImplementation((code) => {
     throw new Error(`exit ${String(code)}`);
   });
-  const run = addCommand.run({ args: { module, dev: false, yes }, cmd: addCommand, rawArgs: [] });
+  const run = runCommand(addCommand, { rawArgs: yes ? [module, "--yes"] : [module] });
   await expect(run).rejects.toThrow("exit 0");
 }
 

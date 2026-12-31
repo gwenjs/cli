@@ -239,7 +239,7 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     exports: { "./module": "./module.js" },
     dependencies: { "@me/pad": "^1.0.0" },
   });
-  const BROUGHT = [
+  const BROUGHT: { by: string; config: string; files: Record<string, string> }[] = [
     { by: "a kit", config: list("@me/platformer"), files: {} },
     {
       by: "a kit that depends on it",
@@ -426,7 +426,8 @@ describe("gwen add of a plugin that a kit brings", { timeout: 60_000 }, () => {
     const config = list("@me/platformer");
     const PAD_ONLY = ["@me/pad"];
 
-    it.each([
+    type Case = Record<"state" | "range" | "installs", string> & { own: Record<string, string> };
+    it.each<Case>([
       { state: "not listed", own: {}, range: "^1.0.0", installs: "@me/pad@^1.0.0" },
       {
         state: "listed and not on the disk",

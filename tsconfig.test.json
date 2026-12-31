@@ -22,11 +22,6 @@
     "node_modules",
     "dist",
     "tests/.generated",
-    "tests/integration/add-brought.test.ts",
-    "tests/integration/add-kit.test.ts",
-    "tests/unit/add-command.test.ts",
-    "tests/unit/add-kit.test.ts",
-    "tests/unit/add-requirements.test.ts",
     "tests/unit/commands.test.ts",
     "tests/unit/init.test.ts",
     "tests/unit/scaffold-package.test.ts"
