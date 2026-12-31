@@ -34,3 +34,13 @@ gwen lint --fix
 # Lint a specific directory
 gwen lint --path src/systems
 ```
+
+## Where `oxlint` comes from
+
+`gwen lint` runs the `oxlint` of the project, or of a folder above it, else the one of the `PATH`. When there is none, it gives the command that installs it, for the package manager of the project, and ends with the code 1:
+
+```
+[GWEN:lint] oxlint is not installed
+    To repair, run:
+      pnpm add -D "oxlint"
+```

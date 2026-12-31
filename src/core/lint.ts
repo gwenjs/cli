@@ -5,7 +5,7 @@
  * Can auto-fix detected issues with the fix option.
  */
 
-import { execSafe } from "../utils/processes.js";
+import { runTool } from "./run-tool.js";
 
 /**
  * Options for linting
@@ -24,11 +24,13 @@ export interface LintOptions {
  * @property {boolean} success - Whether linting succeeded
  * @property {number} exitCode - Process exit code
  * @property {string} output - Linting output (stdout or stderr)
+ * @property {string} [error] - Why oxlint did not start, or was stopped
  */
 export interface LintResult {
   success: boolean;
   exitCode: number;
   output: string;
+  error?: string;
 }
 
 /**
@@ -58,11 +60,5 @@ export async function lint(opts: LintOptions = {}): Promise<LintResult> {
 
   args.push(path);
 
-  const result = await execSafe("oxlint", args);
-
-  return {
-    success: result.success,
-    exitCode: result.exitCode,
-    output: result.stdout || result.stderr,
-  };
+  return runTool("oxlint", args);
 }

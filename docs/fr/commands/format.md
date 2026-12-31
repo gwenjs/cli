@@ -35,6 +35,16 @@ gwen format --check
 gwen format --path src/systems
 ```
 
+## D'où vient `oxfmt`
+
+`gwen format` exécute le `oxfmt` du projet, ou d'un dossier au-dessus, sinon celui du `PATH`. Quand il n'y en a pas, la commande donne l'installation à lancer, pour le gestionnaire de paquets du projet, et se termine avec le code 1 :
+
+```
+[GWEN:format] oxfmt is not installed
+    To repair, run:
+      pnpm add -D "oxfmt"
+```
+
 ## Notes
 
 - `--check` se termine avec un code non-zéro si un fichier serait modifié. À utiliser en CI pour imposer le formatage.

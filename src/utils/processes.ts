@@ -14,6 +14,8 @@ export interface ExecResult {
   stdout: string;
   stderr: string;
   exitCode: number;
+  /** Why the command did not start, or was stopped. Absent when it ended by itself. */
+  failure?: string;
 }
 
 /**
@@ -35,7 +37,7 @@ export interface ExecResult {
 export async function execSafe(
   command: string,
   args: string[],
-  options?: { cwd?: string; stdio?: "inherit" | "pipe" },
+  options?: { cwd?: string; stdio?: "inherit" | "pipe"; env?: Record<string, string> },
 ): Promise<ExecResult> {
   try {
     logger.trace(`Executing: ${command} ${args.join(" ")}`);
@@ -43,6 +45,7 @@ export async function execSafe(
     const result = await execa(command, args, {
       cwd: options?.cwd,
       stdio: options?.stdio ?? "pipe",
+      env: options?.env,
       shell: false, // ← Secure by default (no shell interpretation)
     });
 
@@ -61,6 +64,9 @@ export async function execSafe(
       stdout: textOf(ended?.stdout),
       stderr: textOf(ended?.stderr),
       exitCode: ended?.exitCode ?? 1,
+      ...(ended?.exitCode === undefined && {
+        failure: ended?.shortMessage ?? parseError(error),
+      }),
     };
   }
 }
