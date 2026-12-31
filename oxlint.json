@@ -28,7 +28,6 @@
         "src/commands/prepare.ts",
         "src/commands/preview.ts",
         "src/commands/scaffold/package/index.ts",
-        "src/core/prepare/index.ts",
         "src/core/types/guards.ts",
         "src/utils/processes.ts",
         "src/utils/prompt.ts",

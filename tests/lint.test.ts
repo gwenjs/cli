@@ -26,7 +26,6 @@ const LISTED = [
   "src/commands/prepare.ts",
   "src/commands/preview.ts",
   "src/commands/scaffold/package/index.ts",
-  "src/core/prepare/index.ts",
   "src/core/types/guards.ts",
   "src/utils/processes.ts",
   "src/utils/prompt.ts",
@@ -143,8 +142,8 @@ describe("pnpm lint", () => {
     });
   });
 
-  it("the list has these 27 files: none joins it, also not in place of another", async () => {
-    expect(LISTED.length).toBe(27);
+  it("the list has these 26 files: none joins it, also not in place of another", async () => {
+    expect(LISTED.length).toBe(26);
     expect((await config()).listed).toEqual(LISTED);
   });
 
