@@ -100,14 +100,11 @@ export default defineGwenModule({
   await fs.symlink(path.join(work, "kit"), path.join(game, "node_modules/@me/kit"), "dir");
 }
 
-// In Node 22.18, 24.3 and 25.0, a load hook, even an empty one, stops a CommonJS file that Node imports
-// and that requires a JSON file already read.
-it("gives Node no loader and no load hook", async () => {
+// A hook is for the whole process: `@gwenjs/app` would not know what it reads, and a reload would keep it.
+it("gives Node no loader and no hook", async () => {
   const code = `import module, { syncBuiltinESMExports } from "node:module";
 module.register = (url) => console.error("a loader: " + url);
-module.registerHooks = (hooks) => {
-  if (hooks.load) console.error("a load hook");
-};
+module.registerHooks = () => console.error("a hook");
 syncBuiltinESMExports();`;
   vi.stubEnv("NODE_OPTIONS", `--import=data:text/javascript,${encodeURIComponent(code)}`);
 
@@ -282,18 +279,20 @@ export default { modules: [], vite: { plugins: [plugin] } };
   );
 });
 
-it("explains a build that two kits stop, because they import each other", async () => {
+/** Two linked kits in the game, `@me/one` in .js and `@me/two` in .ts. `other` is how one reads the other. */
+async function linkTwoKits(other: (name: string) => string) {
   await fs.mkdir(path.join(game, "node_modules/@me"), { recursive: true });
-  for (const { name, entryFile, other } of [
-    { name: "one", entryFile: "module.js", other: "two" },
-    { name: "two", entryFile: "module.ts", other: "one" },
+  await linkGwen();
+  for (const { name, entryFile, from } of [
+    { name: "one", entryFile: "module.js", from: "two" },
+    { name: "two", entryFile: "module.ts", from: "one" },
   ]) {
     const exports = { "./module": `./${entryFile}` };
     await write(`${name}/package.json`, JSON.stringify({ name, type: "module", exports }));
     await write(
       `${name}/${entryFile}`,
       `import { defineGwenModule } from "${API}";
-import other from "@me/${other}/module";
+${other(`@me/${from}/module`)}
 void (() => other);
 export default defineGwenModule({ meta: { name: "@me/${name}" }, setup() {} });
 `,
@@ -306,9 +305,26 @@ export default defineGwenModule({ meta: { name: "@me/${name}" }, setup() {} });
     "game/gwen.config.ts",
     'import one from "@me/one/module";\nimport two from "@me/two/module";\nexport default { modules: [one, two] };\n',
   );
+  await write(
+    "game/src/scenes/Main.ts",
+    'import { defineScene } from "@gwenjs/core/scene";\nexport default defineScene("Main", () => {});\n',
+  );
+}
+
+it("builds a game with two kits that import each other", async () => {
+  await linkTwoKits((name) => `import other from "${name}";`);
+
+  const { code, said } = await gwen("build");
+
+  expect(said).not.toContain("stopped before its end");
+  expect(code).toBe(0);
+});
+
+it("explains a build that two kits stop, because each one waits for the other", async () => {
+  await linkTwoKits((name) => `const other = (await import("${name}")).default;`);
 
   const { stderr, code } = await gwen("build");
 
-  expect(stderr).toContain("two modules that import each other");
+  expect(stderr).toContain("two modules that each `await` the import of the other");
   expect(code).toBe(1);
 });
