@@ -200,6 +200,7 @@ const WITH_HERO = module("@me/kit", "1.0.0", { [HERO.name]: "^1.0.0" }, HERO.nam
 const withSlot = ({ name }: { name: string }, peers = {}) => ({
   ...WITH_SLOT,
   name,
+  files: { "module.js": WITH_SLOT.files["module.js"].replace(WITH_SLOT.name, name) },
   manifest: {
     ...WITH_SLOT.manifest,
     ...OPTIONAL,
@@ -215,8 +216,19 @@ export default { modules: [${names.map((_, index) => `m${index}()`).join(", ")}]
 const INSTALL = { at: "Install it?", keys: "y" };
 const CHANGE = { at: "Change it?", keys: "y" };
 const SLOTS = "Which optional packages";
+const NOTHING = `The command installed nothing. ${UNCHANGED}`;
 /** `there`: what the game has. `next`: what npm can install. `said`: what is there at the end. */
 const LATER = [
+  {
+    what: "a version, before any install",
+    there: [{ ...HERO, version: "2.0.0" }, WITH_HERO],
+    next: [],
+    listed: config(HERO.name, WITH_HERO.name),
+    add: HERO.name,
+    before: [],
+    at: CHANGE.at,
+    said: [],
+  },
   {
     what: "the provider, after the module",
     there: [{ ...HERO, version: "2.0.0" }, WITH_HERO],
@@ -314,7 +326,8 @@ describe.concurrent.each(LATER)(
 
       expect(end).toMatchObject(CLOSED);
       const last = end.said.slice(end.said.lastIndexOf(at));
-      expect(last).toContain(`Installed: ${said.join(", ")}. ${UNCHANGED}`);
+      const state = said.length > 0 ? `Installed: ${said.join(", ")}. ${UNCHANGED}` : NOTHING;
+      expect(last).toContain(`[GWEN:add] ${state}`);
       expect(await fs.readFile(path.join(game, "gwen.config.ts"), "utf8")).toBe(listed);
       // What it says is true.
       for (const name of said) {
@@ -322,6 +335,25 @@ describe.concurrent.each(LATER)(
         expect(JSON.parse(await fs.readFile(copy, "utf8"))).toMatchObject({ name });
       }
     });
+  },
+);
+
+it.concurrent.for([
+  { without: "sound", says: '"sound" is not an optional slot of @fixture/hero' },
+  { without: "pad", says: "@me/kit brings @fixture/hero. Leave out pad there" },
+])(
+  "--without $without: the error says what is installed",
+  { timeout: 20_000 },
+  async ({ without, says }, { expect }) => {
+    const game = await start({ ...HERO_WITH_SLOT, version: "2.0.0" }, WITH_HERO, PAD);
+    await fs.writeFile(path.join(game, "gwen.config.ts"), config(WITH_HERO.name));
+    await writePackage(path.join(game, "next", HERO.name), { ...HERO_WITH_SLOT, version: "1.0.0" });
+
+    const end = await gwen(game, ["add", HERO.name, "--without", without, "--yes"]);
+
+    expect(end.code).toBe(1);
+    expect(end.said).toContain(says);
+    expect(end.said).toContain(`Installed: ${HERO.name}. ${UNCHANGED}`);
   },
 );
 
