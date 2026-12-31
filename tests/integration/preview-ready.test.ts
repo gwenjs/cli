@@ -9,13 +9,11 @@ import { once } from "node:events";
 import fs from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { freePort } from "../gwen-server.js";
 import { writeModuleGame } from "../module-game.js";
-import { runGwen } from "../run-gwen.js";
+import { GWEN_BIN, runGwen } from "../run-gwen.js";
 
-const BIN = fileURLToPath(new URL("../../bin.js", import.meta.url));
 const READY = /Preview ready at/;
 /** Less than the time of a test, so that a text that never comes fails on its assertion. */
 const LIMIT = 10_000;
@@ -54,7 +52,7 @@ const PLACES = [
 
 /** Starts `gwen preview`. Its stderr goes in a file: a terminal would mix it with stdout. */
 function start(port: number, { env, isTerminal }: (typeof PLACES)[number]) {
-  const command = `exec "${process.execPath}" "${BIN}" preview --port ${port} 2>"${errors}"`;
+  const command = `exec "${process.execPath}" "${GWEN_BIN}" preview --port ${port} 2>"${errors}"`;
   const inTerminal =
     process.platform === "darwin"
       ? ["-q", "/dev/null", "sh", "-c", command]
@@ -63,7 +61,7 @@ function start(port: number, { env, isTerminal }: (typeof PLACES)[number]) {
   const started = spawn(isTerminal ? "script" : "sh", isTerminal ? inTerminal : ["-c", command], {
     cwd: game,
     // Not the variables of the test: the log looks for a test and for a CI.
-    env: { PATH, HOME, BROWSER: "none", GWEN_CLI_FORCE_JITI: "1", ...env },
+    env: { PATH, HOME, BROWSER: "none", ...env },
     stdio: ["ignore", "pipe", "inherit"],
   });
   child = started;

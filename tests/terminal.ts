@@ -51,7 +51,7 @@ export interface Typed {
 export async function runInTerminal(folder: string, command: string[], ...typed: Typed[]) {
   const args = ["-c", PYTHON, folder, JSON.stringify(typed), ...command];
   const child = spawn("python3", args, {
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", TERM: "xterm-256color" },
+    env: { ...process.env, TERM: "xterm-256color" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const [answer] = await Promise.all([text(child.stdout), once(child, "close")]);

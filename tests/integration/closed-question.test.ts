@@ -3,15 +3,14 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, it } from "vitest";
 import { linkModules } from "../link-modules.js";
 import { writePackage } from "../npm-registry.js";
 import { module, OPTIONAL, PAD, PAD_2, WITH_PAD, WITH_SLOT } from "../peers-game.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { CTRL_C, CTRL_D, ESCAPE, runInTerminal, type Typed } from "../terminal.js";
+import { GWEN_BIN } from "../run-gwen.js";
 
-const BIN = fileURLToPath(new URL("../../bin.js", import.meta.url));
 /**
  * It says that it ran. With a folder `next`, it installs the packages from there, and lists them. As the
  * real one, it refuses `@fixture/pad` 1.0.0 beside `@me/other` 2.0.0.
@@ -80,7 +79,7 @@ const files = async (game: string) =>
 /** Runs `gwen` with the npm of this test, and gives how it ends. */
 async function gwen(game: string, args: string[], ...typed: Typed[]) {
   const path_ = `PATH=${path.join(work, "bin")}:${process.env["PATH"]}`;
-  const command = ["/usr/bin/env", path_, process.execPath, BIN, ...args];
+  const command = ["/usr/bin/env", path_, process.execPath, GWEN_BIN, ...args];
   const { code, said, left } = await runInTerminal(game, command, ...typed);
   return { code, left, hasStack: /\n\s+at .+:\d+/.test(said), said };
 }

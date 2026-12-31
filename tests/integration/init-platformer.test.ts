@@ -11,11 +11,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { releaseRegistry, useRegistry } from "../registry-fixture.js";
+import { GWEN_BIN } from "../run-gwen.js";
 import { inStack, publishToStack, stack } from "../stack-registry.js";
 
 const run = promisify(execFile);
 const KIT = "@gwenjs/platformer-2d";
-const BIN = path.resolve(import.meta.dirname, "../../bin.js");
 
 /** Every file under `dir`. `latin1` keeps each byte, of a picture or a sound too. */
 async function read(dir: string): Promise<Record<string, string>> {
@@ -66,8 +66,7 @@ describe.runIf(inStack)("gwen init with the preset of the platformer kit", () =>
     });
     vi.stubEnv("npm_config_@gwenjs:registry", stack);
     vi.stubEnv("npm_config_cache", path.join(root, "npm-cache"));
-    vi.stubEnv("GWEN_CLI_FORCE_JITI", "1");
-    const args = [BIN, "init", "my-game", "--preset", "platformer-2d"];
+    const args = [GWEN_BIN, "init", "my-game", "--preset", "platformer-2d"];
     await run(process.execPath, args, { cwd: root }).catch((cause: unknown) => {
       throw new Error(`gwen init failed with ${at}`, { cause });
     });

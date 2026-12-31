@@ -5,22 +5,15 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { compileCli } from "../compiled-cli.js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
+import { GWEN_BIN } from "../run-gwen.js";
 
 const run = promisify(execFile);
 const API = import.meta.resolve("@gwenjs/kit/module");
-let cli: string;
 let work: string;
 let game: string;
 let registry: string;
-
-beforeAll(async () => {
-  cli = await compileCli();
-}, 60_000);
-
-afterAll(() => fs.rm(cli, { recursive: true, force: true }));
 
 beforeEach(async () => {
   registry = await useRegistry({ modules: [entry("other")] });
@@ -28,7 +21,6 @@ beforeEach(async () => {
   game = path.join(work, "game");
   await write("game/package.json", JSON.stringify({ dependencies: { "@me/kit": "1.0.0" } }));
   await write("game/gwen.config.ts", "export default { modules: [] };\n");
-  vi.stubEnv("GWEN_CLI_FORCE_JITI", "");
   vi.stubEnv("PATH", path.join(work, "no-package-manager"));
 });
 
@@ -45,7 +37,7 @@ async function write(file: string, text: string) {
 
 /** Runs the compiled cli in the game. `said` is all that it prints. */
 async function gwen(...args: string[]) {
-  const child = run(process.execPath, [path.join(cli, "bin.js"), ...args], {
+  const child = run(process.execPath, [GWEN_BIN, ...args], {
     cwd: game,
     timeout: 20_000,
   });
@@ -70,7 +62,7 @@ export default defineScene("Main", () => {});
 /** The packages of gwen, which a build needs. */
 const linkGwen = () =>
   fs.symlink(
-    path.join(cli, "../../../node_modules/@gwenjs"),
+    path.join(path.dirname(GWEN_BIN), "../../../node_modules/@gwenjs"),
     path.join(game, "node_modules/@gwenjs"),
   );
 

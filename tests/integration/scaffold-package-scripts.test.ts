@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ExitCode } from "../../src/utils/constants.js";
+import { GWEN_BIN } from "../run-gwen.js";
 import { inStack, stack } from "../stack-registry.js";
 
 const CLI = fileURLToPath(new URL("../..", import.meta.url));
@@ -40,7 +41,6 @@ const env = {
   NODE_ENV: undefined,
   NO_COLOR: "1",
   FORCE_COLOR: undefined,
-  GWEN_CLI_FORCE_JITI: "1", // The sources of the command, not a build of them.
 };
 
 /** Runs a command to its end. Gives its exit code, `null` if it was stopped, and all it printed. */
@@ -54,15 +54,7 @@ const run = (cwd: string, command: string, ...args: string[]) =>
 /** Scaffolds a package with the real command. */
 const scaffold = (kind: string, name = "my-pkg", ...more: string[]) => {
   const flags = [kind, "--with-ci", "--with-docs", ...more];
-  return run(
-    root,
-    process.execPath,
-    path.join(CLI, "bin.js"),
-    "scaffold",
-    "package",
-    name,
-    ...flags,
-  );
+  return run(root, process.execPath, GWEN_BIN, "scaffold", "package", name, ...flags);
 };
 
 /** The version of every `@gwenjs` package of the stack. */
