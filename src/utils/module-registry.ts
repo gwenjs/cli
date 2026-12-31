@@ -11,44 +11,29 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isRecord } from "../core/types/guards.js";
 import { registryText } from "../data/registry.js";
 import { logger } from "./logger.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-/** A single module entry in the GWEN registry. */
+/**
+ * A module of the GWEN registry, with the fields that the commands read. `schema.json` of
+ * `gwenjs/modules` has more of them. They are not in this type, because nothing checks them.
+ */
 export interface GwenModule {
-  /** Short kebab-case identifier (used as `value` in CLI prompts). */
-  name: string;
+  /** npm package name (used as `hint` in CLI prompts). */
+  npm: string;
   /** Human-readable name (used as `label` in CLI prompts). */
   displayName: string;
-  /** One-line description of the module. */
-  description: string;
-  /** NPM package name (used as `hint` in CLI prompts). */
-  npm: string;
-  /** `org/repo` path on GitHub. */
-  repo: string;
-  /** Optional documentation URL. */
-  website?: string;
-  /** Grouping category (e.g. "Physics", "Audio", "Debug"). */
-  category: string;
-  /** Whether the module is maintained by the GWEN core team. */
-  type: "official" | "community";
+  /** `official`: maintained by the GWEN core team. `community`, or a kind of a later list. */
+  type: string;
   /** Deprecated modules are excluded from CLI prompts. */
-  deprecated: boolean;
-  /** Compatible GWEN version range. */
-  compatibility: { gwen: string };
+  deprecated?: boolean;
   /** Service keys the plugin provides. Absent means none. */
   provides?: string[];
-  /**
-   * What the plugin needs. `plugins` are runtime plugin names (never registry entries),
-   * `services` are hard requirements, `optional` ones may stay unmet. Absent means none.
-   */
-  requires?: { plugins?: string[]; services?: string[]; optional?: string[] };
-  /** Hook namespace the plugin declares. */
-  hookNamespace?: string;
-  /** `gwen init` may offer this module pre-checked. Stored only. */
-  starter?: boolean;
+  /** What the plugin needs. `services` are hard requirements, `optional` ones may stay unmet. */
+  requires?: { services?: string[]; optional?: string[] };
   /** npm range `gwen init` writes for this module. Absent: the GWEN version range. */
   version?: string;
 }
@@ -78,8 +63,6 @@ export interface GwenRegistry {
 
 /** Shape of the remote registry JSON. */
 interface RegistryFile {
-  version: string;
-  generatedAt: string;
   presets?: GwenPreset[];
   modules: GwenModule[];
 }
@@ -91,6 +74,49 @@ interface CacheEntry {
   /** Full registry payload. */
   data: RegistryFile;
 }
+
+// ─── Shape ────────────────────────────────────────────────────────────────────
+
+const isText = (value: unknown): value is string => typeof value === "string";
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+const isAbsentOr = (value: unknown, is: (value: unknown) => boolean): boolean =>
+  value === undefined || is(value);
+
+/** Only the fields that the commands read: a later list can change the others. */
+const isModule = (value: unknown): value is GwenModule =>
+  isRecord(value) &&
+  isText(value["npm"]) &&
+  isText(value["displayName"]) &&
+  isText(value["type"]) &&
+  isAbsentOr(value["deprecated"], (deprecated) => typeof deprecated === "boolean") &&
+  isAbsentOr(value["version"], isText) &&
+  isAbsentOr(value["provides"], isTexts) &&
+  isAbsentOr(
+    value["requires"],
+    (requires) =>
+      isRecord(requires) &&
+      isAbsentOr(requires["services"], isTexts) &&
+      isAbsentOr(requires["optional"], isTexts),
+  );
+
+const isPreset = (value: unknown): value is GwenPreset =>
+  isRecord(value) &&
+  isText(value["name"]) &&
+  isTexts(value["modules"]) &&
+  isAbsentOr(
+    value["template"],
+    (template) => isRecord(template) && isText(template["npm"]) && isText(template["version"]),
+  );
+
+/** `value` is a list of modules. A server can answer with other JSON, such as `{ "message": … }`. */
+const isRegistryFile = (value: unknown): value is RegistryFile =>
+  isRecord(value) &&
+  Array.isArray(value["modules"]) &&
+  value["modules"].every(isModule) &&
+  isAbsentOr(value["presets"], (presets) => Array.isArray(presets) && presets.every(isPreset));
+
+const isCacheEntry = (value: unknown): value is CacheEntry =>
+  isRecord(value) && typeof value["fetchedAt"] === "number" && isRegistryFile(value["data"]);
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -118,13 +144,14 @@ function getTtlMs(): number {
 // ─── Cache helpers ────────────────────────────────────────────────────────────
 
 /**
- * Read the on-disk cache entry. Returns `null` if the file is absent or
- * cannot be parsed.
+ * Read the on-disk cache entry. Returns `null` if the file is absent, cannot be
+ * parsed, or holds no list of modules: a former version kept any answer.
  */
 async function readCache(): Promise<CacheEntry | null> {
   try {
     const raw = await fs.readFile(getCachePath(), "utf8");
-    return JSON.parse(raw) as CacheEntry;
+    const kept: unknown = JSON.parse(raw);
+    return isCacheEntry(kept) ? kept : null;
   } catch {
     return null;
   }
@@ -167,7 +194,7 @@ function isNearExpiry(entry: CacheEntry): boolean {
 
 /**
  * Fetch the module registry from GitHub. Rejects on network error, timeout,
- * or a non-2xx HTTP response.
+ * a non-2xx HTTP response, or an answer that is not a list of modules.
  */
 async function fetchRegistry(): Promise<RegistryFile> {
   const controller = new AbortController();
@@ -177,10 +204,19 @@ async function fetchRegistry(): Promise<RegistryFile> {
   try {
     const res = await fetch(REGISTRY_URL, { signal: controller.signal });
     if (!res.ok) throw new Error(`Registry fetch failed: HTTP ${res.status}`);
-    return (await res.json()) as RegistryFile;
+    const answer: unknown = await res.json();
+    if (!isRegistryFile(answer)) throw new Error("The answer is not a list of modules");
+    return answer;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The list that the package ships with. */
+function shippedRegistry(): RegistryFile {
+  const shipped: unknown = JSON.parse(registryText);
+  if (!isRegistryFile(shipped)) throw new Error("The module list of @gwenjs/cli is not valid.");
+  return shipped;
 }
 
 /**
@@ -225,7 +261,7 @@ export async function getRegistry(): Promise<GwenRegistry> {
       await writeCache(registry);
     } catch {
       logger.warn("Could not reach the GWEN module registry. Using bundled offline list.");
-      registry = JSON.parse(registryText) as RegistryFile;
+      registry = shippedRegistry();
     }
   }
 

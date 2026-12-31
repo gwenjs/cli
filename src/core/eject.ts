@@ -6,6 +6,7 @@
 
 import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "pathe";
+import { isRecord } from "./types/guards.js";
 
 export class EjectError extends Error {}
 
@@ -15,9 +16,6 @@ export interface ImportChange {
   readonly before: string;
   readonly after: readonly string[];
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const codeOf = (error: unknown): unknown => (isRecord(error) ? error["code"] : undefined);
 

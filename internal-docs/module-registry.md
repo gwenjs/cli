@@ -18,10 +18,12 @@ Quand `gwen init` ou `gwen add` appelle `getModules()` :
 1. Lecture de ~/.cache/gwen/modules.json
    ├── Frais (âge < TTL)  → retourner les modules en cache
    │     └── Proche de l'expiration (derniers 10% du TTL) → déclencher un refresh en arrière-plan
-   └── Expiré ou absent → récupérer le registre distant
+   └── Expiré, absent ou d'une autre forme → récupérer le registre distant
          ├── Succès → écriture en cache → retourner les modules
-         └── Échec  → consola.warn → retourner le fallback embarqué
+         └── Échec, ou réponse d'une autre forme → consola.warn → retourner le fallback embarqué
 ```
+
+La forme est vérifiée sur les seuls champs que les commandes lisent. Un seul module d'une autre forme refuse toute la liste. Une réponse refusée n'est jamais écrite en cache.
 
 **URL distante :** `https://raw.githubusercontent.com/gwenjs/modules/main/registry.json`  
 **Chemin du cache :** `~/.cache/gwen/modules.json`  
@@ -67,10 +69,10 @@ Pour soumettre un module :
 
 ## Schéma d'un module
 
-Chaque entrée dans `registry.json` suit cette structure :
+Chaque entrée dans `registry.json` suit cette structure. Le type `GwenModule` de `src/utils/module-registry.ts` n'a que les champs lus par les commandes : `npm`, `displayName`, `type`, `deprecated`, `version`, `provides`, `requires.services` et `requires.optional`.
 
 ```typescript
-interface GwenModule {
+interface RegistryEntry {
   name: string; // identifiant kebab-case
   displayName: string; // affiché dans les prompts CLI
   description: string;
