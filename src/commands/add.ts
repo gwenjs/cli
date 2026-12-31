@@ -167,7 +167,9 @@ export const addCommand = defineCommand({
     if (names.length > 0) await installModules(names, request);
     for (const name of names) {
       if (await isReady(name, process.cwd())) continue;
-      stop(`node_modules has no "${name}" for the game after the install. ${UNCHANGED}`);
+      stop(
+        `node_modules has no "${name}" for the game after the install. ${installedState(request)}`,
+      );
     }
     const complete = await completeModules([moduleName, ...providers], request);
     const { left, slots } = await addSlots(complete, request, installSlots);

@@ -11,7 +11,7 @@ import { optionsWithout, readBroughtSlots, type OptionalSlot } from "../core/opt
 import { entryName } from "../utils/config-entry.js";
 import { logger } from "../utils/logger.js";
 import { installCommand } from "../utils/package-manager.js";
-import { stop, UNCHANGED, type AddRequest } from "./add-request.js";
+import { installedState, stop, type AddRequest } from "./add-request.js";
 import { checkNames } from "./add-slots.js";
 
 /** Names the packages that `module` works without, with the command that adds each one. */
@@ -73,12 +73,12 @@ export async function leaveOutInKit(
 ): Promise<void> {
   const { module, without = [] } = request;
   const slots = await readBroughtSlots(module, process.cwd());
-  checkNames(slots, new Set(slots.map(({ name }) => name)), request, UNCHANGED);
+  checkNames(slots, new Set(slots.map(({ name }) => name)), request, installedState(request));
   const on = slots.filter(({ name, state }) => without.includes(name) && state !== "off");
   if (on.length === 0) return;
   const bringers = bringersOf(module, modules, optionsWithout(on));
   const places = bringers.flatMap(({ place }) => place ?? []);
   const kits = places.length > 0 ? places.map(({ kit }) => kit) : bringers.map(({ by }) => by);
   const why = `${[...new Set(kits)].join(", ")} brings ${module}`;
-  await stopToLeaveOut(why, on, places, UNCHANGED);
+  await stopToLeaveOut(why, on, places, installedState(request));
 }

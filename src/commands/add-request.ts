@@ -16,7 +16,7 @@ export interface AddRequest {
 
 export const UNCHANGED = "The config is unchanged.";
 export const installedState = ({ installed }: AddRequest, config = UNCHANGED) =>
-  `${installed.size > 0 ? `Installed: ${[...installed].join(", ")}` : "Nothing is installed"}. ${config}`;
+  `${installed.size > 0 ? `Installed: ${[...installed].join(", ")}` : "The command installed nothing"}. ${config}`;
 
 /** The command to type again, with `answer`, `--yes` or `--without camera`. */
 export const again = ({ module, dev }: AddRequest, answer: string) =>

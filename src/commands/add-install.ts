@@ -59,25 +59,28 @@ async function tryInstall(
   const why = lock?.isAbove ? ` with ${lock.manager}, as ${lock.path} says` : "";
   logger.info(`Installing ${what}${why} …`);
   const before = await readCopies(process.cwd());
-  const keep = (specs: readonly string[]) => {
-    for (const spec of specs) installed.add(spec.replace(/(?<!^)@.*$/, ""));
+  // A package manager can end well and leave a package out.
+  const keep = async (specs: readonly string[]) => {
+    for (const name of specs.map((spec) => spec.replace(/(?<!^)@.*$/, ""))) {
+      if (await isOnDisk(name)) installed.add(name);
+    }
   };
   try {
     if (names.length > 0 || peers.size === 0) await runInstall(names, { dev });
-    keep(names);
+    await keep(names);
     // Not in the `dependencies`: a recent yarn refuses a package that is there and a peer too.
     for (const { cwd, specs } of ofFolders) {
       what = specs.join(", ");
       if (cwd !== process.cwd()) logger.info(`${what}: in ${cwd}, whose package.json lists it.`);
       await runInstall(specs, { dev: true, cwd });
-      keep(specs);
+      await keep(specs);
     }
     const isThere = await Promise.all(listed.map(isOnDisk));
     if (added.length > 0 && isThere.includes(false)) {
       what = "what the game lists";
       await runInstall([], { dev });
     }
-    keep(listed);
+    await keep(listed);
   } catch (error: unknown) {
     return `Failed to install ${what}: ${parseError(error)}`;
   }
