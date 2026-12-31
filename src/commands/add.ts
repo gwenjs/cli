@@ -39,7 +39,7 @@ import { endCommand } from "../utils/end.js";
 import { logger } from "../utils/logger.js";
 import { appendModuleToConfig, ConfigWriteError } from "../utils/config-writer.js";
 import { getModules } from "../utils/module-registry.js";
-import { installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
+import { installedState, NOTHING, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { addSlots, readWithout } from "./add-slots.js";
 import { checkConfig, isInConfig, isListed, isPeer, packagesOf } from "./add-game.js";
 import {
@@ -56,12 +56,13 @@ import { leaveOutInKit, showBringers, showOptional, stopToLeaveOut } from "./add
 
 /**
  * The modules of the game. A build that refuses the game for `module`, or for what it needs, does not
- * give them: these packages are installed first, then the game says if a kit brings `module`.
+ * give them: these packages are installed first, then the game says if a kit brings `module`. `state`
+ * says what is installed.
  */
 async function loadModules(request: AddRequest) {
   const { module } = request;
   let game = await loadProjectModules(process.cwd());
-  let state = UNCHANGED;
+  let state = NOTHING;
   const issues = [...packagesOf(game.error), ...(await issuesAbove(module, process.cwd()))];
   const issue = issues.find((each) => each.package === module);
   if (issue && (await peerFolder(module, issue.problem.kind, process.cwd()))) {
@@ -84,7 +85,7 @@ async function loadModules(request: AddRequest) {
     packagesOf(game.error).length > 0 && (await isPeer(module)) && !(await isInConfig(module));
   const isLost = issue !== undefined && game.error !== undefined && game.modules.length === 0;
   if (isRefused || isLost) stop(`${state}\n${parseError(game.error)}`);
-  return game;
+  return { ...game, state };
 }
 
 /** Named export consumed by bin.ts and tests. */
@@ -132,7 +133,7 @@ export const addCommand = defineCommand({
     }
 
     const request: AddRequest = { module: moduleName, dev: isDev, yes: assumeYes, without };
-    const { modules, error } = await loadModules(request);
+    const { modules, error, state: before } = await loadModules(request);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
       if (without) await leaveOutInKit(request, modules);
@@ -160,11 +161,12 @@ export const addCommand = defineCommand({
       registryModules.find((m) => m.npm === moduleName),
       registryModules,
       assumeYes,
+      before,
     );
 
     const isInstalled = isListed(moduleName) && (await isReady(moduleName, process.cwd()));
     const names = isInstalled ? providers : [moduleName, ...providers];
-    if (names.length > 0) await installModules(names, request);
+    if (names.length > 0) await installModules(names, request, before);
     for (const name of names) {
       if (await isReady(name, process.cwd())) continue;
       stop(`node_modules has no "${name}" for the game after the install. ${UNCHANGED}`);

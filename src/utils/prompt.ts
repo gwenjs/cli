@@ -85,11 +85,17 @@ export async function promptString(label: string): Promise<string> {
     process.stdout.write(`${label}: `);
     // Ctrl+C and Ctrl+D close the input: there is no answer to wait for.
     let isAnswered = false;
+    // With a text on the line, `readline` does not close the input on Ctrl+D.
+    const onKey = (_text: unknown, key?: readline.Key) => {
+      if (key?.ctrl && key.name === "d") rl.close();
+    };
+    process.stdin.on("keypress", onKey);
     rl.once("close", () => {
       if (!isAnswered) process.exit(INTERRUPTED);
     });
     rl.once("line", (answer) => {
       isAnswered = true;
+      process.stdin.off("keypress", onKey);
       rl.close();
       resolve(answer.trim());
     });

@@ -9,12 +9,14 @@ import { analyseRequirements } from "../utils/requirements.js";
 /**
  * Decide which provider packages to install next to `entry`, and tell the user about the rest.
  *
+ * @param state - What is installed, to say when the user closes the question.
  * @returns The `npm` names to install in addition to the module (possibly none).
  */
 export async function resolveProviders(
   entry: GwenModule | undefined,
   registry: GwenModule[],
   assumeYes: boolean,
+  state: string,
 ): Promise<string[]> {
   if (!entry) return [];
   const { unmet, optional } = analyseRequirements(entry, await readConfiguredModules(), registry);
@@ -39,7 +41,7 @@ export async function resolveProviders(
       continue;
     }
     if (accepted.includes(only.npm)) continue;
-    if (assumeYes || (await confirmProvider(entry.npm, service, only.npm))) {
+    if (assumeYes || (await confirmProvider(entry.npm, service, only.npm, state))) {
       accepted.push(only.npm);
     }
   }
@@ -47,11 +49,11 @@ export async function resolveProviders(
 }
 
 /** Ask the user; outside a terminal, say how to accept and answer no. */
-async function confirmProvider(consumer: string, service: string, provider: string) {
+async function confirmProvider(consumer: string, service: string, provider: string, state: string) {
   const question = `${consumer} requires service "${service}", provided by ${provider}. Install it?`;
   if (!process.stdin.isTTY) {
     logger.warn(`[GWEN:add] ${question} Not asked outside a terminal: re-run with --yes.`);
     return false;
   }
-  return (await ask(question, { type: "confirm" })) === true;
+  return (await ask(question, { type: "confirm" }, `[GWEN:add] ${state}`)) === true;
 }

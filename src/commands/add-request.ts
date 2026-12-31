@@ -13,6 +13,8 @@ export interface AddRequest {
 }
 
 export const UNCHANGED = "The config is unchanged.";
+/** What to say while `gwen add` has installed nothing. */
+export const NOTHING = `Nothing is installed. ${UNCHANGED}`;
 export const installedState = (names: readonly string[], config = UNCHANGED) =>
   `Installed: ${[...new Set(names)].join(", ")}. ${config}`;
 

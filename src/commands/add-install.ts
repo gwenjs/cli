@@ -17,7 +17,7 @@ import { parseError } from "../core/types/guards.js";
 import { logger } from "../utils/logger.js";
 import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
 import { ask } from "../utils/prompt.js";
-import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
+import { again, installedState, NOTHING, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { isOnDisk } from "./add-game.js";
 
 /** Names each package that the install changed and that is not in `names`. */
@@ -86,8 +86,16 @@ export async function install(packages: Packages, dev: boolean, state = UNCHANGE
   if (failure !== undefined) stop(`${failure}\n${state}`);
 }
 
-/** Installs the modules. When npm refuses one for a version of the game, that version changes too. */
-export async function installModules(modules: string[], request: AddRequest): Promise<void> {
+/**
+ * Installs the modules. When npm refuses one for a version of the game, that version changes too.
+ *
+ * @param state - What is installed before, to say when the author refuses this change.
+ */
+export async function installModules(
+  modules: string[],
+  request: AddRequest,
+  state = NOTHING,
+): Promise<void> {
   const own = readListedPackages(process.cwd());
   const names = modules.filter((name) => !own.has(name));
   const listed = modules.filter((name) => own.has(name));
@@ -107,7 +115,7 @@ export async function installModules(modules: string[], request: AddRequest): Pr
   const chosen = issues.filter(isChosen);
   showChosen(chosen);
   if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
-  await acceptChanges(issues, request, `Nothing is installed. ${UNCHANGED}`);
+  await acceptChanges(issues, request, state);
   const left = withoutPeers(peers, issues);
   await install({ names: [...names, ...specs(issues)], peers: left, listed }, request.dev);
 }
