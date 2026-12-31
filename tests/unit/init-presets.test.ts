@@ -11,6 +11,7 @@ import path from "node:path";
 import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initCommand } from "../../src/commands/init/index.js";
+import { isRecord } from "../../src/core/types/guards.js";
 import { ExitCode } from "../../src/utils/constants.js";
 import { flags } from "../flags.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
@@ -47,10 +48,9 @@ async function walk(dir: string): Promise<string[]> {
   return out;
 }
 
-async function dependencies(dir: string): Promise<Record<string, string>> {
-  const pkg = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8")) as {
-    dependencies: Record<string, string>;
-  };
+async function dependencies(dir: string): Promise<Record<string, unknown>> {
+  const pkg: unknown = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
+  if (!isRecord(pkg) || !isRecord(pkg.dependencies)) throw new Error(`${dir} has no dependencies`);
   return pkg.dependencies;
 }
 

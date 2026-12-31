@@ -61,7 +61,7 @@ describe("Result type - map", () => {
   it("should pass through error on failure", () => {
     const error = new Error("fail");
     const result = err(error);
-    const mapped = map(result, (v: any) => v * 2);
+    const mapped = map(result, (v: number) => v * 2);
     expect(isErr(mapped)).toBe(true);
     if (isErr(mapped)) {
       expect(mapped.error).toBe(error);
@@ -81,7 +81,7 @@ describe("Result type - mapErr", () => {
 
   it("should pass through value on success", () => {
     const result = ok(42);
-    const mapped = mapErr(result, (e: any) => `error: ${e}`);
+    const mapped = mapErr(result, (e: Error) => `error: ${e}`);
     expect(isOk(mapped)).toBe(true);
     expect(unwrap(mapped)).toBe(42);
   });

@@ -53,7 +53,7 @@ interface Rig {
   events: { level: string; code: string; message: string }[];
   put(parts: [Def, Data][]): EntityId;
   count(def: Def): number;
-  read(id: EntityId, def: Def): Record<string, number>;
+  read(id: EntityId, def: Def): NonNullable<ReturnType<GwenEngine["getComponent"]>>;
 }
 
 async function boot(
@@ -78,7 +78,9 @@ async function boot(
       await engine.use(actors.AsteroidActor.plugin);
     }
     const mod = await game.load<Record<string, () => GwenPlugin>>(`systems/${name}.ts`);
-    await engine.use((mod[`${name}System`] as () => GwenPlugin)());
+    const system = mod[`${name}System`];
+    if (!system) throw new Error(`systems/${name}.ts has no ${name}System`);
+    await engine.use(system());
   }
   return {
     engine,
@@ -90,7 +92,11 @@ async function boot(
       return id;
     },
     count: (def) => engine.createQuery([def]).count,
-    read: (id, def) => engine.getComponent(id, def) as unknown as Record<string, number>,
+    read(id, def) {
+      const data = engine.getComponent(id, def);
+      if (!data) throw new Error(`the entity has no ${def.name}`);
+      return data;
+    },
   };
 }
 

@@ -58,7 +58,8 @@ afterEach(async () => {
 async function generatedText(file: string): Promise<Buffer> {
   const source = await fs.readFile(file, "utf8").catch(() => "");
   const literal = /registryText = (".*");/.exec(source)?.[1];
-  return Buffer.from(literal ? (JSON.parse(literal) as string) : "", "utf8");
+  const text: unknown = literal && JSON.parse(literal);
+  return Buffer.from(typeof text === "string" ? text : "", "utf8");
 }
 
 describe("sync-registry", () => {

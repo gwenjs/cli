@@ -8,6 +8,13 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { CHECKS } from "../../src/commands/doctor.js";
 
+/** The check of this name. */
+function check(name: string) {
+  const found = CHECKS.find((each) => each.name === name);
+  if (!found) throw new Error(`gwen doctor has no check named ${name}`);
+  return found;
+}
+
 describe("CHECKS (doctor health checks)", () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -35,9 +42,8 @@ describe("CHECKS (doctor health checks)", () => {
   });
 
   it("Node.js version check passes on the current runtime", async () => {
-    const nodeCheck = CHECKS.find((c) => c.name === "Node.js version");
-    expect(nodeCheck).toBeDefined();
-    const result = await nodeCheck!.run();
+    const nodeCheck = check("Node.js version");
+    const result = await nodeCheck.run();
     expect(result.ok).toBe(true);
     expect(result.message).toContain(process.versions.node);
   });
@@ -51,7 +57,7 @@ describe("CHECKS (doctor health checks)", () => {
       writable: true,
     });
 
-    const nodeCheck = CHECKS.find((c) => c.name === "Node.js version")!;
+    const nodeCheck = check("Node.js version");
     const result = await nodeCheck.run();
     expect(result.ok).toBe(false);
 
@@ -64,24 +70,22 @@ describe("CHECKS (doctor health checks)", () => {
   });
 
   it("gwen.config.ts check reflects file existence", async () => {
-    const configCheck = CHECKS.find((c) => c.name === "gwen.config.ts exists");
-    expect(configCheck).toBeDefined();
-    const result = await configCheck!.run();
+    const configCheck = check("gwen.config.ts exists");
+    const result = await configCheck.run();
     // Just verify the shape — the file may or may not exist in the test env.
     expect(typeof result.ok).toBe("boolean");
     expect(typeof result.message).toBe("string");
   });
 
   it("WASM binary check returns a valid result shape", async () => {
-    const wasmCheck = CHECKS.find((c) => c.name === "WASM binary");
-    expect(wasmCheck).toBeDefined();
-    const result = await wasmCheck!.run();
+    const wasmCheck = check("WASM binary");
+    const result = await wasmCheck.run();
     expect(typeof result.ok).toBe("boolean");
     expect(typeof result.message).toBe("string");
   });
 
   it("gwen.config.ts exists check returns ok:false when file is absent", async () => {
-    const configCheck = CHECKS.find((c) => c.name === "gwen.config.ts exists")!;
+    const configCheck = check("gwen.config.ts exists");
     vi.spyOn(require("node:fs"), "existsSync").mockReturnValue(false);
     const result = await configCheck.run();
     expect(result.ok).toBe(false);
@@ -89,14 +93,14 @@ describe("CHECKS (doctor health checks)", () => {
   });
 
   it("gwen.config.ts exists check returns ok:true when file exists", async () => {
-    const configCheck = CHECKS.find((c) => c.name === "gwen.config.ts exists")!;
+    const configCheck = check("gwen.config.ts exists");
     vi.spyOn(require("node:fs"), "existsSync").mockReturnValue(true);
     const result = await configCheck.run();
     expect(result.ok).toBe(true);
   });
 
   it("gwen.config.ts parses check returns ok:false when config fails to load", async () => {
-    const parseCheck = CHECKS.find((c) => c.name === "gwen.config.ts parses")!;
+    const parseCheck = check("gwen.config.ts parses");
     const { loadGwenConfig } = await import("../../src/core/config.js");
     vi.spyOn({ loadGwenConfig }, "loadGwenConfig").mockRejectedValue(new Error("parse error"));
     // The check should not throw; it should catch and return ok:false
@@ -106,7 +110,7 @@ describe("CHECKS (doctor health checks)", () => {
   });
 
   it("WASM binary check returns ok:false when binary is not found", async () => {
-    const wasmCheck = CHECKS.find((c) => c.name === "WASM binary")!;
+    const wasmCheck = check("WASM binary");
     vi.spyOn(require("node:fs"), "existsSync").mockReturnValue(false);
     const result = await wasmCheck.run();
     expect(result.ok).toBe(false);

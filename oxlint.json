@@ -15,29 +15,5 @@
     ]
   },
   "env": { "browser": true, "node": true },
-  "ignorePatterns": ["dist/**", "node_modules/**"],
-  "overrides": [
-    {
-      "files": [
-        "tests/ast-extractor.test.ts",
-        "tests/integration/init-game.test.ts",
-        "tests/pack.test.ts",
-        "tests/unit/doctor.test.ts",
-        "tests/unit/init-presets.test.ts",
-        "tests/unit/init.test.ts",
-        "tests/unit/manifest.test.ts",
-        "tests/unit/module-registry.test.ts",
-        "tests/unit/npm-version.test.ts",
-        "tests/unit/prepare-ast.test.ts",
-        "tests/unit/registry-sync.test.ts",
-        "tests/unit/result.test.ts",
-        "tests/unit/scaffold-package.test.ts"
-      ],
-      "rules": {
-        "typescript/no-explicit-any": "off",
-        "typescript/consistent-type-assertions": "off",
-        "typescript/no-non-null-assertion": "off"
-      }
-    }
-  ]
+  "ignorePatterns": ["dist/**", "node_modules/**"]
 }

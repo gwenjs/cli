@@ -66,9 +66,10 @@ describe("getLatestNpmVersion — cache miss (no cache file)", () => {
     await getLatestNpmVersion("@gwenjs/core");
 
     const raw = await fs.readFile(cachePath, "utf8");
-    const cache = JSON.parse(raw) as Record<string, { fetchedAt: number; version: string }>;
-    expect(cache["@gwenjs/core"]).toMatchObject({ version: "1.2.3" });
-    expect(cache["@gwenjs/core"]!.fetchedAt).toBeTypeOf("number");
+    const cache: unknown = JSON.parse(raw);
+    expect(cache).toMatchObject({
+      "@gwenjs/core": { version: "1.2.3", fetchedAt: expect.any(Number) },
+    });
   });
 
   it("caches multiple packages independently", async () => {
@@ -83,9 +84,11 @@ describe("getLatestNpmVersion — cache miss (no cache file)", () => {
     await getLatestNpmVersion("@gwenjs/app");
 
     const raw = await fs.readFile(cachePath, "utf8");
-    const cache = JSON.parse(raw) as Record<string, { fetchedAt: number; version: string }>;
-    expect(cache["@gwenjs/core"]!.version).toBe("1.0.0");
-    expect(cache["@gwenjs/app"]!.version).toBe("2.0.0");
+    const cache: unknown = JSON.parse(raw);
+    expect(cache).toMatchObject({
+      "@gwenjs/core": { version: "1.0.0" },
+      "@gwenjs/app": { version: "2.0.0" },
+    });
   });
 });
 

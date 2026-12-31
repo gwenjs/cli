@@ -88,9 +88,9 @@ describe("AST Extractor & Validator", () => {
       const metadata = extractProjectMetadata(tempDir);
 
       expect(metadata.systems.has("MoveSystem")).toBe(true);
-      const sys = metadata.systems.get("MoveSystem")!;
-      expect(sys.requiredComponents).toContain("Position");
-      expect(sys.requiredComponents).toContain("Velocity");
+      const sys = metadata.systems.get("MoveSystem");
+      expect(sys?.requiredComponents).toContain("Position");
+      expect(sys?.requiredComponents).toContain("Velocity");
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
