@@ -41,7 +41,7 @@ gwen build --dry-run --verbose
 
 ## Your Own Page
 
-A game needs no `index.html`: GWEN makes its page. To set a title, an icon or a font, write an `index.html` at the root of the game. `gwen dev` shows this page and `gwen build` publishes it.
+A game needs no `index.html`: GWEN makes its page. To set a title, an icon or a font, write an `index.html` at the root of the game, or in the folder of `vite.root` when you set it. `gwen dev` shows this page and `gwen build` publishes it.
 
 ```html
 <!doctype html>
