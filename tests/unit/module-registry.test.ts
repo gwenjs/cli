@@ -72,6 +72,7 @@ afterEach(async () => {
   delete process.env["GWEN_REGISTRY_CACHE_PATH"];
   delete process.env["GWEN_REGISTRY_TTL_MS"];
   await fs.rm(tempDir, { recursive: true, force: true });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
@@ -368,5 +369,52 @@ describe("getModules — JSON that is not a list of modules", () => {
       fetchedAt: expect.any(Number),
       data: JSON.parse(JSON.stringify(later)),
     });
+  });
+});
+
+/** How the kept file cannot be written: the way sets the path, or takes it away. */
+const NOT_WRITTEN = [
+  {
+    what: "a file is in place of the folder",
+    way: async () => {
+      await fs.writeFile(path.join(tempDir, "file"), "mine", "utf8");
+      process.env["GWEN_REGISTRY_CACHE_PATH"] = path.join(tempDir, "file", "kept.json");
+    },
+    code: "EEXIST",
+  },
+  {
+    // As in a folder that is read-only: the folder is there, and the write fails.
+    what: "a folder is in place of the file",
+    way: async () => {
+      await fs.mkdir(path.join(tempDir, "kept.json"));
+      process.env["GWEN_REGISTRY_CACHE_PATH"] = path.join(tempDir, "kept.json");
+    },
+    code: "EISDIR",
+  },
+  {
+    what: "the system knows no home folder",
+    way: async () => {
+      delete process.env["GWEN_REGISTRY_CACHE_PATH"];
+      vi.spyOn(os, "homedir").mockImplementation(() => {
+        throw new Error("ENOENT: no home");
+      });
+    },
+    code: "ENOENT",
+  },
+];
+
+describe("getModules — a kept file that cannot be written", () => {
+  it.each(NOT_WRITTEN)("uses the answer, and says no network failure: $what", async (each) => {
+    const { logger } = await import("../../src/utils/logger.js");
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const debug = vi.spyOn(logger, "debug").mockImplementation(() => {});
+    await each.way();
+    vi.stubGlobal("fetch", makeFetchStub(makeRegistryPayload()));
+
+    expect(await names()).toEqual(["@gwenjs/physics2d"]);
+    expect(warn.mock.calls).toEqual([]);
+    expect(debug.mock.calls).toEqual([
+      [expect.stringContaining(`The module list is not kept: ${each.code}`)],
+    ]);
   });
 });
