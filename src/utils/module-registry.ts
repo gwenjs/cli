@@ -11,7 +11,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { isRecord } from "../core/types/guards.js";
+import { isRecord, parseError } from "../core/types/guards.js";
 import { registryText } from "../data/registry.js";
 import { logger } from "./logger.js";
 
@@ -159,15 +159,20 @@ async function readCache(): Promise<CacheEntry | null> {
 
 /**
  * Persist the registry data to disk under the cache path.
- * Creates parent directories as needed.
+ * Creates parent directories as needed. A file that cannot be written stops
+ * nothing: the answer is still good for this command.
  *
  * @param data - The full registry payload to cache.
  */
 async function writeCache(data: RegistryFile): Promise<void> {
-  const p = getCachePath();
-  await fs.mkdir(path.dirname(p), { recursive: true });
   const entry: CacheEntry = { fetchedAt: Date.now(), data };
-  await fs.writeFile(p, JSON.stringify(entry), "utf8");
+  try {
+    const p = getCachePath();
+    await fs.mkdir(path.dirname(p), { recursive: true });
+    await fs.writeFile(p, JSON.stringify(entry), "utf8");
+  } catch (error) {
+    logger.debug(`The module list is not kept: ${parseError(error)}`);
+  }
 }
 
 /**

@@ -11,7 +11,8 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { isRecord } from "../core/types/guards.js";
+import { isRecord, parseError } from "../core/types/guards.js";
+import { logger } from "./logger.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,10 +53,15 @@ async function readCache(): Promise<CacheFile> {
   }
 }
 
+/** A file that cannot be written stops nothing: the answer is still good for this command. */
 async function writeCache(cache: CacheFile): Promise<void> {
-  const p = getCachePath();
-  await fs.mkdir(path.dirname(p), { recursive: true });
-  await fs.writeFile(p, JSON.stringify(cache), "utf8");
+  try {
+    const p = getCachePath();
+    await fs.mkdir(path.dirname(p), { recursive: true });
+    await fs.writeFile(p, JSON.stringify(cache), "utf8");
+  } catch (error) {
+    logger.debug(`The version is not kept: ${parseError(error)}`);
+  }
 }
 
 function isFresh(entry: CacheEntry): boolean {
