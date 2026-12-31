@@ -17,6 +17,7 @@ import type {
   EntityId,
   GwenEngine,
   GwenPlugin,
+  Types,
 } from "@gwenjs/core";
 import { InputPlugin } from "@gwenjs/input";
 import { build } from "../../src/index.js";
@@ -24,17 +25,10 @@ import { diagnose, generateGame, type GeneratedGame } from "../generated-game.js
 
 type Def = ComponentDefinition<ComponentSchema>;
 type Components = Record<
-  | "Position"
-  | "Velocity"
-  | "Size"
-  | "PlayerTag"
-  | "Shooter"
-  | "AsteroidTag"
-  | "BulletTag"
-  | "Score",
+  "Position" | "Velocity" | "Size" | "Shooter" | "AsteroidTag" | "BulletTag" | "Score",
   Def
->;
-type Data = Record<string, number | boolean>;
+> & { PlayerTag: ComponentDefinition<{ active: typeof Types.bool }> };
+type Data = Record<string, number>;
 type SystemName = "Movement" | "Input" | "Collision" | "Spawn" | "Render";
 
 const FIVE: SystemName[] = ["Movement", "Input", "Collision", "Spawn", "Render"];
@@ -115,15 +109,17 @@ const asteroid = (r: Rig, x: number, y: number, o: { vy?: number; radius?: numbe
     [r.c.AsteroidTag, { radius: o.radius ?? 20, rotation: 0, rotSpeed: 1 }],
   ]);
 
-const player = (r: Rig, x: number, y: number, o: { invincible?: number; timer?: number } = {}) =>
-  r.put([
+const player = (r: Rig, x: number, y: number, o: { invincible?: number; timer?: number } = {}) => {
+  const id = r.put([
     [r.c.Position, { x, y }],
     [r.c.Velocity, { vx: 0, vy: 0 }],
     [r.c.Size, { w: 28, h: 28 }],
     [r.c.Shooter, { cooldown: 0.25, timer: o.timer ?? 0 }],
-    [r.c.PlayerTag, { active: true }],
     [r.c.Score, { value: 0, lives: 3, invincible: o.invincible ?? 0 }],
   ]);
+  r.engine.addComponent(id, r.c.PlayerTag, { active: true });
+  return id;
+};
 
 const press = (code: string) => window.dispatchEvent(new KeyboardEvent("keydown", { code }));
 

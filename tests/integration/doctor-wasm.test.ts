@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCommand } from "citty";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECKS, doctorCommand } from "../../src/commands/doctor.js";
 import { generateGame, type GeneratedGame } from "../generated-game.js";
@@ -59,7 +60,7 @@ async function doctor(dir: string): Promise<number> {
     throw new Error(`exit ${code}`);
   });
   try {
-    await doctorCommand.run?.({ args: { _: [] }, cmd: doctorCommand, rawArgs: [] });
+    await runCommand(doctorCommand, { rawArgs: [] });
     return 0;
   } catch (error) {
     const exit = error instanceof Error ? /^exit (\d+)$/.exec(error.message) : null;

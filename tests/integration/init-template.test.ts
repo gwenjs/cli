@@ -9,6 +9,7 @@ import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { runCommand } from "citty";
 import { consola } from "consola";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { initCommand } from "../../src/commands/init/index.js";
@@ -21,6 +22,7 @@ import {
   type FixturePackage,
   type NpmRegistry,
 } from "../npm-registry.js";
+import { flags } from "../flags.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { inStack, publishToStack, stack } from "../stack-registry.js";
 
@@ -90,12 +92,9 @@ async function walk(dir: string): Promise<string[]> {
     .sort();
 }
 
-const init = (args: { modules?: string; preset?: string } = {}) =>
-  initCommand.run({
-    args: { name: "game", preset: "platformer", ...args },
-    cmd: initCommand,
-    rawArgs: [],
-  });
+async function init(args: { modules?: string; preset?: string } = {}): Promise<void> {
+  await runCommand(initCommand, { rawArgs: ["game", ...flags({ preset: "platformer", ...args })] });
+}
 
 /** The temporary folders of `init`: another tool can write its own in `tmp`. */
 const ours = async () =>

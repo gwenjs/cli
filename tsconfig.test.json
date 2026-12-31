@@ -24,19 +24,11 @@
     "tests/.generated",
     "tests/integration/add-brought.test.ts",
     "tests/integration/add-kit.test.ts",
-    "tests/integration/build-variant.test.ts",
-    "tests/integration/doctor-wasm.test.ts",
-    "tests/integration/init-game.test.ts",
-    "tests/integration/init-template.test.ts",
-    "tests/integration/no-terminal.test.ts",
-    "tests/integration/scaffold-package-scripts.test.ts",
     "tests/unit/add-command.test.ts",
     "tests/unit/add-kit.test.ts",
     "tests/unit/add-requirements.test.ts",
     "tests/unit/commands.test.ts",
     "tests/unit/init.test.ts",
-    "tests/unit/init-presets.test.ts",
-    "tests/unit/manifest.test.ts",
     "tests/unit/scaffold-package.test.ts"
   ]
 }
