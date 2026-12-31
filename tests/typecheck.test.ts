@@ -1,4 +1,4 @@
-/** `pnpm typecheck` reads the tests, except the files of one list, which only gets shorter (#98). */
+/** `pnpm typecheck` reads each file of the tests (#98). */
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -30,25 +30,21 @@ async function folder(): Promise<string> {
   return dir;
 }
 
-/** The files of `tests/` in the `exclude` of `tsconfig.test.json`: the list. */
-async function listed(): Promise<string[]> {
-  const config = await readFile(path.join(root, "tsconfig.test.json"), "utf8");
-  const [, exclude = ""] = /"exclude": \[([^\]]*)\]/.exec(config) ?? [];
-  return [...exclude.matchAll(/"(tests\/[^"]+\.ts)"/g)].map(([, file = ""]) => file).sort();
-}
-
-/** Each TypeScript file of `tests/`. Not `tests/.generated`: other tests write and remove files there. */
+/**
+ * Each file of code of `tests/`, JavaScript too: `tsc` does not read it, so it is refused.
+ * Not `tests/.generated`: other tests write and remove files there.
+ */
 async function testFiles(): Promise<string[]> {
   const files: string[] = [];
   for (const entry of await readdir(path.join(root, "tests"), { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
+    if (entry.name === ".generated") continue;
     const name = `tests/${entry.name}`;
     if (!entry.isDirectory()) files.push(name);
     else
       for (const file of await readdir(path.join(root, name), { recursive: true }))
         files.push(`${name}/${file.split(path.sep).join("/")}`);
   }
-  return files.filter((file) => /\.[cm]?tsx?$/.test(file)).sort();
+  return files.filter((file) => /\.[cm]?[jt]sx?$/.test(file)).sort();
 }
 
 describe("pnpm typecheck", () => {
@@ -59,42 +55,18 @@ describe("pnpm typecheck", () => {
     expect(line).toBe('"typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",');
   });
 
-  it("reads each file of tests/, except those of the list", async () => {
+  it("reads each file of tests/", async () => {
     const files = await tsc("-p", "tsconfig.test.json", "--listFilesOnly");
     const read = files
       .split("\n")
       .map((file) => path.relative(root, file).split(path.sep).join("/"))
-      .filter((file) => file.startsWith("tests/") && !file.startsWith("tests/."));
-    const list = await listed();
+      .filter((file) => file.startsWith("tests/") && !file.startsWith("tests/.generated/"))
+      // Read, but `skipLibCheck` hides its errors.
+      .filter((file) => !/\.d\.[cm]?ts$/.test(file));
     const all = await testFiles();
 
     expect(all.length).toBeGreaterThan(70);
-    expect([...read, ...list].sort()).toEqual(all);
-  });
-
-  // Exact, so that a file that leaves the list lowers it. Never raise it.
-  it("the list has 3 files", async () => {
-    expect((await listed()).length).toBe(3);
-  });
-
-  it("the list has the files that still have an error, and no other", async () => {
-    const config = path.join(await folder(), "tsconfig.json");
-    await writeFile(
-      config,
-      JSON.stringify({
-        extends: "../../../tsconfig.test.json",
-        include: [`${root}/src/**/*`, `${root}/tests/**/*`],
-        exclude: [`${root}/tests/.generated`],
-      }),
-    );
-    const errors = await tsc("-p", config, "--pretty", "false");
-    // The file of each error, or the whole line of an error that is not in a test.
-    const files = errors
-      .split("\n")
-      .filter((line) => /error TS\d+/.test(line))
-      .map((line) => /^(tests\/[^(]+)\(/.exec(line)?.[1] ?? line);
-
-    expect([...new Set(files)].sort()).toEqual(await listed());
+    expect(read.sort()).toEqual(all);
   });
 
   it("tells an error in a new file of tests/, with its name", async () => {
