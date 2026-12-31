@@ -270,6 +270,41 @@ describe("the choice of the page", () => {
     expect(html.replace(/index-[\w-]+\.js/, "index.js")).toBe(BUILT_PAGE);
   });
 
+  // `at` is where the host puts the game: with a relative base, the build does not know it.
+  it.each([
+    { base: "./", at: "/games/mine/", script: "./assets/index.js" },
+    { base: "", at: "/games/mine/", script: "./assets/index.js" },
+    { base: "/games/mine/", at: "/games/mine/", script: "/games/mine/assets/index.js" },
+  ])("the page of GWEN starts the game in a folder, with base '$base'", TIMES, async (each) => {
+    const dir = await writeGame(undefined, each.base);
+    const { page, failures } = await newPage();
+    const answers: string[] = [];
+    page.on("response", (answer) => answers.push(new URL(answer.url()).pathname));
+    await page.goto(await serveBuild(dir, each.at));
+
+    await page.waitForLoadState("networkidle");
+    expect(failures).toEqual([]);
+    await expectPage(page, GENERATED);
+    expect(answers).toContainEqual(expect.stringMatching(/^\/games\/mine\/assets\/.+\.wasm$/));
+    const html = await fs.readFile(path.join(dir, "dist/index.html"), "utf8");
+    const built = BUILT_PAGE.replace("/assets/index.js", each.script);
+    expect(html.replace(/index-[\w-]+\.js/, "index.js")).toBe(built);
+  });
+
+  it("gwen build takes the page of the author from the root of Vite", TIMES, async () => {
+    const dir = await writeGame();
+    // Vite reads `root` from the folder of the process: a full address stays in this game.
+    const root = JSON.stringify(path.join(dir, "web"));
+    const config = `export default { modules: [], vite: { root: ${root} } };\n`;
+    await fs.writeFile(path.join(dir, "gwen.config.ts"), config);
+    await fs.mkdir(path.join(dir, "web"));
+    await fs.writeFile(path.join(dir, "web/index.html"), "<title>Mine</title><main></main>");
+
+    const html = await fs.readFile(path.join(await buildGame(dir), "index.html"), "utf8");
+
+    expect(html).toContain("<title>Mine</title>");
+  });
+
   it("gwen dev adds no second start script to a page that has one", TIMES, async () => {
     const url = await serveCommand("dev", await writeGame(page(START)));
     const html = await (await fetch(url)).text();

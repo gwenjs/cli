@@ -64,11 +64,11 @@ async function writeGame(style: string): Promise<string> {
   return game.dir;
 }
 
-/** Runs `gwen build` and serves its `dist`. */
-async function serveBuild(projectDir: string): Promise<string> {
+/** Runs `gwen build` and serves its `dist` under `base`. */
+async function serveBuild(projectDir: string, base = "/"): Promise<string> {
   const result = await build({ projectDir });
   if (!result.success) throw new Error(`build failed: ${result.errors.join("\n")}`);
-  const server = await serveFolder(path.join(projectDir, "dist"));
+  const server = await serveFolder(path.join(projectDir, "dist"), base);
   opened.push(() => server.close());
   return server.url;
 }
@@ -145,5 +145,40 @@ describe("the page of gwen build on a server that names no charset", () => {
   it("is read as UTF-8", TIMES, async () => {
     const page = await open(await serveBuild(await writeGame("")), 1280, 720);
     expect(await page.evaluate(() => document.characterSet)).toBe("UTF-8");
+  });
+});
+
+describe("the page of gwen build with base './'", () => {
+  it("shows the game of gwen init in any folder of a site", TIMES, async () => {
+    const dir = await writeGame("");
+    const file = path.join(dir, "gwen.config.ts");
+    const config = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, config.replace("defineConfig({", '$&\n  vite: { base: "./" },'));
+    const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" />';
+    await fs.mkdir(path.join(dir, "public"));
+    await fs.writeFile(path.join(dir, "public/crate.svg"), PICTURE);
+    await fs.writeFile(path.join(dir, "src/hero.svg"), PICTURE);
+    // `no-inline`: this picture is so small that the build would put it in the script.
+    const show = `import hero from "../hero.svg?no-inline";
+for (const src of [hero, import.meta.env.BASE_URL + "crate.svg"]) {
+  document.documentElement.append(Object.assign(new Image(), { src }));
+}
+`;
+    await fs.writeFile(path.join(dir, "src/scenes/MenuScene.ts"), show + MENU);
+
+    const url = await serveBuild(dir, "/games/mine/");
+    const [, script = ""] =
+      /<script[^>]* src="([^"]+)"/.exec(await (await fetch(url)).text()) ?? [];
+    expect((await fetch(new URL(script, url))).status).toBe(200);
+
+    const page = await open(url, 1280, 720);
+    const pictures = () =>
+      page.evaluate(() => [...document.images].map(({ src, naturalWidth }) => [src, naturalWidth]));
+    await expect.poll(pictures).toEqual([
+      [expect.stringMatching(/\/games\/mine\/assets\/hero-.+\.svg$/), 80],
+      [`${url}crate.svg`, 80],
+    ]);
+    const layer = await page.locator("#layer").boundingBox();
+    expect(layer).toMatchObject({ width: 1280, height: 720 });
   });
 });
