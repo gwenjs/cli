@@ -81,6 +81,26 @@ A game needs no `index.html`: GWEN makes its page. To set a title, an icon or a 
 
 A folder comes from a past build when it has a `gwen-manifest.json`. A link counts as the folder that it leads to. Each build also writes this file in `dist`, whatever its folder: the game reads it there.
 
+## A Game in a Folder of a Site
+
+By default, a game works only at the root of a site, as `https://my-game.example/`. On a host that puts it in a folder, as itch.io does, the page stays blank: its links start at the root. Give Vite a relative `base`:
+
+```ts
+// gwen.config.ts
+import { defineConfig } from "@gwenjs/app";
+
+export default defineConfig({
+  vite: { base: "./" },
+});
+```
+
+The same `dist` then works in any folder. For itch.io, make a zip of what is **in** `dist`, with `index.html` at its root.
+
+- An image that a file of `src` imports works in any folder. For a file of `public`, write `import.meta.env.BASE_URL + "crate.png"`: `"/crate.png"` is at the root of the site, and is not found.
+- The address of the folder must end with `/`. Most hosts add it. On one that shows the page at `/games/my-game`, the page stays blank.
+
+When you know the folder, you can write it: `base: "/games/my-game/"`. The game then works in that folder only.
+
 ## Notes
 
 - `Core variant: physics2d` names the engine core of the game: `light`, `physics2d` or `physics3d`. It comes from the modules of the game, or from `engine.variant` when no module names one.

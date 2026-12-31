@@ -32,7 +32,7 @@ export async function runViteBuild(ctx: BuildContext): Promise<void> {
   // Vite says it: a folder can hold the page of a past build.
   let isPageWritten = false;
   const watchPage: Plugin = {
-    name: "gwen-cli:page",
+    name: "gwen-cli:watch-page",
     writeBundle(_options, bundle) {
       isPageWritten ||= Object.keys(bundle).some((file) => file.endsWith(".html"));
     },

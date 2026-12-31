@@ -8,6 +8,7 @@
  */
 
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import * as path from "node:path";
 import type { InlineConfig, Plugin, PluginOption } from "vite";
 import { DEFAULT_PORT_DEV, DEFAULT_PORT_PREVIEW, GWEN_ENTRY, VERSION } from "./utils/constants.js";
@@ -36,10 +37,6 @@ export async function buildViteConfig(
     );
   }
 
-  // The page of the author wins, as in the dev server of `@gwenjs/vite`.
-  const ownPage = path.join(projectDir, "index.html");
-  const page = existsSync(ownPage) ? ownPage : path.join(projectDir, ".gwen", "index.html");
-
   const config: InlineConfig = {
     root: projectDir,
     configFile: false, // Passing the config inline — no vite.config.ts
@@ -63,6 +60,7 @@ export async function buildViteConfig(
             }),
           ]
         : []),
+      madePage(projectDir),
       fromCommandLine(options),
     ],
 
@@ -81,7 +79,7 @@ export async function buildViteConfig(
       outDir: path.join(projectDir, "dist"),
       rollupOptions: {
         input: {
-          index: page,
+          index: path.join(projectDir, "index.html"),
         },
       },
     },
@@ -94,6 +92,28 @@ export async function buildViteConfig(
   };
 
   return config;
+}
+
+/**
+ * Gives the page that GWEN makes to a game that has no `index.html`. For Vite it is at the root of the
+ * game, where the build writes it: Vite counts the links of a page from there when `base` is `./`.
+ */
+function madePage(projectDir: string): Plugin {
+  const own = path.join(projectDir, "index.html");
+  let made = "";
+  return {
+    name: "gwen-cli:page",
+    enforce: "pre",
+    apply: "build",
+    // Not `own`: Vite follows the links in the address of the game.
+    configResolved: ({ root }) => void (made = `${root}/index.html`),
+    resolveId: (id) => (id === own ? made : undefined),
+    // The page of the author wins, as in the dev server of `@gwenjs/vite`.
+    load: (id) =>
+      id === made && !existsSync(made)
+        ? readFile(path.join(projectDir, ".gwen", "index.html"), "utf8")
+        : undefined,
+  };
 }
 
 /**

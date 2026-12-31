@@ -8,9 +8,6 @@ import { parseError } from "../types/guards.js";
 import type { BuildContext } from "./context.js";
 import { generateManifest, MANIFEST } from "./manifest.js";
 
-/** The page that GWEN makes, as Vite names it in a build. */
-const MADE_PAGE = ".gwen/index.html";
-
 /** The true address of a folder, links followed. One that does not exist yet is in a folder that does. */
 function realFolder(folder: string): string {
   // `native` also gives the true case: on macOS, `SRC` is `src`.
@@ -157,15 +154,6 @@ export function guardOutDir(ctx: BuildContext): Plugin {
         checkAsked(ctx, [written]);
         check(ctx, publicDir, written, false);
         await mark(written);
-      },
-    },
-    generateBundle: {
-      order: "post",
-      handler(_options, bundle) {
-        const page = bundle[MADE_PAGE];
-        if (page?.type !== "asset") return;
-        delete bundle[MADE_PAGE];
-        this.emitFile({ type: "asset", fileName: "index.html", source: page.source });
       },
     },
   };
