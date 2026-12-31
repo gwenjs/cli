@@ -39,7 +39,7 @@ import { endCommand } from "../utils/end.js";
 import { logger } from "../utils/logger.js";
 import { appendModuleToConfig, ConfigWriteError } from "../utils/config-writer.js";
 import { getModules } from "../utils/module-registry.js";
-import { installedState, NOTHING, stop, UNCHANGED, type AddRequest } from "./add-request.js";
+import { installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { addSlots, readWithout } from "./add-slots.js";
 import { checkConfig, isInConfig, isListed, isPeer, packagesOf } from "./add-game.js";
 import {
@@ -56,19 +56,17 @@ import { leaveOutInKit, showBringers, showOptional, stopToLeaveOut } from "./add
 
 /**
  * The modules of the game. A build that refuses the game for `module`, or for what it needs, does not
- * give them: these packages are installed first, then the game says if a kit brings `module`. `state`
- * says what is installed.
+ * give them: these packages are installed first, then the game says if a kit brings `module`.
  */
 async function loadModules(request: AddRequest) {
   const { module } = request;
   let game = await loadProjectModules(process.cwd());
-  let state = NOTHING;
   const issues = [...packagesOf(game.error), ...(await issuesAbove(module, process.cwd()))];
   const issue = issues.find((each) => each.package === module);
   if (issue && (await peerFolder(module, issue.problem.kind, process.cwd()))) {
-    await installNeeded([issue], request, UNCHANGED);
+    await installNeeded([issue], request);
   } else if (issue !== undefined) {
-    if (!isAbsent(issue)) await acceptChanges([issue], request, UNCHANGED);
+    if (!isAbsent(issue)) await acceptChanges([issue], request);
     const isMissing = issue.problem.kind !== "not-installed";
     await installModules(
       [isMissing ? await toInstallBeside(issue, process.cwd()) : module],
@@ -76,16 +74,15 @@ async function loadModules(request: AddRequest) {
     );
   }
   if (issue !== undefined || issues.some(({ askedBy }) => askedBy === module)) {
-    const installed = await completeModules([module], request);
-    state = installedState(installed);
+    await completeModules([module], request);
     game = await loadProjectModules(process.cwd());
   }
   // The game does not say who brings `module`: the config must not get what a kit brings.
   const isRefused =
     packagesOf(game.error).length > 0 && (await isPeer(module)) && !(await isInConfig(module));
   const isLost = issue !== undefined && game.error !== undefined && game.modules.length === 0;
-  if (isRefused || isLost) stop(`${state}\n${parseError(game.error)}`);
-  return { ...game, state };
+  if (isRefused || isLost) stop(`${installedState(request)}\n${parseError(game.error)}`);
+  return game;
 }
 
 /** Named export consumed by bin.ts and tests. */
@@ -132,14 +129,15 @@ export const addCommand = defineCommand({
       );
     }
 
-    const request: AddRequest = { module: moduleName, dev: isDev, yes: assumeYes, without };
-    const { modules, error, state: before } = await loadModules(request);
+    const installed = new Set<string>();
+    const request = { module: moduleName, dev: isDev, yes: assumeYes, without, installed };
+    const { modules, error } = await loadModules(request);
     const bringers = bringersOf(moduleName, modules);
     if (bringers.length > 0) {
       if (without) await leaveOutInKit(request, modules);
       if (!isListed(moduleName)) {
         const version = await versionInUse(moduleName, modules, process.cwd());
-        if (version !== undefined) await install({ names: [`${moduleName}@${version}`] }, isDev);
+        if (version !== undefined) await install({ names: [`${moduleName}@${version}`] }, request);
         else {
           logger.warn(
             `[GWEN:add] ${moduleName} is not installed: the version that its kit runs is not found. ` +
@@ -157,27 +155,27 @@ export const addCommand = defineCommand({
       );
     }
 
+    const isInstalled = isListed(moduleName) && (await isReady(moduleName, process.cwd()));
+    if (isInstalled) installed.add(moduleName);
     const providers = await resolveProviders(
       registryModules.find((m) => m.npm === moduleName),
       registryModules,
-      assumeYes,
-      before,
+      request,
     );
 
-    const isInstalled = isListed(moduleName) && (await isReady(moduleName, process.cwd()));
     const names = isInstalled ? providers : [moduleName, ...providers];
-    if (names.length > 0) await installModules(names, request, before);
+    if (names.length > 0) await installModules(names, request);
     for (const name of names) {
       if (await isReady(name, process.cwd())) continue;
       stop(`node_modules has no "${name}" for the game after the install. ${UNCHANGED}`);
     }
     const complete = await completeModules([moduleName, ...providers], request);
-    const { left, slots, installed } = await addSlots(complete, request, installSlots);
+    const { left, slots } = await addSlots(complete, request, installSlots);
     const moduleOptions = { [moduleName]: optionsWithout(left) };
     const index = await indexInConfig(moduleName, process.cwd());
     if (index !== undefined && left.length > 0) {
       const place = { kit: moduleName, index, options: optionsWithout(left) };
-      const state = `It can ask for more slots then. ${installedState(installed)}`;
+      const state = `It can ask for more slots then. ${installedState(request)}`;
       await stopToLeaveOut(`The config has ${moduleName} already`, left, [place], state);
     }
 
@@ -199,13 +197,13 @@ export const addCommand = defineCommand({
       });
     } catch (error: unknown) {
       const message = `Failed to register ${shown} in config: ${parseError(error)}`;
-      if (!(error instanceof ConfigWriteError)) stop(`${message}\n${installedState(installed)}`);
+      if (!(error instanceof ConfigWriteError)) stop(`${message}\n${installedState(request)}`);
       const { isLeftChanged, lines } = error;
       const state = isLeftChanged ? "The config is changed." : UNCHANGED;
       const todo = isLeftChanged
         ? "Take these lines out of it"
         : "Write these lines in your config";
-      stop(`${message}\n${installedState(installed, state)}\n${todo}:\n\n${lines}`);
+      stop(`${message}\n${installedState(request, state)}\n${todo}:\n\n${lines}`);
     }
 
     const written = isSound

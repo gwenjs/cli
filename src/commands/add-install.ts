@@ -17,7 +17,7 @@ import { parseError } from "../core/types/guards.js";
 import { logger } from "../utils/logger.js";
 import { detectPackageManager, findLock, runInstall } from "../utils/package-manager.js";
 import { ask } from "../utils/prompt.js";
-import { again, installedState, NOTHING, stop, UNCHANGED, type AddRequest } from "./add-request.js";
+import { again, installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { isOnDisk } from "./add-game.js";
 
 /** Names each package that the install changed and that is not in `names`. */
@@ -46,10 +46,10 @@ interface Packages {
   readonly listed?: readonly string[];
 }
 
-/** Runs the package manager. Gives its error, when it has one. */
+/** Runs the package manager. Gives its error, when it has one. `installed` gets what each run installs. */
 async function tryInstall(
   { names: asked, peers = new Map(), listed = [] }: Packages,
-  dev: boolean,
+  { dev, installed }: AddRequest,
 ): Promise<string | undefined> {
   const { names, notes } = await withKits({ names: asked, peers, listed }, process.cwd());
   const ofFolders = [...peers].map(([cwd, each]) => ({ cwd, specs: [...each.values()] }));
@@ -59,19 +59,25 @@ async function tryInstall(
   const why = lock?.isAbove ? ` with ${lock.manager}, as ${lock.path} says` : "";
   logger.info(`Installing ${what}${why} …`);
   const before = await readCopies(process.cwd());
+  const keep = (specs: readonly string[]) => {
+    for (const spec of specs) installed.add(spec.replace(/(?<!^)@.*$/, ""));
+  };
   try {
     if (names.length > 0 || peers.size === 0) await runInstall(names, { dev });
+    keep(names);
     // Not in the `dependencies`: a recent yarn refuses a package that is there and a peer too.
     for (const { cwd, specs } of ofFolders) {
       what = specs.join(", ");
       if (cwd !== process.cwd()) logger.info(`${what}: in ${cwd}, whose package.json lists it.`);
       await runInstall(specs, { dev: true, cwd });
+      keep(specs);
     }
     const isThere = await Promise.all(listed.map(isOnDisk));
     if (added.length > 0 && isThere.includes(false)) {
       what = "what the game lists";
       await runInstall([], { dev });
     }
+    keep(listed);
   } catch (error: unknown) {
     return `Failed to install ${what}: ${parseError(error)}`;
   }
@@ -80,22 +86,17 @@ async function tryInstall(
   return undefined;
 }
 
-/** @param state - What to say about the game when the package manager fails. */
-export async function install(packages: Packages, dev: boolean, state = UNCHANGED): Promise<void> {
-  const failure = await tryInstall(packages, dev);
-  if (failure !== undefined) stop(`${failure}\n${state}`);
+/** Ends the command. With nothing to name, the package manager can still have left something. */
+const fail = (failure: string, request: AddRequest) =>
+  stop(`${failure}\n${request.installed.size > 0 ? installedState(request) : UNCHANGED}`);
+
+export async function install(packages: Packages, request: AddRequest): Promise<void> {
+  const failure = await tryInstall(packages, request);
+  if (failure !== undefined) fail(failure, request);
 }
 
-/**
- * Installs the modules. When npm refuses one for a version of the game, that version changes too.
- *
- * @param state - What is installed before, to say when the author refuses this change.
- */
-export async function installModules(
-  modules: string[],
-  request: AddRequest,
-  state = NOTHING,
-): Promise<void> {
+/** Installs the modules. When npm refuses one for a version of the game, that version changes too. */
+export async function installModules(modules: string[], request: AddRequest): Promise<void> {
   const own = readListedPackages(process.cwd());
   const names = modules.filter((name) => !own.has(name));
   const listed = modules.filter((name) => own.has(name));
@@ -104,7 +105,7 @@ export async function installModules(
     const peer = { name, kind: "not-installed", spec: `${name}@${own.get(name)}` } as const;
     await addPeer(peers, peer, process.cwd());
   }
-  const failure = await tryInstall({ names, peers, listed }, request.dev);
+  const failure = await tryInstall({ names, peers, listed }, request);
   if (failure === undefined) return;
   const asked = detectPackageManager() === "npm" ? modules : [];
   const refusals = asked.map((name) => {
@@ -114,10 +115,10 @@ export async function installModules(
   const issues = (await Promise.all(refusals).catch(() => [])).flat();
   const chosen = issues.filter(isChosen);
   showChosen(chosen);
-  if (chosen.length > 0 || issues.length === 0) stop(`${failure}\n${UNCHANGED}`);
-  await acceptChanges(issues, request, state);
+  if (chosen.length > 0 || issues.length === 0) fail(failure, request);
+  await acceptChanges(issues, request);
   const left = withoutPeers(peers, issues);
-  await install({ names: [...names, ...specs(issues)], peers: left, listed }, request.dev);
+  await install({ names: [...names, ...specs(issues)], peers: left, listed }, request);
 }
 
 /**
@@ -128,9 +129,9 @@ export async function installModules(
  */
 export async function completeModules(modules: string[], request: AddRequest): Promise<string[]> {
   const installed = new Set(modules);
+  for (const name of modules) request.installed.add(name);
   const tried = new Set<string>();
   for (;;) {
-    const state = installedState([...installed]);
     const { missing, clashing } = neededBy(
       await withTheirNeeds(modules, process.cwd()),
       process.cwd(),
@@ -138,9 +139,11 @@ export async function completeModules(modules: string[], request: AddRequest): P
     const needed = [...missing, ...clashing];
     if (needed.length === 0) return [...installed];
     if (needed.some((issue) => tried.has(toInstall(issue)))) {
-      stop(`${state} These packages still do not go together:\n${describe(needed)}`);
+      stop(
+        `${installedState(request)} These packages still do not go together:\n${describe(needed)}`,
+      );
     }
-    await installNeeded(needed, request, state);
+    await installNeeded(needed, request);
     for (const issue of needed) tried.add(toInstall(issue));
     for (const issue of needed) installed.add(issue.package);
   }
@@ -150,10 +153,9 @@ export async function completeModules(modules: string[], request: AddRequest): P
 export async function installNeeded(
   needed: readonly PackageIssue[],
   request: AddRequest,
-  state: string,
 ): Promise<void> {
   const clashing = needed.filter((issue) => !isAbsent(issue));
-  await acceptChanges(clashing, request, state);
+  await acceptChanges(clashing, request);
   const added: PackageIssue[] = [];
   const peers: PeerSpecs = new Map();
   const listed: string[] = [];
@@ -165,7 +167,7 @@ export async function installNeeded(
     if (problem.kind === "not-installed") listed.push(name);
     else added.push(issue);
   }
-  await install({ names: specs(added), peers, listed }, request.dev, state);
+  await install({ names: specs(added), peers, listed }, request);
 }
 
 /** What to install, once for each package: when two modules disagree, the next check says it. */
@@ -180,11 +182,11 @@ const describe = (issues: readonly PackageIssue[]) =>
 export async function acceptChanges(
   clashing: readonly PackageIssue[],
   request: AddRequest,
-  state: string,
 ): Promise<void> {
   if (clashing.length === 0) return;
   logger.warn(`[GWEN:add] A version of the game has to change:\n${describe(clashing)}`);
   if (request.yes) return;
+  const state = installedState(request);
   const isAccepted = () => ask("Change it?", { type: "confirm" }, `[GWEN:add] ${state}`);
   if (process.stdin.isTTY && (await isAccepted()) === true) return;
   const kept = request.without?.length ? ` --without ${request.without.join(",")}` : "";
@@ -204,6 +206,6 @@ export async function installSlots(
   installed: readonly string[],
   request: AddRequest,
 ): Promise<string[]> {
-  await installNeeded(issues, request, installedState(installed));
+  await installNeeded(issues, request);
   return completeModules([...installed, ...issues.map((issue) => issue.package)], request);
 }

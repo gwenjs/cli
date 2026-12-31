@@ -112,7 +112,7 @@ async function slotsOf(
  * @param modules - What is installed.
  * @param install - Installs these packages, and gives all that is installed.
  * @returns `left`: the slots that the author leaves out and that the config does not turn off yet.
- * `slots`: all of them. `installed`: `modules` and what this installed.
+ * `slots`: all of them.
  */
 export async function addSlots(
   modules: readonly string[],
@@ -131,7 +131,7 @@ export async function addSlots(
   let left: readonly OptionalSlot[] = [];
   let installed = modules;
   for (;;) {
-    const state = installedState(installed);
+    const state = installedState(request);
     const isAnswered = taken.size + refused.size > 0;
     const without = isAnswered ? left.map((slot) => slot.name) : undefined;
     const answered = { ...request, without: request.without ?? without };
@@ -182,7 +182,7 @@ export async function addSlots(
 
     const absent = chosen.filter((slot) => slot.issue);
     if (absent.length === 0) {
-      return { left: out.filter((slot) => !isInConfig || slot.state !== "off"), slots, installed };
+      return { left: out.filter((slot) => !isInConfig || slot.state !== "off"), slots };
     }
     // First the kits that can show a name of `--without`: it can be a slot that has another name now.
     const unseen = request.without?.filter((name) => !seen.has(name)) ?? [];

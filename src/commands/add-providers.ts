@@ -5,18 +5,17 @@ import { ask } from "../utils/prompt.js";
 import { readConfiguredModules } from "../utils/config-writer.js";
 import type { GwenModule } from "../utils/module-registry.js";
 import { analyseRequirements } from "../utils/requirements.js";
+import { installedState, type AddRequest } from "./add-request.js";
 
 /**
  * Decide which provider packages to install next to `entry`, and tell the user about the rest.
  *
- * @param state - What is installed, to say when the user closes the question.
  * @returns The `npm` names to install in addition to the module (possibly none).
  */
 export async function resolveProviders(
   entry: GwenModule | undefined,
   registry: GwenModule[],
-  assumeYes: boolean,
-  state: string,
+  request: AddRequest,
 ): Promise<string[]> {
   if (!entry) return [];
   const { unmet, optional } = analyseRequirements(entry, await readConfiguredModules(), registry);
@@ -41,7 +40,7 @@ export async function resolveProviders(
       continue;
     }
     if (accepted.includes(only.npm)) continue;
-    if (assumeYes || (await confirmProvider(entry.npm, service, only.npm, state))) {
+    if (request.yes || (await confirmProvider(service, only.npm, request))) {
       accepted.push(only.npm);
     }
   }
@@ -49,11 +48,13 @@ export async function resolveProviders(
 }
 
 /** Ask the user; outside a terminal, say how to accept and answer no. */
-async function confirmProvider(consumer: string, service: string, provider: string, state: string) {
-  const question = `${consumer} requires service "${service}", provided by ${provider}. Install it?`;
+async function confirmProvider(service: string, provider: string, request: AddRequest) {
+  const question = `${request.module} requires service "${service}", provided by ${provider}. Install it?`;
   if (!process.stdin.isTTY) {
     logger.warn(`[GWEN:add] ${question} Not asked outside a terminal: re-run with --yes.`);
     return false;
   }
-  return (await ask(question, { type: "confirm" }, `[GWEN:add] ${state}`)) === true;
+  return (
+    (await ask(question, { type: "confirm" }, `[GWEN:add] ${installedState(request)}`)) === true
+  );
 }
