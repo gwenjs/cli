@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { AppErrorCodes, GwenPackageError } from "@gwenjs/app/resolve";
 import { defineCommand } from "citty";
+import { endCommand } from "../utils/end.js";
 import { logger } from "../utils/logger.js";
 import { loadGwenConfig } from "../core/config.js";
 import { loadProject, type LoadedProject } from "../core/app-context.js";
@@ -254,6 +255,6 @@ export const doctorCommand = defineCommand({
 
     logger.success("\nAll checks passed ✓");
     // The `setup` of a module can leave a timer, which would keep the command alive.
-    process.exit(0);
+    endCommand();
   },
 });

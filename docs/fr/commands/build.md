@@ -73,4 +73,5 @@ Un jeu n'a pas besoin d'`index.html` : GWEN fabrique sa page. Pour choisir un ti
 - `dist/assets/` contient le fichier WASM de ce cœur, et d'aucun autre.
 - Rupture : les plugins du manifeste (`virtual:gwen-manifest`) ont un `name` et un `type`, et n'ont plus `wasmPath` ni `jsPath`. Ces deux champs nommaient des fichiers sous `./wasm/` que le build n'écrit pas.
 - Les erreurs de build sont affichées sur stderr et le processus se termine avec le code 3.
+- Le code est 0 seulement quand le build est arrivé à sa fin et a écrit la page du jeu. Avec `--dry-run`, il n'écrit rien. Voir [les codes d'une commande](./#codes-de-sortie).
 - `--dry-run` est utile pour la validation en CI sans effets de bord.

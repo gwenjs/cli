@@ -35,10 +35,10 @@ import { isAbsent, neededBy, toInstallBeside, withTheirNeeds } from "../core/nee
 import { peerFolder } from "../core/peer-packages.js";
 import { parseError } from "../core/types/guards.js";
 import { indexInConfig, optionsWithout } from "../core/optional-slots.js";
+import { endCommand } from "../utils/end.js";
 import { logger } from "../utils/logger.js";
 import { appendModuleToConfig, ConfigWriteError } from "../utils/config-writer.js";
 import { getModules } from "../utils/module-registry.js";
-import { ExitCode } from "../utils/constants.js";
 import { installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { addSlots, readWithout } from "./add-slots.js";
 import { checkConfig, isInConfig, isListed, isPeer, packagesOf } from "./add-game.js";
@@ -147,7 +147,7 @@ export const addCommand = defineCommand({
         }
       }
       await showBringers(moduleName, bringers);
-      process.exit(ExitCode.SUCCESS);
+      endCommand();
     }
     if (modules.length === 0 && error !== undefined && !(await isInConfig(moduleName))) {
       logger.warn(
@@ -218,6 +218,6 @@ export const addCommand = defineCommand({
       if (rest) logger.warn(`[GWEN:add] The game does not load yet: ${parseError(rest)}`);
     }
     // The code of the config or of a module can leave a timer, which would keep the command alive.
-    process.exit(ExitCode.SUCCESS);
+    endCommand();
   },
 });

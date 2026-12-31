@@ -13,11 +13,12 @@
 
 import readline from "node:readline";
 import { ExitCode } from "./constants.js";
+import { INTERRUPTED } from "./end.js";
 import { logger } from "./logger.js";
 
 /**
  * Stops the command when an answer is missing and there is no terminal to ask it in (a CI job, a
- * script). Without this, the input ends, and Node exits with 0 after the question.
+ * script). Without this, the command would stop at the question.
  *
  * @param command - The command, as in its other errors (e.g. `"init"`).
  * @param missing - Every argument or flag that is not given.
@@ -44,7 +45,13 @@ export async function promptString(label: string): Promise<string> {
       output: process.stdout,
     });
     process.stdout.write(`${label}: `);
+    // Ctrl+C and Ctrl+D close the input: there is no answer to wait for.
+    let isAnswered = false;
+    rl.once("close", () => {
+      if (!isAnswered) process.exit(INTERRUPTED);
+    });
     rl.once("line", (answer) => {
+      isAnswered = true;
       rl.close();
       resolve(answer.trim());
     });
@@ -113,7 +120,7 @@ export async function promptSelect<T extends string>(
         // Ctrl+C
         process.stdin.setRawMode(false);
         process.stdout.write("\x1b[?25h");
-        process.exit(1);
+        process.exit(INTERRUPTED);
       }
     };
 
