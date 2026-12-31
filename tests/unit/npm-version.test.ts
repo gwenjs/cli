@@ -38,6 +38,7 @@ afterEach(async () => {
   delete process.env["GWEN_NPM_VERSION_CACHE_PATH"];
   delete process.env["GWEN_NPM_VERSION_TTL_MS"];
   await fs.rm(tempDir, { recursive: true, force: true });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.resetModules();
 });
@@ -175,5 +176,51 @@ describe("getLatestNpmVersion — JSON of another shape", () => {
 
     expect(await getLatestNpmVersion("@gwenjs/core")).toBeNull();
     await expect(fs.access(cachePath)).rejects.toThrow("ENOENT");
+  });
+});
+
+/** How the kept file cannot be written: the way sets the path, or takes it away. */
+const NOT_WRITTEN = [
+  {
+    what: "a file is in place of the folder",
+    way: async () => {
+      await fs.writeFile(path.join(tempDir, "file"), "mine", "utf8");
+      process.env["GWEN_NPM_VERSION_CACHE_PATH"] = path.join(tempDir, "file", "kept.json");
+    },
+    code: "EEXIST",
+  },
+  {
+    // As in a folder that is read-only: the folder is there, and the write fails.
+    what: "a folder is in place of the file",
+    way: async () => {
+      await fs.mkdir(path.join(tempDir, "kept.json"));
+      process.env["GWEN_NPM_VERSION_CACHE_PATH"] = path.join(tempDir, "kept.json");
+    },
+    code: "EISDIR",
+  },
+  {
+    what: "the system knows no home folder",
+    way: async () => {
+      delete process.env["GWEN_NPM_VERSION_CACHE_PATH"];
+      vi.spyOn(os, "homedir").mockImplementation(() => {
+        throw new Error("ENOENT: no home");
+      });
+    },
+    code: "ENOENT",
+  },
+];
+
+describe("getLatestNpmVersion — a kept file that cannot be written", () => {
+  it.each(NOT_WRITTEN)("gives the version of the answer: $what", async (each) => {
+    const { logger } = await import("../../src/utils/logger.js");
+    const debug = vi.spyOn(logger, "debug").mockImplementation(() => {});
+    await each.way();
+    vi.stubGlobal("fetch", makeFetchStub("1.2.3"));
+    const { getLatestNpmVersion } = await import("../../src/utils/npm-version.js");
+
+    expect(await getLatestNpmVersion("@gwenjs/core")).toBe("1.2.3");
+    expect(debug.mock.calls).toEqual([
+      [expect.stringContaining(`The version is not kept: ${each.code}`)],
+    ]);
   });
 });
