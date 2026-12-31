@@ -9,6 +9,7 @@ const MIME: Record<string, string> = {
   ".js": "text/javascript",
   ".wasm": "application/wasm",
   ".css": "text/css",
+  ".svg": "image/svg+xml",
   ".json": "application/json",
 };
 
