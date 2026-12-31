@@ -78,8 +78,7 @@ export async function buildViteConfig(
 
     build: {
       target: "esnext",
-      outDir: options.outDir ?? path.join(projectDir, "dist"),
-      emptyOutDir: true,
+      outDir: path.join(projectDir, "dist"),
       rollupOptions: {
         input: {
           index: page,
@@ -102,7 +101,7 @@ export async function buildViteConfig(
  * inline config. This one is the last, and what the command line does not say stays `undefined`: Vite then
  * keeps the value of the game.
  */
-function fromCommandLine({ port, open }: ViteConfigOptions): Plugin {
+function fromCommandLine({ port, open, outDir }: ViteConfigOptions): Plugin {
   return {
     name: "gwen-cli:command-line",
     enforce: "post",
@@ -111,7 +110,7 @@ function fromCommandLine({ port, open }: ViteConfigOptions): Plugin {
       handler: ({ server }) => {
         // The game can name the page to open: `--open` opens that one.
         const page = open === true && typeof server?.open === "string" ? server.open : open;
-        return { server: { port, open: page }, preview: { port } };
+        return { server: { port, open: page }, preview: { port }, build: { outDir } };
       },
     },
   };

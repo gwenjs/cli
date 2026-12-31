@@ -7,7 +7,10 @@ import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
 
 export interface BuildContext {
   projectDir: string;
+  /** The folder that the command asks for. The config can name another one when it asks for none. */
   outDir: string;
+  /** `--out-dir` was given: it wins over the config of the game. */
+  isOutDirAsked?: boolean;
   mode: "release" | "debug";
   dryRun: boolean;
   config?: ResolvedGwenConfig;

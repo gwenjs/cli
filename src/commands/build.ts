@@ -32,12 +32,11 @@ export default defineCommand({
     outDir: {
       type: "string",
       alias: "o",
-      description: "Output directory",
-      default: "dist",
+      description: "Output directory, before the one of the config (default: dist)",
     },
     dryRun: {
       type: "boolean",
-      description: "Simulate without writing files",
+      description: "Check the build, and write no page",
     },
   },
   async run({ args }) {
@@ -47,7 +46,7 @@ export default defineCommand({
 
     const result = await coreBuild({
       mode: args.mode === "debug" ? "debug" : "release",
-      outDir: args.outDir as string,
+      outDir: args.outDir,
       dryRun: args.dryRun as boolean,
     });
 
