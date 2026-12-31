@@ -14,7 +14,8 @@ import * as path from "node:path";
 import { logger, setLogLevel } from "../../utils/logger.js";
 import { GwenApp, resolveGwenConfig } from "@gwenjs/app/resolve";
 import { GWEN_INDEX_HTML } from "../../utils/constants.js";
-import { isRecord, parseError } from "../types/guards.js";
+import { parseError } from "../types/guards.js";
+import { ensureProjectTsconfig } from "./tsconfig.js";
 
 export interface PrepareOptions {
   /** Project root directory. Defaults to current working directory. */
@@ -98,56 +99,6 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
   result.success = true;
   logger.success(`.gwen/ generated (${result.files.length} files)`);
   return result;
-}
-
-/**
- * A project `include` replaces the one of `.gwen/tsconfig.json` (TypeScript does not merge it), so
- * the generated types (auto-import globals) are in the program only if the project lists them.
- */
-const TYPES_GLOB = ".gwen/types/**/*.d.ts";
-
-async function ensureProjectTsconfig(projectDir: string): Promise<void> {
-  const tsconfigPath = path.join(projectDir, "tsconfig.json");
-  const relExtends = "./.gwen/tsconfig.json";
-
-  if (!existsSync(tsconfigPath)) {
-    await fs.writeFile(
-      tsconfigPath,
-      JSON.stringify({ extends: relExtends, include: ["src", "*.ts", TYPES_GLOB] }, null, 2) + "\n",
-      "utf-8",
-    );
-    logger.debug("✅ tsconfig.json created");
-    return;
-  }
-
-  const raw = await fs.readFile(tsconfigPath, "utf-8");
-  let tsconfig: unknown;
-  try {
-    tsconfig = JSON.parse(raw);
-  } catch {
-    logger.warn("tsconfig.json is not valid JSON — skipping patch");
-    return;
-  }
-  if (!isRecord(tsconfig)) {
-    logger.warn("tsconfig.json is not an object — it is not changed");
-    return;
-  }
-
-  let patched = false;
-  if (tsconfig["extends"] !== relExtends) {
-    tsconfig["extends"] = relExtends;
-    patched = true;
-  }
-  // No `include` key: the project inherits the one of .gwen/tsconfig.json, which lists the types.
-  const include: unknown = tsconfig["include"];
-  if (Array.isArray(include) && !include.includes(TYPES_GLOB)) {
-    tsconfig["include"] = [...include, TYPES_GLOB];
-    patched = true;
-  }
-  if (patched) {
-    await fs.writeFile(tsconfigPath, JSON.stringify(tsconfig, null, 2) + "\n", "utf-8");
-    logger.debug("✅ tsconfig.json patched to extend .gwen/tsconfig.json and include its types");
-  }
 }
 
 async function ensureGitignore(projectDir: string): Promise<void> {

@@ -48,7 +48,22 @@ gwen prepare --verbose
 - Each module is loaded from the `./module` export of its package, found under the project directory.
 - `.gwen/index.html` is the page of a game that has no `index.html` at its root. The command writes it again each time: do not edit it. To change the title or the icon, [write your own page](./build#your-own-page).
 - That page fills the window: `html` and `body` have a height of `100%` and no margin. Any CSS that the game imports wins over this style.
-- The project `tsconfig.json` is patched to extend `.gwen/tsconfig.json`. A project `include` list gains `.gwen/types/**/*.d.ts`, so the auto-import globals typecheck. When the file is not valid JSON, or not an object, the command gives a warning and does not change it.
+- The project `tsconfig.json` is patched to extend `.gwen/tsconfig.json`. When it extends [a base of yours](#a-base-tsconfig-of-yours), the base stays. A project `include` list gains `.gwen/types/**/*.d.ts`, so the auto-import globals typecheck. When the file is not valid JSON, or not an object, the command gives a warning and does not change it.
+
+### A base tsconfig of yours
+
+When `extends` already has a base, the command adds its own file after it, and says so:
+
+```json
+{ "extends": ["./base.json", "./.gwen/tsconfig.json"] }
+```
+
+The last file of the list wins. The options that only your base has stay, such as `paths`. For the options that both have, such as `strict`, `target` and `lib`, the ones of GWEN win. An `include` of the base gives way too.
+
+- To change one option, write it in `tsconfig.json` itself: it wins over the whole list.
+- To make your base win, write `"./.gwen/tsconfig.json"` first. The command does not change a list that has it. With an `include` in your base, write your own in `tsconfig.json`, with `.gwen/types/**/*.d.ts` in it.
+
+An `extends` that is not a path or a list of paths gets a warning, and the file does not change.
 
 ::: warning Deprecated option
 `--strict` is deprecated. Hard-fail on module errors is the default behavior since 0.1.0. The flag is accepted but ignored.
