@@ -46,7 +46,7 @@ gwen prepare --verbose
 - Les erreurs de génération sont affichées et le processus se termine avec le code 4.
 - Exécuter `gwen prepare` après chaque modification de `gwen.config.ts`.
 - Chaque module est chargé depuis l'export `./module` de son paquet, cherché dans le répertoire du projet.
-- `.gwen/index.html` est la page d'un jeu qui n'a pas d'`index.html` à sa racine. La commande la réécrit à chaque fois : ne pas la modifier. Pour changer le titre ou l'icône, [écrire sa propre page](./build#votre-propre-page).
+- `.gwen/index.html` est la page d'un jeu qui n'a pas son propre `index.html`. La commande la réécrit à chaque fois : ne pas la modifier. Pour changer le titre ou l'icône, [écrire sa propre page](./build#votre-propre-page).
 - Cette page remplit la fenêtre : `html` et `body` ont une hauteur de `100%` et aucune marge. Tout CSS importé par le jeu l'emporte sur ce style.
 - Le `tsconfig.json` du projet est patché pour étendre `.gwen/tsconfig.json`. Quand il étend [une base à vous](#une-base-tsconfig-a-vous), la base reste. Une liste `include` du projet reçoit `.gwen/types/**/*.d.ts`, pour que les globaux d'auto-import passent le typecheck. La commande ajoute seulement ses lignes : vos commentaires et votre mise en page restent. Quand elle ne peut pas lire le fichier, un avertissement donne les lignes à ajouter, et le fichier ne change pas.
 
