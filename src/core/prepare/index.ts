@@ -14,7 +14,7 @@ import * as path from "node:path";
 import { logger, setLogLevel } from "../../utils/logger.js";
 import { GwenApp, resolveGwenConfig } from "@gwenjs/app/resolve";
 import { GWEN_INDEX_HTML } from "../../utils/constants.js";
-import { parseError } from "../types/guards.js";
+import { isRecord, parseError } from "../types/guards.js";
 
 export interface PrepareOptions {
   /** Project root directory. Defaults to current working directory. */
@@ -121,11 +121,15 @@ async function ensureProjectTsconfig(projectDir: string): Promise<void> {
   }
 
   const raw = await fs.readFile(tsconfigPath, "utf-8");
-  let tsconfig: Record<string, unknown>;
+  let tsconfig: unknown;
   try {
-    tsconfig = JSON.parse(raw) as Record<string, unknown>;
+    tsconfig = JSON.parse(raw);
   } catch {
     logger.warn("tsconfig.json is not valid JSON — skipping patch");
+    return;
+  }
+  if (!isRecord(tsconfig)) {
+    logger.warn("tsconfig.json is not an object — it is not changed");
     return;
   }
 
