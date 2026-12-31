@@ -1,6 +1,6 @@
 /**
- * `pnpm lint` applies the rules of the other GWEN repositories to `src`, `tests` and `scripts`,
- * except in the files of one list, which only gets shorter (#143).
+ * `pnpm lint` applies the rules of the other GWEN repositories to each file of `src`, `tests` and
+ * `scripts` (#143).
  */
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -15,30 +15,8 @@ afterEach(async () => {
   for (const each of made.splice(0)) await rm(each, { recursive: true, force: true });
 });
 
-/** The files that still have an `any`, an `as` or a `!`. Take a name out, never put one in. */
-const LISTED = [
-  "tests/ast-extractor.test.ts",
-  "tests/integration/init-game.test.ts",
-  "tests/pack.test.ts",
-  "tests/unit/doctor.test.ts",
-  "tests/unit/init-presets.test.ts",
-  "tests/unit/init.test.ts",
-  "tests/unit/manifest.test.ts",
-  "tests/unit/module-registry.test.ts",
-  "tests/unit/npm-version.test.ts",
-  "tests/unit/prepare-ast.test.ts",
-  "tests/unit/registry-sync.test.ts",
-  "tests/unit/result.test.ts",
-  "tests/unit/scaffold-package.test.ts",
-];
-
-/** The config of the lint, and its list: the files that some rules leave out. */
-async function config() {
-  const text = await readFile(path.join(root, "oxlint.json"), "utf8");
-  const whole: object = JSON.parse(text);
-  const [, files = ""] = /"files": \[([^\]]*)\]/.exec(text) ?? [];
-  return { text, whole, listed: [...files.matchAll(/"([^"]+)"/g)].map(([, file = ""]) => file) };
-}
+/** The config of the lint. */
+const config = () => readFile(path.join(root, "oxlint.json"), "utf8");
 
 /** What the lint prints in `folder`. A lint that stops before the end, on its config for example, fails. */
 async function lint(folder: string, named: string, format: string): Promise<string> {
@@ -94,10 +72,8 @@ describe("pnpm lint", () => {
     });
   });
 
-  it("has each rule of renderer-canvas, at the same level, and three off in the list", async () => {
-    const { whole, listed } = await config();
-
-    expect(whole).toEqual({
+  it("has each rule of renderer-canvas, at the same level, and leaves no file out of one", async () => {
+    expect(JSON.parse(await config())).toEqual({
       $schema:
         "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
       rules: {
@@ -116,22 +92,7 @@ describe("pnpm lint", () => {
       },
       env: { browser: true, node: true },
       ignorePatterns: ["dist/**", "node_modules/**"],
-      overrides: [
-        {
-          files: listed,
-          rules: {
-            "typescript/no-explicit-any": "off",
-            "typescript/consistent-type-assertions": "off",
-            "typescript/no-non-null-assertion": "off",
-          },
-        },
-      ],
     });
-  });
-
-  it("the list has these 13 files: none joins it, also not in place of another", async () => {
-    expect(LISTED.length).toBe(13);
-    expect((await config()).listed).toEqual(LISTED);
   });
 
   // An ignore file, or a folder with a name such as `dist`, takes files out of the lint in silence.
@@ -145,13 +106,8 @@ describe("pnpm lint", () => {
     expect(Number(count)).toBe(all.filter((name) => /\.[cm]?[jt]sx?$/.test(name)).length);
   });
 
-  it("the list has the files that still have an error, and no other", async () => {
-    const { whole, listed } = await config();
-    const strict = path.join(await folder(), "oxlint.json");
-    await writeFile(strict, JSON.stringify({ ...whole, overrides: [] }));
-    const found = (await errors(root, strict)).map((error) => error.split(" ")[0]);
-
-    expect(listed).toEqual([...new Set(found)].sort());
+  it("finds no error in the repository", async () => {
+    expect(await errors(root, "oxlint.json")).toEqual([]);
   });
 
   it.each([
@@ -161,7 +117,7 @@ describe("pnpm lint", () => {
     { code: "eslint(no-unused-vars)", line: "const a = 1;" },
   ])("refuses a new $code in each folder", async ({ code, line }) => {
     const copy = await folder();
-    await writeFile(path.join(copy, "oxlint.json"), (await config()).text);
+    await writeFile(path.join(copy, "oxlint.json"), await config());
     for (const each of ["src", "tests", "scripts"]) {
       await mkdir(path.join(copy, each));
       await writeFile(path.join(copy, each, "new.ts"), `${line}\nexport const c = [1] as const;\n`);
