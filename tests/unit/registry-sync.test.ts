@@ -32,10 +32,6 @@ const FIXTURE = Buffer.from('{\r\n\t"version": "1",  "modules": []\r\n}', "utf8"
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 
-async function readOrEmpty(file: string): Promise<Buffer> {
-  return fs.readFile(file).catch(() => Buffer.alloc(0));
-}
-
 let server: Server;
 let base: string;
 let dir: string;

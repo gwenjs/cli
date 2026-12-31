@@ -15,7 +15,6 @@ import {
   toCamelCase,
   toPackageName,
   packageJsonTemplate,
-  tsconfigTemplate,
   tsconfigTestTemplate,
   viteConfigTemplate,
   vitestConfigTemplate,
@@ -890,7 +889,6 @@ import {
   docsIndexTemplate,
   docsGettingStartedTemplate,
   docsApiTemplate,
-  docsExamplesTemplate,
   deployDocsWorkflowTemplate,
 } from "../../src/commands/scaffold/package/templates/docs.js";
 
@@ -1456,19 +1454,17 @@ describe("generateFiles integration — renderer mode", () => {
 
 describe("scaffoldPackageCommand run() handler", () => {
   let tmpDir: string;
-  let cwdSpy: ReturnType<typeof vi.spyOn>;
   let successSpy: ReturnType<typeof vi.spyOn>;
   let infoSpy: ReturnType<typeof vi.spyOn>;
   let errorSpy: ReturnType<typeof vi.spyOn>;
-  let exitSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "gwen-run-"));
-    cwdSpy = vi.spyOn(process, "cwd").mockReturnValue(tmpDir);
+    vi.spyOn(process, "cwd").mockReturnValue(tmpDir);
     successSpy = vi.spyOn(logger, "success").mockImplementation(() => {});
     infoSpy = vi.spyOn(logger, "info").mockImplementation(() => {});
     errorSpy = vi.spyOn(logger, "error").mockImplementation(() => {});
-    exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {
+    vi.spyOn(process, "exit").mockImplementation((() => {
       throw new Error("process.exit");
     }) as never);
   });
