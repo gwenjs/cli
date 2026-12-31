@@ -243,3 +243,128 @@ describe("getModules — deprecated filter", () => {
     expect(modules.some((m) => m.deprecated)).toBe(false);
   });
 });
+
+// ─── Another shape ────────────────────────────────────────────────────────────
+
+/** A list with one entry changed. */
+const changed = (entry: Record<string, unknown>) => {
+  const { modules, ...list } = makeRegistryPayload();
+  return {
+    ...list,
+    modules: modules.map((each, index) => (index === 0 ? { ...each, ...entry } : each)),
+  };
+};
+/** Valid JSON, and not a list of modules. */
+const NOT_A_LIST = [
+  { what: "null", data: null },
+  { what: "an array", data: [] },
+  { what: "an object with no modules", data: { message: "Service unavailable" } },
+  { what: "modules that are no list", data: makeRegistryPayload({ modules: {} }) },
+  { what: "a null module", data: makeRegistryPayload({ modules: [null] }) },
+  { what: "a module with no npm name", data: changed({ npm: undefined }) },
+  { what: "a module with no name to show", data: changed({ displayName: undefined }) },
+  { what: "a module with no type", data: changed({ type: undefined }) },
+  { what: "a deprecated that is no yes or no", data: changed({ deprecated: "no" }) },
+  { what: "a version that is no text", data: changed({ version: 1 }) },
+  { what: "services that are no list", data: changed({ provides: "physics" }) },
+  { what: "requirements that are no object", data: changed({ requires: ["physics"] }) },
+  { what: "a required service that is no text", data: changed({ requires: { services: [1] } }) },
+  { what: "an optional service that is no text", data: changed({ requires: { optional: [1] } }) },
+  { what: "presets that are no list", data: makeRegistryPayload({ presets: {} }) },
+  { what: "a preset with no name", data: makeRegistryPayload({ presets: [{ modules: [] }] }) },
+  { what: "a preset with no modules", data: makeRegistryPayload({ presets: [{ name: "a" }] }) },
+  {
+    what: "a template with no npm name",
+    data: makeRegistryPayload({
+      presets: [{ name: "a", modules: [], template: { version: "1" } }],
+    }),
+  },
+  {
+    what: "a template with no version",
+    data: makeRegistryPayload({ presets: [{ name: "a", modules: [], template: { npm: "b" } }] }),
+  },
+];
+const kept = async (): Promise<unknown> => JSON.parse(await fs.readFile(cachePath, "utf8"));
+const GOOD = {
+  fetchedAt: expect.any(Number),
+  data: { ...makeRegistryPayload(), generatedAt: expect.any(String) },
+};
+/** The npm names that `getModules` gives, or its error as a text. */
+async function names(): Promise<string[] | string> {
+  const { getModules } = await import("../../src/utils/module-registry.js");
+  return getModules().then((modules) => modules.map(({ npm }) => npm), String);
+}
+
+describe("getModules — JSON that is not a list of modules", () => {
+  it.each(NOT_A_LIST)(
+    "an answer with $what is like no answer, and is not kept",
+    async ({ data }) => {
+      const { logger } = await import("../../src/utils/logger.js");
+      const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+      vi.stubGlobal("fetch", makeFetchStub(data));
+
+      // The list that the package ships with.
+      expect(await names()).toContain("@gwenjs/input");
+      expect(warn.mock.calls).toEqual([
+        ["Could not reach the GWEN module registry. Using bundled offline list."],
+      ]);
+      await expect(fs.access(cachePath)).rejects.toThrow("ENOENT");
+
+      vi.stubGlobal("fetch", makeFetchStub(makeRegistryPayload()));
+      expect(await names()).toEqual(["@gwenjs/physics2d"]);
+      expect(await kept()).toEqual(GOOD);
+      warn.mockRestore();
+    },
+  );
+
+  it.each([
+    ...NOT_A_LIST.map(({ what, data }) => ({ what, file: { fetchedAt: Date.now(), data } })),
+    { what: "no data", file: { fetchedAt: Date.now() } },
+    {
+      what: "a date that is a text",
+      file: { fetchedAt: String(Date.now()), data: makeRegistryPayload() },
+    },
+  ])("a kept file with $what is replaced by the good answer", async ({ file }) => {
+    await fs.writeFile(cachePath, JSON.stringify(file), "utf8");
+    vi.stubGlobal("fetch", makeFetchStub(makeRegistryPayload()));
+
+    expect(await names()).toEqual(["@gwenjs/physics2d"]);
+    expect(await kept()).toEqual(GOOD);
+  });
+
+  it("a wrong answer of the refresh leaves the kept list as it is", async () => {
+    const near = { fetchedAt: Date.now() - 3_500_000, data: makeRegistryPayload() };
+    await fs.writeFile(cachePath, JSON.stringify(near), "utf8");
+    const fetchMock = makeFetchStub({});
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await names()).toEqual(["@gwenjs/physics2d"]);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    await new Promise((done) => setTimeout(done, 50));
+
+    expect(await kept()).toEqual(near);
+  });
+
+  it.each([
+    { what: "a new field", entry: { news: 1 } },
+    { what: "a new type", entry: { type: "partner" } },
+    { what: "no `deprecated`", entry: { deprecated: undefined } },
+    // No command reads these fields.
+    ...["name", "description", "repo", "website", "category", "compatibility"].flatMap((field) => [
+      { what: `no \`${field}\``, entry: { [field]: undefined } },
+      { what: `another \`${field}\``, entry: { [field]: [1] } },
+    ]),
+    { what: "another `starter`", entry: { starter: {} } },
+    { what: "another `hookNamespace`", entry: { hookNamespace: [1] } },
+    { what: "other required plugins", entry: { requires: { plugins: {} } } },
+  ])("a later list, with $what in a module, is used and kept", async ({ entry }) => {
+    const later = { ...changed(entry), news: [2] };
+    vi.stubGlobal("fetch", makeFetchStub(later));
+
+    expect(await names()).toEqual(["@gwenjs/physics2d"]);
+    expect(await kept()).toEqual({
+      fetchedAt: expect.any(Number),
+      data: JSON.parse(JSON.stringify(later)),
+    });
+  });
+});

@@ -144,3 +144,36 @@ describe("getLatestNpmVersion — fetch failure", () => {
     expect(version).toBeNull();
   });
 });
+
+describe("getLatestNpmVersion — JSON of another shape", () => {
+  it.each([
+    { what: "null", file: null },
+    { what: "an array", file: [] },
+    { what: "a number", file: 3 },
+    { what: "a null entry", file: { "@gwenjs/core": null } },
+    { what: "an entry with no version", file: { "@gwenjs/core": { fetchedAt: Date.now() } } },
+    {
+      what: "an entry with a date that is a text",
+      file: { "@gwenjs/core": { version: "0.0.1", fetchedAt: String(Date.now()) } },
+    },
+  ])("a kept file with $what is replaced by the good answer", async ({ file }) => {
+    await fs.writeFile(cachePath, JSON.stringify(file), "utf8");
+    vi.stubGlobal("fetch", makeFetchStub("1.2.3"));
+
+    const { getLatestNpmVersion } = await import("../../src/utils/npm-version.js");
+
+    expect(await getLatestNpmVersion("@gwenjs/core").catch(String)).toBe("1.2.3");
+    expect(JSON.parse(await fs.readFile(cachePath, "utf8"))).toEqual({
+      "@gwenjs/core": { fetchedAt: expect.any(Number), version: "1.2.3" },
+    });
+  });
+
+  it.each([null, {}, { version: 1 }])("the answer %j gives null, and is not kept", async (body) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body)));
+
+    const { getLatestNpmVersion } = await import("../../src/utils/npm-version.js");
+
+    expect(await getLatestNpmVersion("@gwenjs/core")).toBeNull();
+    await expect(fs.access(cachePath)).rejects.toThrow("ENOENT");
+  });
+});
