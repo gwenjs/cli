@@ -41,7 +41,7 @@ import { appendModuleToConfig, ConfigWriteError } from "../utils/config-writer.j
 import { getModules } from "../utils/module-registry.js";
 import { installedState, stop, UNCHANGED, type AddRequest } from "./add-request.js";
 import { addSlots, readWithout } from "./add-slots.js";
-import { checkConfig, isInConfig, isListed, isPeer, packagesOf } from "./add-game.js";
+import { checkConfig, isInConfig, isListed, isOwn, isPeer, packagesOf } from "./add-game.js";
 import {
   acceptChanges,
   completeModules,
@@ -155,7 +155,9 @@ export const addCommand = defineCommand({
       );
     }
 
-    const isInstalled = isListed(moduleName) && (await isReady(moduleName, process.cwd()));
+    const isInstalled =
+      (await isOwn(moduleName)) ||
+      (isListed(moduleName) && (await isReady(moduleName, process.cwd())));
     if (isInstalled) installed.add(moduleName);
     const providers = await resolveProviders(
       registryModules.find((m) => m.npm === moduleName),
@@ -163,7 +165,8 @@ export const addCommand = defineCommand({
       request,
     );
 
-    const names = isInstalled ? providers : [moduleName, ...providers];
+    const names = isInstalled ? [] : [moduleName];
+    for (const name of providers) if (!(await isOwn(name))) names.push(name);
     if (names.length > 0) await installModules(names, request);
     for (const name of names) {
       if (await isReady(name, process.cwd())) continue;

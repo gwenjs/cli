@@ -12,6 +12,13 @@ export const isListed = (name: string) => readListedPackages(process.cwd()).has(
 export const isOnDisk = async (name: string) =>
   (await packageDir(name, process.cwd())) !== undefined;
 
+/** The game is in the repository of the package `name`: Node finds it there, and nothing installs it. */
+export async function isOwn(name: string): Promise<boolean> {
+  // The nearest `package.json`. Node does not look there for a package with no `exports`.
+  const manifest = await readPackageJSON(process.cwd()).catch(() => undefined);
+  return manifest?.name === name && Boolean(manifest.exports);
+}
+
 /**
  * The config has the module. Its text says it only when it does not load. A copy that the game does not
  * list is not loaded: the install can replace it, and Node would keep the old one.
@@ -19,7 +26,8 @@ export const isOnDisk = async (name: string) =>
 export async function isInConfig(name: string): Promise<boolean> {
   const config = await resolveGwenConfig(process.cwd()).catch(() => undefined);
   if (config === undefined) return (await readConfiguredModules()).includes(name);
-  if (!isListed(name) || !(await isOnDisk(name))) return false;
+  const isThere = (await isOwn(name)) || (isListed(name) && (await isOnDisk(name)));
+  if (!isThere) return false;
   return (await indexInConfig(name, process.cwd())) !== undefined;
 }
 

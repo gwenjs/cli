@@ -1,10 +1,12 @@
 /** The optional slots of a kit in `gwen add`: the question, and what it says. */
 
-import type { PackageIssue } from "@gwenjs/app/resolve";
+import { resolveGwenConfig, type PackageIssue } from "@gwenjs/app/resolve";
 import { neededBy } from "../core/needed-packages.js";
 import { isWithin, readSlots, type KitSlots, type OptionalSlot } from "../core/optional-slots.js";
 import { parseError } from "../core/types/guards.js";
+import { logger } from "../utils/logger.js";
 import { ask } from "../utils/prompt.js";
+import { isOwn } from "./add-game.js";
 import { again, installedState, stop, type AddRequest } from "./add-request.js";
 
 const STATES = { on: ", installed", off: ", off", missing: "" } as const;
@@ -83,6 +85,12 @@ export function checkNames(
   stop(`"${unknown}" is not an optional slot of ${module}${rest}\n${state}`);
 }
 
+const isConfigSound = () =>
+  resolveGwenConfig(process.cwd()).then(
+    () => true,
+    () => false,
+  );
+
 /** {@link readSlots}, and what to do when the config or the kit does not load. */
 async function slotsOf(
   request: AddRequest,
@@ -93,8 +101,23 @@ async function slotsOf(
   try {
     return await readSlots(module, process.cwd(), left);
   } catch (error: unknown) {
+    const isHere = await isOwn(module);
+    if (isHere && (await isConfigSound())) {
+      // gwen does not list what this copy needs. Node says on more lines who asked for a module.
+      const [what = ""] = parseError(error).split("\nRequire stack:");
+      const advice = /Cannot find (module|package)/.test(what)
+        ? `\nThis is the repository of ${module}: install first what it always needs.`
+        : "";
+      return stop(`The optional packages of ${module} are not read: ${what}${advice}\n${state}`);
+    }
     // No optional package is missing: there is nothing to choose.
     if (without === undefined && neededBy([module], process.cwd()).optional.length === 0) {
+      if (isHere) {
+        logger.warn(
+          `[GWEN:add] The config does not load, so the optional packages of ${module} are not read. ` +
+            `Repair the config, then run the command again.`,
+        );
+      }
       return { slots: [], listedAt: undefined };
     }
     return stop(`The optional packages of ${module} are not read: ${parseError(error)}\n${state}`);
