@@ -3,7 +3,6 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { createJiti } from "jiti";
 import {
   GwenApp,
@@ -124,9 +123,8 @@ export async function indexInConfig(
  * kit does not say it, as when that function needs options.
  */
 async function nameAsImported(kit: string, projectDir: string): Promise<string | undefined> {
-  const jiti = createJiti(path.join(projectDir, "gwen.config.ts"), { fsCache: false });
   try {
-    const module: unknown = await jiti.import(moduleImportPath(kit), { default: true });
+    const module = await importAsConfig(moduleImportPath(kit), projectDir);
     const isFunction = typeof module === "function" && !isGwenModuleBare(module);
     const entry: unknown = isFunction ? module() : module;
     return isGwenModuleCall(entry) || isGwenModuleBare(entry) ? moduleValueName(entry) : undefined;
@@ -178,9 +176,13 @@ function slotsIn(own: string, read: ProjectInspection): OptionalSlot[] {
 async function loadModule(kit: string, root: string): Promise<unknown> {
   const isHere = existsSync(path.join(root, "node_modules", kit));
   if (!isHere && path.dirname(root) !== root) return loadModule(kit, path.dirname(root));
-  const file = pathToFileURL(resolveModuleEntry(root, kit)).href;
-  const { default: module }: { default?: unknown } = await import(file);
-  return module;
+  return importAsConfig(resolveModuleEntry(root, kit), root);
+}
+
+/** The default export of `id`, read as the config reads its imports: a kit can be `.ts` files. */
+function importAsConfig(id: string, projectDir: string): Promise<unknown> {
+  const jiti = createJiti(path.join(projectDir, "gwen.config.ts"), { fsCache: false });
+  return jiti.import(id, { default: true });
 }
 
 /** The slots of `paths` set to `false`, each one in the kit that holds it. */

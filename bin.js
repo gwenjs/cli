@@ -9,7 +9,6 @@
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,12 +33,5 @@ if (!isNodeSupported(process.versions.node)) {
   );
 }
 
-// Register jiti as a Node module loader hook
-// Not in an `import` line: a Node that does not have it would stop before the message.
-const { register } = await import("node:module");
-const __require = createRequire(import.meta.url);
-const jitiDir = path.dirname(__require.resolve("jiti/package.json"));
-const jitiHooksUrl = new URL(`file://${path.join(jitiDir, "lib", "jiti-register.mjs")}`);
-register(jitiHooksUrl, import.meta.url);
-
+(await load("core/kits-by-jiti")).readKitsByJiti();
 await load("bin");
