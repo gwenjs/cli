@@ -81,6 +81,26 @@ Un jeu n'a pas besoin d'`index.html` : GWEN fabrique sa page. Pour choisir un ti
 
 Un dossier vient d'un build passé quand il contient un `gwen-manifest.json`. Un lien compte comme le dossier où il mène. Chaque build écrit aussi ce fichier dans `dist`, quel que soit son dossier : le jeu le lit là.
 
+## Un jeu dans un dossier d'un site
+
+Par défaut, un jeu marche seulement à la racine d'un site, comme `https://mon-jeu.example/`. Sur un hébergeur qui le met dans un dossier, comme itch.io, la page reste blanche : ses liens partent de la racine. Donner à Vite une `base` relative :
+
+```ts
+// gwen.config.ts
+import { defineConfig } from "@gwenjs/app";
+
+export default defineConfig({
+  vite: { base: "./" },
+});
+```
+
+Le même `dist` marche alors dans tous les dossiers. Pour itch.io, faire un zip de ce qui est **dans** `dist`, avec `index.html` à sa racine.
+
+- Une image importée par un fichier de `src` marche dans tous les dossiers. Pour un fichier de `public`, écrire `import.meta.env.BASE_URL + "crate.png"` : `"/crate.png"` est à la racine du site, et n'est pas trouvé.
+- L'adresse du dossier doit finir par `/`. La plupart des hébergeurs l'ajoutent. Sur un hébergeur qui montre la page à `/jeux/mon-jeu`, la page reste blanche.
+
+Quand le dossier est connu, on peut l'écrire : `base: "/jeux/mon-jeu/"`. Le jeu marche alors dans ce dossier seulement.
+
 ## Notes
 
 - `Core variant: physics2d` nomme le cœur du moteur du jeu : `light`, `physics2d` ou `physics3d`. Il vient des modules du jeu, ou de `engine.variant` quand aucun module n'en nomme un.
