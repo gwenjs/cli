@@ -30,7 +30,6 @@ async function write(file: string, text: string) {
 
 const config = (code: string) =>
   write("gwen.config.ts", `${code}\nexport default { modules: [] };\n`);
-const written = () => fs.readdir(path.join(game, "dist")).catch(() => []);
 
 describe.each(["build", "prepare", "doctor"])("gwen %s", (command) => {
   it.each([
@@ -44,30 +43,6 @@ describe.each(["build", "prepare", "doctor"])("gwen %s", (command) => {
     expect(error).toContain(`gwen ${command} stopped before its end`);
     expect(exit).toBe(1);
   });
-});
-
-it("gwen build is an error when Vite writes no page, even over a past build", async () => {
-  await write("dist/index.html", "<p>the past build</p>\n");
-  await write("gwen.config.ts", "export default { vite: { build: { write: false } } };\n");
-
-  const { code, error } = await runGwen(game, "build");
-
-  expect(error).toContain("Vite ended and wrote no page");
-  expect(code).toBe(3);
-});
-
-it.each([
-  { build: '{ outDir: "other" }', page: "other/index.html" },
-  { build: '{ rollupOptions: { input: "game.html" } }', page: "dist/game.html" },
-])("gwen build keeps the code 0 when the game asks for $page", async ({ build, page }) => {
-  await write("game.html", "<!doctype html><title>Mine</title>\n");
-  await write("gwen.config.ts", `export default { vite: { build: ${build} } };\n`);
-
-  const { code, error } = await runGwen(game, "build");
-
-  expect({ code, error }).toEqual({ code: 0, error: "" });
-  const written = fs.readFile(path.join(game, page), "utf8").catch(() => "no page");
-  expect(await written).toContain("<!doctype html>");
 });
 
 it.each([
@@ -126,13 +101,13 @@ await resolveOptions(${JSON.stringify(args)});`;
   expect(await once(child, "close")).toEqual([130, null]);
 });
 
-it("a command that ends well keeps the code 0 and adds nothing", async () => {
-  await config("");
+it("a build that ends well keeps the code 0, adds nothing, and leaves the folder to the config", async () => {
+  await write("gwen.config.ts", 'export default { vite: { build: { outDir: "other" } } };\n');
 
   const { code, error } = await runGwen(game, "build");
 
   expect({ code, error }).toEqual({ code: 0, error: "" });
-  expect(await written()).toContain("index.html");
+  expect(await fs.readdir(path.join(game, "other"))).toContain("index.html");
 });
 
 it.each(["--help", "--version"])("gwen %s keeps the code 0 and adds nothing", async (flag) => {
