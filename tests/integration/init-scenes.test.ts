@@ -15,6 +15,7 @@ import type { SceneFactory } from "@gwenjs/core/scene";
 import type { GwenEngine } from "@gwenjs/core";
 import type { GwenSceneNavigator } from "@gwenjs/schema";
 import { InputPlugin } from "@gwenjs/input";
+import type {} from "@gwenjs/input/augment";
 import { resolveMainScene, scanScenes } from "@gwenjs/vite/scanners";
 import { generateGame, type GeneratedGame } from "../generated-game.js";
 
