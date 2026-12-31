@@ -26,8 +26,7 @@ export function parseError(error: unknown): string {
  */
 export function parseErrorCode(error: unknown): string {
   if (isError(error) && "code" in error) {
-    const withCode = error as Error & { code?: unknown };
-    return typeof withCode.code === "string" ? withCode.code : String(withCode.code);
+    return String(error.code);
   }
   return "UNKNOWN_ERROR";
 }

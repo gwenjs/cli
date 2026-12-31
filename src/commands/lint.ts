@@ -35,13 +35,13 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
+    setLogLevel({ verbose: args.verbose, debug: args.debug });
 
     logger.debug("Starting lint");
 
     const result = await coreLint({
-      fix: args.fix as boolean,
-      path: args.path as string,
+      fix: args.fix,
+      path: args.path,
     });
 
     if (result.output) console.log(result.output);

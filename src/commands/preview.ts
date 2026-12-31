@@ -32,7 +32,7 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
+    setLogLevel({ verbose: args.verbose, debug: args.debug });
 
     // Validate port with lightweight runtime checks
     let port: number | undefined;

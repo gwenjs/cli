@@ -146,6 +146,7 @@ export async function promptSelect<T extends string>(
     render();
 
     const onData = (key: string) => {
+      const chosen = choices[index];
       if (key === "\u001b[A") {
         index = (index - 1 + choices.length) % choices.length;
         clear();
@@ -154,12 +155,12 @@ export async function promptSelect<T extends string>(
         index = (index + 1) % choices.length;
         clear();
         render();
-      } else if (key === "\r" || key === "\n") {
+      } else if (chosen && (key === "\r" || key === "\n")) {
         process.stdin.removeListener("data", onData);
         process.stdin.setRawMode(false);
         process.stdin.pause();
         process.stdout.write("\x1b[?25h"); // show cursor
-        resolve(choices[index]!.value);
+        resolve(chosen.value);
       } else if (key === "\u0003" || key === "\u0004") {
         // Ctrl+C, Ctrl+D
         process.stdin.setRawMode(false);

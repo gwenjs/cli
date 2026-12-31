@@ -5,7 +5,8 @@
  * All commands run with shell: false by default (prevents injection).
  */
 
-import { execa } from "execa";
+import { execa, ExecaError } from "execa";
+import { parseError } from "../core/types/guards.js";
 import { logger } from "./logger.js";
 
 export interface ExecResult {
@@ -52,14 +53,17 @@ export async function execSafe(
       exitCode: 0,
     };
   } catch (error: unknown) {
-    // execa throws objects with stdout/stderr/exitCode on process failure
-    const e = error as { message?: string; stdout?: string; stderr?: string; exitCode?: number };
-    logger.trace("Command failed:", e.message ?? String(error));
+    logger.trace("Command failed:", parseError(error));
+    // What execa throws holds what the command printed, and its exit code if it ended by itself.
+    const ended = error instanceof ExecaError ? error : undefined;
     return {
       success: false,
-      stdout: e.stdout ?? "",
-      stderr: e.stderr ?? "",
-      exitCode: e.exitCode ?? 1,
+      stdout: textOf(ended?.stdout),
+      stderr: textOf(ended?.stderr),
+      exitCode: ended?.exitCode ?? 1,
     };
   }
 }
+
+/** The output of a command, or an empty text when it was not kept. */
+const textOf = (output: unknown): string => (typeof output === "string" ? output : "");

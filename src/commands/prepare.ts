@@ -29,7 +29,7 @@ export default defineCommand({
     },
   },
   async run({ args }) {
-    setLogLevel({ verbose: args.verbose as boolean, debug: args.debug as boolean });
+    setLogLevel({ verbose: args.verbose, debug: args.debug });
 
     logger.debug("Starting prepare command");
 
@@ -40,7 +40,7 @@ export default defineCommand({
     }
 
     const result = await corePrepare({
-      verbose: args.verbose as boolean,
+      verbose: args.verbose,
     });
 
     if (!result.success) {

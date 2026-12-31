@@ -114,9 +114,9 @@ export const addCommand = defineCommand({
     },
   },
   async run({ args, rawArgs }) {
-    const moduleName = args.module as string;
-    const isDev = args.dev as boolean;
-    const assumeYes = args.yes as boolean;
+    const moduleName = args.module;
+    const isDev = args.dev;
+    const assumeYes = args.yes;
     const without = readWithout(args.without, rawArgs);
     if (moduleName.includes("@", 1)) stop(`"${moduleName}": give the name alone, with no version.`);
 

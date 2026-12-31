@@ -19,19 +19,6 @@
   "overrides": [
     {
       "files": [
-        "src/commands/add.ts",
-        "src/commands/build.ts",
-        "src/commands/dev.ts",
-        "src/commands/format.ts",
-        "src/commands/init/index.ts",
-        "src/commands/lint.ts",
-        "src/commands/prepare.ts",
-        "src/commands/preview.ts",
-        "src/commands/scaffold/package/index.ts",
-        "src/core/types/guards.ts",
-        "src/utils/processes.ts",
-        "src/utils/prompt.ts",
-        "src/vite-config-builder.ts",
         "tests/ast-extractor.test.ts",
         "tests/integration/init-game.test.ts",
         "tests/pack.test.ts",
