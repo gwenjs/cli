@@ -209,7 +209,8 @@ it.each(["module.ts", "module.js"])(
   "a linked kit in %s brings another one in .ts, and the game builds with no warning",
   async (file) => {
     await linkKit(file, "");
-    const pad = { name: "@me/pad", version: "1.0.0", exports: { "./module": "./module.ts" } };
+    const exports = { "./module": "./module.ts" };
+    const pad = { name: "@me/pad", version: "1.0.0", type: "module", exports };
     await write("pad/package.json", JSON.stringify(pad));
     await write("pad/two.ts", "export enum Two { Is = 2 }\n");
     await write(
@@ -224,7 +225,7 @@ export default defineGwenModule({ meta: { name: "@me/pad" }, setup() { console.l
       await fs.symlink(path.join(work, "pad"), path.join(folder, "node_modules/@me/pad"), "dir");
     }
     const dependencies = { "@me/kit": "1.0.0", "@me/pad": "1.0.0" };
-    await write("game/package.json", JSON.stringify({ dependencies }));
+    await write("game/package.json", JSON.stringify({ type: "module", dependencies }));
     await writeScene();
     await write(
       "game/gwen.config.ts",
