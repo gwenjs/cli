@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { compileCli } from "../compiled-cli.js";
 import { runGwen } from "../run-gwen.js";
 
 const run = promisify(execFile);
@@ -53,15 +54,8 @@ it.each(["22.18.0", "22.100.0", "24.3.0", "25.0.0", "100.0.0"])(
 );
 
 it("the cli that is published says it too", { timeout: 60_000 }, async () => {
-  const generated = path.join(ROOT, "tests/.generated");
-  await fs.mkdir(generated, { recursive: true });
-  const cli = await fs.mkdtemp(path.join(generated, "build-"));
+  const cli = await compileCli();
   try {
-    for (const file of ["bin.js", "package.json"]) {
-      await fs.copyFile(path.join(ROOT, file), path.join(cli, file));
-    }
-    const tsc = path.join(ROOT, "node_modules/typescript/bin/tsc");
-    await run(process.execPath, [tsc, "-p", ROOT, "--outDir", path.join(cli, "dist")]);
     const version = () => run(process.execPath, [path.join(cli, "bin.js"), "--version"]);
 
     const { stdout, stderr } = await version();
