@@ -52,7 +52,7 @@ for (const manager of MANAGERS) {
         expect(await read("gwen.config.ts")).toBe(config);
       });
 
-      it.each([
+      it.each<{ adds: string; own: Record<string, string>; gone: string }>([
         { adds: KIT, own: { [KIT]: "1.0.0", "@me/pad": "~1.0.0" }, gone: "@me/pad" },
         { adds: "@me/pad", own: { "@me/pad": "~1.0.0" }, gone: "@me/pad" },
         { adds: KIT, own: { [KIT]: "latest", "@me/pad": "~1.0.0" }, gone: KIT },

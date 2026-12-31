@@ -8,8 +8,9 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { runCommand } from "citty";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { vi } from "vitest";
+import { vi, type MockInstance } from "vitest";
 import { addCommand } from "../../src/commands/add.js";
 import { logger } from "../../src/utils/logger.js";
 
@@ -48,12 +49,11 @@ async function add(module: string): Promise<void> {
   vi.spyOn(process, "exit").mockImplementation((code) => {
     throw new Error(`exit ${String(code)}`);
   });
-  const run = addCommand.run({ args: { module, dev: false }, cmd: addCommand, rawArgs: [] });
-  await expect(run).rejects.toThrow("exit 0");
+  await expect(runCommand(addCommand, { rawArgs: [module] })).rejects.toThrow("exit 0");
 }
 
 describe("addCommand — registry validation", () => {
-  let warnSpy: ReturnType<typeof vi.spyOn>;
+  let warnSpy: MockInstance<typeof logger.warn>;
   let project: string;
 
   beforeEach(async () => {
