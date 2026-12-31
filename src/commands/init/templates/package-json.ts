@@ -5,6 +5,8 @@
  * scripts so the generated project is immediately lint-ready and type-safe.
  */
 
+import { NODE_RANGE } from "../../../utils/node-version.js";
+
 /**
  * Build the `package.json` content for a newly scaffolded GWEN project.
  *
@@ -27,6 +29,7 @@ export function packageJsonTemplate(
     version: "0.0.1",
     type: "module",
     private: true,
+    engines: { node: NODE_RANGE },
     scripts: {
       dev: "gwen dev",
       build: "gwen build",

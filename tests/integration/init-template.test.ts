@@ -188,7 +188,7 @@ afterEach(async () => {
 });
 
 describe("gwen init with a template", () => {
-  it("writes the template, changes only the name in package.json, writes _gitignore as .gitignore, and asks nothing", async () => {
+  it("writes the template, changes only the name and the Node of package.json, writes _gitignore as .gitignore, and asks nothing", async () => {
     await serve(TEMPLATE);
     await init();
     const game = path.join(work, "game");
@@ -202,6 +202,7 @@ describe("gwen init with a template", () => {
     expect(JSON.parse(await fs.readFile(path.join(game, "package.json"), "utf8"))).toEqual({
       ...PACKAGE_JSON,
       name: "game",
+      engines: { node: "^22.18.0 || >=24.3.0" },
     });
     expect(await fs.readFile(path.join(game, "gwen.config.ts"), "utf8")).toBe(CONFIG);
     expect(await fs.readFile(path.join(game, ".gitignore"), "utf8")).toBe(GITIGNORE);
@@ -211,6 +212,30 @@ describe("gwen init with a template", () => {
     expect(prompt).not.toHaveBeenCalled();
     expect(await fs.readdir(root)).not.toContain("install-script-ran");
     expect(await fs.readdir(tmp)).toEqual([]);
+  });
+
+  it.each([{ node: ">=26" }, { pnpm: ">=10" }])(
+    "keeps the engines of the template, %j",
+    async (engines) => {
+      await serve({
+        ...TEMPLATE,
+        "template/package.json": JSON.stringify({ engines, ...PACKAGE_JSON }),
+      });
+      await init();
+      const pkg = JSON.parse(await fs.readFile(path.join(work, "game/package.json"), "utf8"));
+      expect(pkg).toHaveProperty("engines", engines);
+      expect(Object.keys(pkg)).toEqual(["engines", ...Object.keys(PACKAGE_JSON)]);
+    },
+  );
+
+  it("gives the Node to a template whose engines are null", async () => {
+    await serve({
+      ...TEMPLATE,
+      "template/package.json": JSON.stringify({ ...PACKAGE_JSON, engines: null }),
+    });
+    await init();
+    const pkg = JSON.parse(await fs.readFile(path.join(work, "game/package.json"), "utf8"));
+    expect(pkg).toHaveProperty("engines", { node: "^22.18.0 || >=24.3.0" });
   });
 
   it("writes a template that has no _gitignore as it is", async () => {

@@ -45,7 +45,7 @@ describe.runIf(inStack)("gwen init with the preset of the platformer kit", () =>
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  it("writes every file of the template of the kit, and changes only the name of the game", async () => {
+  it("writes every file of the template of the kit, and changes only the name and the Node of the game", async () => {
     const kit = path.join(root, "kit");
     const from = ["--branch", "integration/hooks", "https://github.com/gwenjs/platformer-2d"];
     await run("git", ["clone", "--quiet", "--depth", "1", ...from, kit]);
@@ -79,6 +79,8 @@ describe.runIf(inStack)("gwen init with the preset of the platformer kit", () =>
     } = await read(path.join(kit, "template"));
     const { "package.json": gamePkg = "", ...game } = await read(path.join(root, "my-game"));
     expect(game, at).toEqual({ ...files, ".gitignore": _gitignore });
-    expect(JSON.parse(gamePkg), at).toEqual({ ...JSON.parse(pkg), name: "my-game" });
+    // The template wins once it has its own `engines`.
+    const engines = { node: "^22.18.0 || >=24.3.0" };
+    expect(JSON.parse(gamePkg), at).toEqual({ engines, ...JSON.parse(pkg), name: "my-game" });
   }, 60_000);
 });

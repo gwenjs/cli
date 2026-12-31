@@ -13,6 +13,7 @@ import { execa } from "execa";
 import { readPackageJSON } from "pkg-types";
 import { appendModuleToConfig } from "../../utils/config-writer.js";
 import type { PresetTemplate } from "../../utils/module-registry.js";
+import { NODE_RANGE } from "../../utils/node-version.js";
 
 /** What `npm install` needs to fetch one package and run nothing of it. */
 const NPM_FLAGS = [
@@ -102,12 +103,12 @@ async function fetchTemplate(
   return source;
 }
 
-/** Gives the template its name, its `.gitignore`, and the modules it does not have yet. */
+/** Gives the template its name, its `engines` when it has none, its `.gitignore`, and the modules it does not have yet. */
 async function adaptTemplate(source: string, { name, modules }: TemplateProject): Promise<void> {
   const pkg = await readPackageJSON(source);
   const present = { ...pkg.dependencies, ...pkg.devDependencies };
   const added = Object.entries(modules).filter(([npm]) => !Object.hasOwn(present, npm));
-  const adapted = { ...pkg, name };
+  const adapted = { ...pkg, name, engines: pkg.engines ?? { node: NODE_RANGE } };
   if (added.length > 0) {
     adapted.dependencies = { ...pkg.dependencies, ...Object.fromEntries(added) };
   }

@@ -7,6 +7,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { packageJsonTemplate } from "../../src/commands/init/templates/package-json.js";
+import { readmeTemplate } from "../../src/commands/init/templates/readme.js";
 import { compileCli } from "../compiled-cli.js";
 import { runGwen } from "../run-gwen.js";
 
@@ -74,12 +76,28 @@ it("package.json gives the range", async () => {
   expect(manifest.engines).toEqual({ node: RANGE });
 });
 
+/** The versions that a text for people names, as `Node.js 22 (≥ 22.18.0)`. */
+const versionsIn = (text: string) =>
+  [...text.matchAll(/≥ (\d+\.\d+\.\d+)/g)].map(([, version]) => version);
+
 it.each(["docs/commands/doctor.md", "docs/fr/commands/doctor.md"])(
   "%s gives the same versions",
   async (file) => {
     const text = await fs.readFile(path.join(ROOT, file), "utf8");
 
-    const versions = [...text.matchAll(/≥ ([\d.]+)/g)].map(([, version]) => version);
-    expect(versions).toEqual(["22.18.0", "24.3.0"]);
+    expect(versionsIn(text)).toEqual(["22.18.0", "24.3.0"]);
   },
 );
+
+it("the package.json of a new project has the same range", () => {
+  const pkg: unknown = JSON.parse(packageJsonTemplate("game", "1.0.0"));
+
+  expect(pkg).toHaveProperty("engines", { node: RANGE });
+});
+
+it("the README of a new project gives the same versions, before the first command", () => {
+  const [before = "", after] = readmeTemplate("game").split("pnpm install");
+
+  expect(versionsIn(before)).toEqual(["22.18.0", "24.3.0"]);
+  expect(after).toBeDefined();
+});
