@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { linkModules } from "../link-modules.js";
 import { GWEN_BIN, runGwen } from "../run-gwen.js";
 
@@ -19,7 +19,10 @@ beforeEach(async () => {
   await linkModules(game);
 });
 
-afterEach(() => fs.rm(game, { recursive: true, force: true }));
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await fs.rm(game, { recursive: true, force: true });
+});
 
 async function write(file: string, text: string) {
   await fs.mkdir(path.dirname(path.join(game, file)), { recursive: true });
@@ -71,6 +74,41 @@ it.each([
 
   expect(exit).toBe(code);
   expect(said).not.toContain("stopped before its end");
+});
+
+/** The file of this command runs this code as soon as gwen loads it, as a package of it could. */
+function loadRuns(command: string, code: string) {
+  const hook = `import { registerHooks } from "node:module";
+registerHooks({ load: (url, context, next) => url.endsWith("/dist/commands/${command}.js")
+  ? { format: "module", source: ${JSON.stringify(`${code}\nexport default {};`)}, shortCircuit: true } : next(url, context) });`;
+  vi.stubEnv("NODE_OPTIONS", `--import=data:text/javascript,${encodeURIComponent(hook)}`);
+}
+
+it.each([
+  { why: "ends the process", code: "process.exit(0);" },
+  { why: "waits for ever", code: "await new Promise(() => {});" },
+])("gwen build is an error when a package that it loads $why", async ({ code }) => {
+  loadRuns("build", code);
+
+  const { code: exit, error } = await runGwen(game, "build");
+
+  expect(error).toContain("gwen build stopped before its end");
+  expect(exit).toBe(1);
+});
+
+it("a command whose packages do not load is an error, and the others run", async () => {
+  await config("");
+  loadRuns("dev", 'throw new Error("no such package");');
+
+  const [dev, build] = await Promise.all([
+    runGwen(game, "dev"),
+    runGwen(game, "build", "--dry-run"),
+  ]);
+
+  expect(dev.error).toContain("no such package");
+  expect(dev.code).toBe(1);
+  expect(build.error).not.toContain("no such package");
+  expect(build.code).toBe(0);
 });
 
 it("the message names the command after a flag", async () => {
