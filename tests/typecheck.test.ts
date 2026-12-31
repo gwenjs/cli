@@ -73,8 +73,8 @@ describe("pnpm typecheck", () => {
   });
 
   // Exact, so that a file that leaves the list lowers it. Never raise it.
-  it("the list has 8 files", async () => {
-    expect((await listed()).length).toBe(8);
+  it("the list has 3 files", async () => {
+    expect((await listed()).length).toBe(3);
   });
 
   it("the list has the files that still have an error, and no other", async () => {
