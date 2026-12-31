@@ -38,20 +38,6 @@ import { logger } from "./utils/logger.js";
 import { VERSION } from "./utils/constants.js";
 import { endBySignal, reachEnd, watchEnd } from "./utils/end.js";
 
-// Import commands
-import devCommand from "./commands/dev.js";
-import buildCommand from "./commands/build.js";
-import prepareCommand from "./commands/prepare.js";
-import previewCommand from "./commands/preview.js";
-import lintCommand from "./commands/lint.js";
-import formatCommand from "./commands/format.js";
-import infoCommand from "./commands/info.js";
-import { initCommand } from "./commands/init.js";
-import { addCommand } from "./commands/add.js";
-import { ejectCommand } from "./commands/eject.js";
-import scaffoldCommand from "./commands/scaffold/index.js";
-import { doctorCommand } from "./commands/doctor.js";
-
 /**
  * Graceful shutdown handler
  * Stops any pending operations on SIGINT/SIGTERM
@@ -74,19 +60,20 @@ const main = defineCommand({
     version: VERSION,
     description: "GWEN Game Engine CLI — dev, build, and manage game projects",
   },
+  // Each one is loaded when it is asked. The help loads them all, to say what they do.
   subCommands: {
-    init: initCommand,
-    dev: devCommand,
-    build: buildCommand,
-    prepare: prepareCommand,
-    preview: previewCommand,
-    add: addCommand,
-    eject: ejectCommand,
-    scaffold: scaffoldCommand,
-    lint: lintCommand,
-    format: formatCommand,
-    info: infoCommand,
-    doctor: doctorCommand,
+    init: async () => (await import("./commands/init.js")).initCommand,
+    dev: async () => (await import("./commands/dev.js")).default,
+    build: async () => (await import("./commands/build.js")).default,
+    prepare: async () => (await import("./commands/prepare.js")).default,
+    preview: async () => (await import("./commands/preview.js")).default,
+    add: async () => (await import("./commands/add.js")).addCommand,
+    eject: async () => (await import("./commands/eject.js")).ejectCommand,
+    scaffold: async () => (await import("./commands/scaffold/index.js")).default,
+    lint: async () => (await import("./commands/lint.js")).default,
+    format: async () => (await import("./commands/format.js")).default,
+    info: async () => (await import("./commands/info.js")).default,
+    doctor: async () => (await import("./commands/doctor.js")).doctorCommand,
   },
 });
 
