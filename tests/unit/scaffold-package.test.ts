@@ -1577,7 +1577,7 @@ describe("promptSelect — TTY keyboard navigation", () => {
     expect(result).toBe("only");
   });
 
-  it("calls process.exit(1) when Ctrl+C is pressed", async () => {
+  it("ends with 130 when Ctrl+C is pressed", async () => {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => {}) as never);
     const choices = [
       { label: "Option A", value: "a" as const },
@@ -1585,7 +1585,7 @@ describe("promptSelect — TTY keyboard navigation", () => {
     ];
     promptSelect("Pick", choices);
     process.stdin.emit("data", "\u0003"); // Ctrl+C
-    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(exitSpy).toHaveBeenCalledWith(130);
     exitSpy.mockRestore();
   });
 });

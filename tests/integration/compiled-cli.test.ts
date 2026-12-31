@@ -49,10 +49,11 @@ async function gwen(...args: string[]) {
     cwd: game,
     timeout: 20_000,
   });
-  const { stdout, stderr } = await child.catch(
-    (error: { stdout: string; stderr: string }) => error,
+  const { stdout, stderr, code } = await child.then(
+    (end) => ({ ...end, code: 0 }),
+    (error: { stdout: string; stderr: string; code: number }) => error,
   );
-  return { stdout, stderr, said: stdout + stderr };
+  return { stdout, stderr, code, said: stdout + stderr };
 }
 
 /** A scene that imports the kit. */
@@ -286,4 +287,35 @@ export default { modules: [], vite: { plugins: [plugin] } };
   expect(line?.replaceAll(await fs.realpath(work), "WORK")).toBe(
     "plugin: 1 the config @me/kit file://WORK/game/node_modules/a-plugin/package.json file://WORK/game/gwen.config.ts",
   );
+});
+
+it("explains a build that two kits stop, because they import each other", async () => {
+  await fs.mkdir(path.join(game, "node_modules/@me"), { recursive: true });
+  for (const { name, entryFile, other } of [
+    { name: "one", entryFile: "module.js", other: "two" },
+    { name: "two", entryFile: "module.ts", other: "one" },
+  ]) {
+    const exports = { "./module": `./${entryFile}` };
+    await write(`${name}/package.json`, JSON.stringify({ name, type: "module", exports }));
+    await write(
+      `${name}/${entryFile}`,
+      `import { defineGwenModule } from "${API}";
+import other from "@me/${other}/module";
+void (() => other);
+export default defineGwenModule({ meta: { name: "@me/${name}" }, setup() {} });
+`,
+    );
+    const link = path.join(game, "node_modules/@me", name);
+    await fs.symlink(path.join(work, name), link, "dir");
+    await fs.symlink(path.join(game, "node_modules"), path.join(work, name, "node_modules"));
+  }
+  await write(
+    "game/gwen.config.ts",
+    'import one from "@me/one/module";\nimport two from "@me/two/module";\nexport default { modules: [one, two] };\n',
+  );
+
+  const { stderr, code } = await gwen("build");
+
+  expect(stderr).toContain("two modules that import each other");
+  expect(code).toBe(1);
 });
