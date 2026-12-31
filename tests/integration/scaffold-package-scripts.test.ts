@@ -45,7 +45,7 @@ const env = {
 
 /** Runs a command to its end. Gives its exit code, `null` if it was stopped, and all it printed. */
 const run = (cwd: string, command: string, ...args: string[]) =>
-  new Promise<{ code: ExecFileException["code"] | 0; output: string }>((resolve) => {
+  new Promise<{ code: ExecFileException["code"] | null; output: string }>((resolve) => {
     execFile(command, args, { cwd, env, timeout: COMMAND_TIMEOUT }, (error, stdout, stderr) =>
       resolve({ code: error === null ? 0 : (error.code ?? null), output: stdout + stderr }),
     );

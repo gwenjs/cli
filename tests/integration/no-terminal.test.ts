@@ -43,6 +43,7 @@ async function gwen(args: string[], stdin: "ignore" | "pipe" = "ignore") {
     stdio: [stdin, "ignore", "pipe"],
     timeout: 20_000, // A command that waits for an answer is stopped.
   });
+  if (child.stderr === null) throw new Error("no stderr to read");
   const [error] = await Promise.all([text(child.stderr), once(child, "close")]);
   return {
     code: child.exitCode,

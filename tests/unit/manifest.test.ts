@@ -6,17 +6,18 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
+import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
+import { ENGINE_DEFAULTS } from "@gwenjs/schema";
 import { generateManifest } from "../../src/core/builder/manifest.js";
 import { createBuildContext } from "../../src/core/builder/context.js";
 import type { BuildContext } from "../../src/core/builder/context.js";
 
-const BASE_CONFIG = {
-  engine: { maxEntities: 1000, targetFPS: 60 },
+const BASE_CONFIG: ResolvedGwenConfig = {
+  engine: { ...ENGINE_DEFAULTS, variant: "light", maxEntities: 1000 },
   modules: [],
   plugins: [],
-  rootDir: "/tmp/fake",
-  dev: false,
-} as const;
+  logger: { minLevel: "warn" },
+};
 
 async function makeTempDir(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "gwen-manifest-test-"));
@@ -73,7 +74,6 @@ describe("generateManifest", () => {
     const ctx = makeCtx({
       config: {
         ...BASE_CONFIG,
-        modules: [],
         plugins: [
           { src: "@acme/a", export: "APlugin", name: "acme:a" },
           { src: "@acme/b", export: "BPlugin" },

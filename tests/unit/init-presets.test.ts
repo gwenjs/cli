@@ -8,9 +8,11 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { runCommand } from "citty";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initCommand } from "../../src/commands/init/index.js";
 import { ExitCode } from "../../src/utils/constants.js";
+import { flags } from "../flags.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 
 let registryDir: string;
@@ -31,11 +33,7 @@ afterEach(async () => {
 });
 
 async function scaffold(args: { modules?: string; preset?: string } = {}): Promise<string> {
-  await initCommand.run({
-    args: { name: "game", modules: "", ...args },
-    cmd: initCommand,
-    rawArgs: [],
-  });
+  await runCommand(initCommand, { rawArgs: ["game", ...flags({ modules: "", ...args })] });
   return path.join(work, "game");
 }
 

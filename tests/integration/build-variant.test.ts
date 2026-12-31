@@ -115,7 +115,7 @@ describe("core variant of gwen build", () => {
     expect(code).not.toContain("./wasm/");
   });
 
-  it.each([
+  it.each<{ from: string; variant: string; files: Record<string, string> }>([
     {
       from: "a physics3d module",
       variant: "physics3d",
