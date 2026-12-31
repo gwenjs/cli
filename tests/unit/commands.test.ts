@@ -62,7 +62,8 @@ describe("Command definitions", () => {
 
     it("should have outDir option", () => {
       expect(buildCommand.args.outDir).toBeDefined();
-      expect(buildCommand.args.outDir.default).toBe("dist");
+      // With a default, the command would always win over the config of the game.
+      expect(buildCommand.args.outDir).not.toHaveProperty("default");
     });
 
     it("should have dryRun flag", () => {
