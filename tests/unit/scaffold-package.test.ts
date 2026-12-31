@@ -1583,6 +1583,7 @@ describe("promptSelect — TTY keyboard navigation", () => {
   });
 
   afterEach(() => {
+    process.stdin.removeAllListeners("data");
     (process.stdin as any).isTTY = originalIsTTY;
     vi.restoreAllMocks();
   });
@@ -1640,5 +1641,16 @@ describe("promptSelect — TTY keyboard navigation", () => {
     process.stdin.emit("data", "\u0003"); // Ctrl+C
     expect(exitSpy).toHaveBeenCalledWith(130);
     exitSpy.mockRestore();
+  });
+
+  it("waits when Enter is pressed on an empty list, until Ctrl+C", () => {
+    vi.spyOn(process, "exit").mockImplementation((code) => {
+      throw new Error(`exit ${code}`);
+    });
+    void promptSelect("Pick", []);
+    const press = (key: string) => () => process.stdin.emit("data", key);
+    expect(press("\r")).not.toThrow();
+    expect(process.stdin.setRawMode).not.toHaveBeenCalledWith(false);
+    expect(press("\u0003")).toThrow("exit 130");
   });
 });

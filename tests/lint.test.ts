@@ -17,19 +17,6 @@ afterEach(async () => {
 
 /** The files that still have an `any`, an `as` or a `!`. Take a name out, never put one in. */
 const LISTED = [
-  "src/commands/add.ts",
-  "src/commands/build.ts",
-  "src/commands/dev.ts",
-  "src/commands/format.ts",
-  "src/commands/init/index.ts",
-  "src/commands/lint.ts",
-  "src/commands/prepare.ts",
-  "src/commands/preview.ts",
-  "src/commands/scaffold/package/index.ts",
-  "src/core/types/guards.ts",
-  "src/utils/processes.ts",
-  "src/utils/prompt.ts",
-  "src/vite-config-builder.ts",
   "tests/ast-extractor.test.ts",
   "tests/integration/init-game.test.ts",
   "tests/pack.test.ts",
@@ -142,8 +129,8 @@ describe("pnpm lint", () => {
     });
   });
 
-  it("the list has these 26 files: none joins it, also not in place of another", async () => {
-    expect(LISTED.length).toBe(26);
+  it("the list has these 13 files: none joins it, also not in place of another", async () => {
+    expect(LISTED.length).toBe(13);
     expect((await config()).listed).toEqual(LISTED);
   });
 
