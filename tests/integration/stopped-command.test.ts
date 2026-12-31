@@ -5,14 +5,12 @@ import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { linkModules } from "../link-modules.js";
-import { runGwen } from "../run-gwen.js";
+import { GWEN_BIN, runGwen } from "../run-gwen.js";
 
-const BIN = fileURLToPath(new URL("../../bin.js", import.meta.url));
-const SCAFFOLD = new URL("../../src/commands/scaffold/package/options.ts", import.meta.url);
-const OPTIONS = fileURLToPath(SCAFFOLD);
+const OPTIONS = new URL("dist/commands/scaffold/package/options.js", pathToFileURL(GWEN_BIN)).href;
 let game: string;
 
 beforeEach(async () => {
@@ -59,9 +57,9 @@ it.each([
     await write("gwen.config.ts", "export default { vite: { build: { watch: {} } } };\n");
   }
   await write("dist/index.html", "<!doctype html>\n");
-  const child = spawn(process.execPath, [BIN, command], {
+  const child = spawn(process.execPath, [GWEN_BIN, command], {
     cwd: game,
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", BROWSER: "none" },
+    env: { ...process.env, NO_COLOR: "1", BROWSER: "none" },
   });
   let said = "";
   child.stderr.on("data", (chunk: Buffer) => (said += chunk.toString()));
@@ -89,12 +87,11 @@ it.each([
   { question: "docs", args: { name: "a", renderer: false, "with-ci": false } },
   { question: "scope", args: { name: "a", renderer: false, "with-ci": false, "with-docs": false } },
 ])("a closed $question question of gwen scaffold ends with 130", async ({ args }) => {
-  const code = `import { createJiti } from "jiti";
-const { resolveOptions } = await createJiti(${JSON.stringify(BIN)}).import(${JSON.stringify(OPTIONS)});
+  const code = `import { resolveOptions } from ${JSON.stringify(OPTIONS)};
 process.stdin.isTTY = true;
 await resolveOptions(${JSON.stringify(args)});`;
   const child = spawn(process.execPath, ["--input-type=module", "--eval", code], {
-    cwd: path.dirname(BIN),
+    cwd: game,
     stdio: "ignore",
   });
 

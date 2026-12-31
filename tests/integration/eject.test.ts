@@ -8,11 +8,10 @@ import { once } from "node:events";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { text } from "node:stream/consumers";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GWEN_BIN } from "../run-gwen.js";
 import { makeTmpDir } from "../utils.js";
 
-const BIN = fileURLToPath(new URL("../../bin.js", import.meta.url));
 const HERO = `// Copied from @me/kit 1.2.3.\nexport const Hero   =  'as the kit wrote it';\n`;
 
 let root: string;
@@ -46,9 +45,9 @@ afterEach(() => fs.rm(root, { recursive: true, force: true }));
 
 /** Runs `gwen eject` to its end, in the game. */
 async function gwen(...args: string[]) {
-  const child = spawn(process.execPath, [BIN, "eject", ...args], {
+  const child = spawn(process.execPath, [GWEN_BIN, "eject", ...args], {
     cwd: game,
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", COLUMNS: "1000" },
+    env: { ...process.env, NO_COLOR: "1", COLUMNS: "1000" },
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 20_000,
   });

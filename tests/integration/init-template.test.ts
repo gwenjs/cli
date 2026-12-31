@@ -24,6 +24,7 @@ import {
 } from "../npm-registry.js";
 import { flags } from "../flags.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
+import { GWEN_BIN } from "../run-gwen.js";
 import { inStack, publishToStack, stack } from "../stack-registry.js";
 
 const CONFIG = `import { defineConfig } from "@gwenjs/app";
@@ -113,9 +114,7 @@ async function until(ready: () => Promise<boolean>): Promise<void> {
 
 /** Starts the real command in its own process. Gives its end. */
 function startInit(): Promise<unknown> {
-  const bin = path.join(originalCwd, "bin.js");
-  command = spawn(process.execPath, [bin, "init", "game", "--preset", "platformer"], {
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1" },
+  command = spawn(process.execPath, [GWEN_BIN, "init", "game", "--preset", "platformer"], {
     stdio: "ignore",
   });
   return once(command, "exit");

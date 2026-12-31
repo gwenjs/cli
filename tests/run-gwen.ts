@@ -1,4 +1,4 @@
-/** Any command of `gwen` in its own process, from the sources of the cli, to its end. */
+/** Any command of `gwen` in its own process, compiled as it is published, to its end. */
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -6,9 +6,11 @@ import path from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { gameFolders } from "@gwenjs/app/resolve";
+import { inject } from "vitest";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const BIN = fileURLToPath(new URL("../bin.js", import.meta.url));
+/** The command that the tests start. */
+export const GWEN_BIN = inject("gwenBin");
 
 /** `gwen add` runs a real package manager, which changes the `node_modules` of the workspace. */
 function assertNotInCli(cwd: string): void {
@@ -18,9 +20,9 @@ function assertNotInCli(cwd: string): void {
 
 export async function runGwen(cwd: string, ...args: string[]) {
   if (args[0] === "add") assertNotInCli(cwd);
-  const child = spawn(process.execPath, [BIN, ...args], {
+  const child = spawn(process.execPath, [GWEN_BIN, ...args], {
     cwd,
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", COLUMNS: "1000" },
+    env: { ...process.env, NO_COLOR: "1", COLUMNS: "1000" },
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 20_000,
     killSignal: "SIGKILL", // The cli answers SIGTERM by itself.

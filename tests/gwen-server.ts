@@ -1,4 +1,4 @@
-/** `gwen dev`, `gwen preview` or `dev()` in its own process, from the sources of the cli. */
+/** `gwen dev` and `gwen preview`, compiled as they are published, or `dev()` from the sources, in its own process. */
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
@@ -6,8 +6,8 @@ import fs from "node:fs/promises";
 import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { GWEN_BIN } from "./run-gwen.js";
 
-const BIN = fileURLToPath(new URL("../bin.js", import.meta.url));
 const API = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 const TESTS = fileURLToPath(new URL(".", import.meta.url));
 
@@ -33,14 +33,14 @@ export async function serveGwen(
     throw new Error("this game shares the cache of Vite with others: use linkModules()");
   }
   const asked = args ?? ["--port", String(await freePort())];
-  return start(`gwen ${command}`, [BIN, command, ...asked], cwd, env);
+  return start(`gwen ${command}`, [GWEN_BIN, command, ...asked], cwd, env);
 }
 
 /** Runs `dev({ projectDir })` of the public API, from the folder of the tests. */
 export async function serveFromTests(projectDir: string): Promise<GwenServer> {
   const options = JSON.stringify({ projectDir, port: await freePort() });
   const code = `import { createJiti } from "jiti";
-const { dev } = await createJiti(${JSON.stringify(BIN)}).import(${JSON.stringify(API)});
+const { dev } = await createJiti(${JSON.stringify(API)}).import(${JSON.stringify(API)});
 await dev(${options});`;
   const args = ["--import", "jiti/register", "--input-type=module", "--eval", code];
   return start("dev()", args, TESTS);
@@ -54,7 +54,7 @@ async function start(
 ): Promise<GwenServer> {
   const child = spawn(process.execPath, args, {
     cwd,
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", BROWSER: "none", ...env },
+    env: { ...process.env, NO_COLOR: "1", BROWSER: "none", ...env },
   });
   const limit = setTimeout(() => child.kill(), START_LIMIT);
   const url = await new Promise<string>((resolve, reject) => {

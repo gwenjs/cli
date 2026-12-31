@@ -20,3 +20,5 @@ pnpm test
 ```
 
 The tests play the generated game in Chromium: install it once with `pnpm exec playwright install chromium`.
+
+The tests compile the CLI once, then start that `gwen`: a type error in `src` stops them all. In watch mode, `gwen` is compiled again before each new run. A change in `src` does not run again a test that only starts `gwen`: press `a` to run them all.

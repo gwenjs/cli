@@ -9,12 +9,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { text } from "node:stream/consumers";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ExitCode } from "../../src/utils/constants.js";
 import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
-
-const BIN = fileURLToPath(new URL("../../bin.js", import.meta.url));
+import { GWEN_BIN } from "../run-gwen.js";
 
 let cwd: string;
 let registry: string;
@@ -37,9 +35,9 @@ afterEach(async () => {
 
 /** Runs `gwen` to its end. Gives its exit code, its error on one line, and what it wrote. */
 async function gwen(args: string[], stdin: "ignore" | "pipe" = "ignore") {
-  const child = spawn(process.execPath, [BIN, ...args], {
+  const child = spawn(process.execPath, [GWEN_BIN, ...args], {
     cwd,
-    env: { ...process.env, GWEN_CLI_FORCE_JITI: "1", NO_COLOR: "1", COLUMNS: "1000" },
+    env: { ...process.env, NO_COLOR: "1", COLUMNS: "1000" },
     stdio: [stdin, "ignore", "pipe"],
     timeout: 20_000, // A command that waits for an answer is stopped.
   });

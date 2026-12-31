@@ -9,7 +9,6 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { packageJsonTemplate } from "../../src/commands/init/templates/package-json.js";
 import { readmeTemplate } from "../../src/commands/init/templates/readme.js";
-import { compileCli } from "../compiled-cli.js";
 import { runGwen } from "../run-gwen.js";
 
 const run = promisify(execFile);
@@ -55,19 +54,14 @@ it.each(["22.18.0", "22.100.0", "24.3.0", "25.0.0", "100.0.0"])(
   },
 );
 
-it("the cli that is published says it too", { timeout: 60_000 }, async () => {
-  const cli = await compileCli();
-  try {
-    const version = () => run(process.execPath, [path.join(cli, "bin.js"), "--version"]);
+it("the sources say it too, and the command still runs", { timeout: 60_000 }, async () => {
+  vi.stubEnv("GWEN_CLI_FORCE_JITI", "1");
+  useNode("22.17.0");
 
-    const { stdout, stderr } = await version();
-    expect(stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
-    expect(stderr).not.toContain("gwen needs");
-    useNode("22.17.0");
-    expect((await version()).stderr).toContain(`gwen needs Node.js ${RANGE}`);
-  } finally {
-    await fs.rm(cli, { recursive: true, force: true });
-  }
+  const { stdout, stderr } = await run(process.execPath, [path.join(ROOT, "bin.js"), "--version"]);
+
+  expect(stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
+  expect(stderr).toContain(`gwen needs Node.js ${RANGE}`);
 });
 
 it("package.json gives the range", async () => {
