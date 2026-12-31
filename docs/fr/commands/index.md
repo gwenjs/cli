@@ -49,6 +49,16 @@ Disponibles sur chaque commande :
 | `--verbose` | `-v`  | boolean | Afficher les logs détaillés                          |
 | `--debug`   |       | boolean | Afficher les informations de débogage (très verbeux) |
 
+## Codes de sortie
+
+Une commande se termine avec le code 0 seulement quand elle est arrivée à sa fin. Quand elle s'arrête avant, elle le dit et se termine avec le code 1. Si elle lit la configuration, cherchez dans `gwen.config.ts` et dans ses modules :
+
+- un `await` qui ne finit jamais
+- un appel à `process.exit()`
+- deux modules qui s'importent l'un l'autre
+
+Ctrl+C termine un serveur qui tourne (`gwen dev`, `gwen preview`) avec le code 0. Pendant que toute autre commande travaille, Ctrl+C la termine avec le code 130.
+
 ## Toutes les commandes
 
 | Commande                      | Description                                     |

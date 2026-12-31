@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import { join } from "pathe";
+import type { Plugin } from "vite";
 import { logger } from "../../utils/logger.js";
 import type { BuildContext } from "./context.js";
 
@@ -25,9 +26,24 @@ export async function runViteBuild(ctx: BuildContext): Promise<void> {
   });
 
   const { build: viteBuild } = await import("vite");
-  await viteBuild(viteConfig);
+  // Vite says it: the game can choose its own folder, and a folder can hold the page of a past build.
+  const pageFolders = new Set<string>();
+  const watchPage: Plugin = {
+    name: "gwen-cli:page",
+    writeBundle({ dir }, bundle) {
+      if (dir && Object.keys(bundle).some((file) => file.endsWith(".html"))) pageFolders.add(dir);
+    },
+  };
+  const result = await viteBuild({ ...viteConfig, plugins: [viteConfig.plugins, watchPage] });
+  // `build.watch` of the game: Vite writes later, on each change, until Ctrl+C.
+  if ("close" in result) return;
 
-  await moveBuiltHtml(ctx.outDir);
+  if (pageFolders.size === 0) {
+    throw new Error(
+      "Vite ended and wrote no page. Look for `build.write` and `build.rollupOptions.input` in the `vite` field of gwen.config.ts, and in its plugins.",
+    );
+  }
+  for (const folder of pageFolders) await moveBuiltHtml(folder);
   logger.success("Vite build complete");
 }
 

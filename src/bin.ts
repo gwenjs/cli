@@ -33,9 +33,10 @@
  */
 
 import process from "node:process";
-import { defineCommand, runMain } from "citty";
+import { defineCommand, runMain, showUsage } from "citty";
 import { logger } from "./utils/logger.js";
 import { VERSION } from "./utils/constants.js";
+import { endBySignal, reachEnd, watchEnd } from "./utils/end.js";
 
 // Import commands
 import devCommand from "./commands/dev.js";
@@ -55,9 +56,9 @@ import { doctorCommand } from "./commands/doctor.js";
  * Graceful shutdown handler
  * Stops any pending operations on SIGINT/SIGTERM
  */
-const cleanup = () => {
+const cleanup = (_signal: NodeJS.Signals, number: number) => {
   logger.info("Shutting down gracefully...");
-  process.exit(0);
+  endBySignal(128 + number);
 };
 
 process.on("SIGINT", cleanup);
@@ -96,7 +97,16 @@ const main = defineCommand({
  * - Error handling
  * - Process exit codes
  */
-runMain(main).catch((error) => {
-  logger.error("Fatal error:", error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+watchEnd(process.argv.slice(2));
+runMain(main, {
+  // `--help` ends the process itself, just after this.
+  showUsage: async (command, parent) => {
+    await showUsage(command, parent);
+    reachEnd();
+  },
+})
+  .then(reachEnd)
+  .catch((error) => {
+    logger.error("Fatal error:", error instanceof Error ? error.message : error);
+    process.exit(1);
+  });

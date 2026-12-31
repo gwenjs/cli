@@ -24,18 +24,7 @@ type RawArgs = {
 };
 
 async function promptBoolean(question: string): Promise<boolean> {
-  const rl = await import("node:readline");
-  return new Promise((resolve) => {
-    const iface = rl.default.createInterface({
-      input: process.stdin,
-      output: process.stdout,
-    });
-    process.stdout.write(`${question} (y/N): `);
-    iface.once("line", (answer) => {
-      iface.close();
-      resolve(answer.toLowerCase() === "y");
-    });
-  });
+  return (await promptString(`${question} (y/N)`)).toLowerCase() === "y";
 }
 
 /**
@@ -47,20 +36,8 @@ async function promptBoolean(question: string): Promise<boolean> {
 async function promptScope(name: string): Promise<string | undefined> {
   if (!process.stdin.isTTY) return undefined;
 
-  const rl = await import("node:readline");
-
   while (true) {
-    const raw = await new Promise<string>((resolve) => {
-      const iface = rl.default.createInterface({
-        input: process.stdin,
-        output: process.stdout,
-      });
-      process.stdout.write(`Scope [optional] → @<scope>/${name} (leave blank for none): `);
-      iface.once("line", (answer) => {
-        iface.close();
-        resolve(answer.trim());
-      });
-    });
+    const raw = await promptString(`Scope [optional] → @<scope>/${name} (leave blank for none)`);
 
     if (!raw) return undefined;
 
