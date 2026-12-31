@@ -73,7 +73,7 @@ export async function prepare(options: PrepareOptions = {}): Promise<PrepareResu
   // 3. Collect generated files
   const typesDir = path.join(gwenDir, "types");
   if (existsSync(typesDir)) {
-    for (const f of readdirSync(typesDir, { recursive: true }) as string[]) {
+    for (const f of readdirSync(typesDir, { recursive: true, encoding: "utf8" })) {
       result.files.push(path.join(typesDir, f));
     }
   }
