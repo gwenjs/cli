@@ -10,6 +10,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCommand } from "citty";
 import { Project } from "ts-morph";
 import { initCommand } from "../src/commands/init/index.js";
 import { entry, releaseRegistry, useRegistry } from "./registry-fixture.js";
@@ -36,7 +37,7 @@ export async function generateGame({ input }: { input: boolean }): Promise<Gener
   const cwd = process.cwd();
   try {
     process.chdir(parent);
-    await initCommand.run({ args: { name: "game", modules: "" }, cmd: initCommand, rawArgs: [] });
+    await runCommand(initCommand, { rawArgs: ["game", "--modules", ""] });
   } catch (error) {
     process.chdir(cwd);
     await releaseRegistry(registryDir);
