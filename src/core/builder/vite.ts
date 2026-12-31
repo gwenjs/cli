@@ -2,19 +2,15 @@
  * Vite build execution
  */
 
-import { existsSync } from "node:fs";
-import fs from "node:fs/promises";
-import { join } from "pathe";
 import type { Plugin } from "vite";
 import { logger } from "../../utils/logger.js";
 import type { BuildContext } from "./context.js";
+import { guardOutDir } from "./out-dir.js";
 
 /**
  * Run Vite build
  */
 export async function runViteBuild(ctx: BuildContext): Promise<void> {
-  if (ctx.dryRun) return;
-
   if (!ctx.configPath) throw new Error("Config path not set");
 
   logger.info("Running Vite build...");
@@ -22,38 +18,36 @@ export async function runViteBuild(ctx: BuildContext): Promise<void> {
   const { buildViteConfig } = await import("../../vite-config-builder.js");
   const viteConfig = await buildViteConfig(ctx.projectDir, ctx.configPath, {
     mode: "production",
-    outDir: ctx.outDir,
+    ...(ctx.isOutDirAsked ? { outDir: ctx.outDir } : {}),
   });
 
-  const { build: viteBuild } = await import("vite");
-  // Vite says it: the game can choose its own folder, and a folder can hold the page of a past build.
-  const pageFolders = new Set<string>();
+  const { build: viteBuild, resolveConfig } = await import("vite");
+  const guard = guardOutDir(ctx);
+  // To read the config is enough to refuse a folder.
+  if (ctx.dryRun) {
+    const plugins = [viteConfig.plugins, guard];
+    await resolveConfig({ ...viteConfig, plugins }, "build", "production", "production");
+    return;
+  }
+  // Vite says it: a folder can hold the page of a past build.
+  let isPageWritten = false;
   const watchPage: Plugin = {
     name: "gwen-cli:page",
-    writeBundle({ dir }, bundle) {
-      if (dir && Object.keys(bundle).some((file) => file.endsWith(".html"))) pageFolders.add(dir);
+    writeBundle(_options, bundle) {
+      isPageWritten ||= Object.keys(bundle).some((file) => file.endsWith(".html"));
     },
   };
-  const result = await viteBuild({ ...viteConfig, plugins: [viteConfig.plugins, watchPage] });
+  const result = await viteBuild({
+    ...viteConfig,
+    plugins: [viteConfig.plugins, guard, watchPage],
+  });
   // `build.watch` of the game: Vite writes later, on each change, until Ctrl+C.
   if ("close" in result) return;
 
-  if (pageFolders.size === 0) {
+  if (!isPageWritten) {
     throw new Error(
       "Vite ended and wrote no page. Look for `build.write` and `build.rollupOptions.input` in the `vite` field of gwen.config.ts, and in its plugins.",
     );
   }
-  for (const folder of pageFolders) await moveBuiltHtml(folder);
   logger.success("Vite build complete");
-}
-
-/**
- * Move built HTML from .gwen/ to root
- */
-async function moveBuiltHtml(outDir: string): Promise<void> {
-  const builtHtml = join(outDir, ".gwen", "index.html");
-  if (existsSync(builtHtml)) {
-    await fs.rename(builtHtml, join(outDir, "index.html"));
-    await fs.rm(join(outDir, ".gwen"), { recursive: true, force: true });
-  }
 }

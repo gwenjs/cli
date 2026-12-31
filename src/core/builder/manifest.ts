@@ -9,6 +9,9 @@ import { VERSION } from "../../utils/constants.js";
 import type { ResolvedGwenConfig } from "@gwenjs/app/resolve";
 import type { BuildContext } from "./context.js";
 
+/** The file that each build writes in its folder: it tells such a folder from the ones of the author. */
+export const MANIFEST = "gwen-manifest.json";
+
 interface Manifest {
   version: string;
   builtAt: string;
@@ -40,7 +43,7 @@ export async function generateManifest(ctx: BuildContext): Promise<void> {
     ],
   };
 
-  const manifestPath = join(ctx.outDir, "gwen-manifest.json");
+  const manifestPath = join(ctx.outDir, MANIFEST);
   await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf-8");
   logger.debug(`Manifest written → ${manifestPath}`);
 }

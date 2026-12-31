@@ -13,8 +13,8 @@ gwen build [options]
 | Option      | Alias | Type    | Défaut    | Description                              |
 | ----------- | ----- | ------- | --------- | ---------------------------------------- |
 | `--mode`    |       | string  | `release` | Mode de build : `release` ou `debug`     |
-| `--out-dir` | `-o`  | string  | `dist`    | Répertoire de sortie                     |
-| `--dry-run` |       | boolean | `false`   | Simuler le build sans écrire de fichiers |
+| `--out-dir` | `-o`  | string  | `dist`    | Répertoire de sortie. Il passe avant la configuration |
+| `--dry-run` |       | boolean | `false`   | Vérifier le build, sans écrire de page   |
 
 ## Options globales
 
@@ -33,9 +33,9 @@ gwen build
 gwen build --mode debug
 
 # Répertoire de sortie personnalisé
-gwen build --out-dir public
+gwen build --out-dir site
 
-# Simulation sans écriture de fichiers (utile en CI)
+# Simulation sans écriture de page (utile en CI)
 gwen build --dry-run --verbose
 ```
 
@@ -67,11 +67,25 @@ Un jeu n'a pas besoin d'`index.html` : GWEN fabrique sa page. Pour choisir un ti
 - Garder la hauteur (`height`) : sans elle, la page n'a pas de place pour dessiner le jeu.
 - GWEN n'écrit jamais dans ce fichier. Le supprimer pour revenir à la page de GWEN.
 
+## Le dossier de sortie
+
+`gwen build` écrit dans `dist`, ou dans le dossier de `vite.build.outDir`. `--out-dir` passe avant les deux. Un build n'efface jamais vos fichiers :
+
+| Dossier | Ce que fait le build |
+| --- | --- |
+| `dist` | Le vide, puis écrit |
+| Un autre dossier du jeu : absent, vide, ou venu d'un build passé | Le vide, puis écrit |
+| Un autre dossier du jeu, avec d'autres fichiers | Refuse |
+| Le jeu, un dossier qui le contient, `src`, `node_modules`, le dossier `public` | Refuse |
+| Un dossier hors du jeu | Écrit, et ne le vide jamais : d'anciens fichiers d'un build passé peuvent y rester |
+
+Un dossier vient d'un build passé quand il contient un `gwen-manifest.json`. Un lien compte comme le dossier où il mène. Chaque build écrit aussi ce fichier dans `dist`, quel que soit son dossier : le jeu le lit là.
+
 ## Notes
 
 - `Core variant: physics2d` nomme le cœur du moteur du jeu : `light`, `physics2d` ou `physics3d`. Il vient des modules du jeu, ou de `engine.variant` quand aucun module n'en nomme un.
 - `dist/assets/` contient le fichier WASM de ce cœur, et d'aucun autre.
 - Rupture : les plugins du manifeste (`virtual:gwen-manifest`) ont un `name` et un `type`, et n'ont plus `wasmPath` ni `jsPath`. Ces deux champs nommaient des fichiers sous `./wasm/` que le build n'écrit pas.
 - Les erreurs de build sont affichées sur stderr et le processus se termine avec le code 3.
-- Le code est 0 seulement quand le build est arrivé à sa fin et a écrit la page du jeu. Avec `--dry-run`, il n'écrit rien. Voir [les codes d'une commande](./#codes-de-sortie).
-- `--dry-run` est utile pour la validation en CI sans effets de bord.
+- Le code est 0 seulement quand le build est arrivé à sa fin et a écrit la page du jeu. Avec `--dry-run`, il écrit `gwen-manifest.json` et aucune page. Voir [les codes d'une commande](./#codes-de-sortie).
+- `--dry-run` est utile en CI : il vérifie la configuration et le dossier de sortie.

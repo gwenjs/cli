@@ -5,8 +5,7 @@
  * Pipeline:
  *  1. Load and validate config
  *  2. Prepare project artifacts
- *  3. Generate manifest JSON
- *  4. Run Vite build, which emits the WASM of the core variant
+ *  3. Run Vite build, which checks the output folder, writes the manifest JSON and emits the WASM of the core variant
  *
  * @example
  * ```typescript
@@ -23,7 +22,6 @@ import { loadGwenConfig } from "../config.js";
 import { prepare } from "../prepare/index.js";
 import { logger } from "../../utils/logger.js";
 import { createBuildContext, getDuration, type BuildContext } from "./context.js";
-import { generateManifest } from "./manifest.js";
 import { runViteBuild } from "./vite.js";
 import { loadFrameworkContext } from "../app-context.js";
 import { parseError } from "../types/guards.js";
@@ -36,7 +34,7 @@ export interface BuildOptions {
    */
   projectDir?: string;
   /**
-   * Output directory (default: <projectDir>/dist)
+   * Output directory. It wins over `vite.build.outDir` of the config (default: that one, or <projectDir>/dist)
    */
   outDir?: string;
   /**
@@ -71,6 +69,7 @@ export async function build(options: BuildOptions = {}): Promise<BuildResult> {
   const dryRun = options.dryRun ?? false;
 
   const ctx = createBuildContext(projectDir, outDir, mode, dryRun);
+  ctx.isOutDirAsked = options.outDir !== undefined;
 
   logger.info(`Building project: ${projectDir}`);
   logger.debug(`Output directory: ${outDir}`);
@@ -79,7 +78,6 @@ export async function build(options: BuildOptions = {}): Promise<BuildResult> {
   try {
     await loadConfig(ctx);
     await prepareBuildArtifacts(ctx);
-    await generateManifest(ctx);
     await runViteBuild(ctx);
   } catch (error: unknown) {
     ctx.errors.push(parseError(error));
