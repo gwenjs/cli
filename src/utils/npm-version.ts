@@ -11,6 +11,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isRecord } from "../core/types/guards.js";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -19,7 +20,11 @@ interface CacheEntry {
   version: string;
 }
 
-type CacheFile = Record<string, CacheEntry>;
+/** By package. Each entry is checked when it is read. */
+type CacheFile = Record<string, unknown>;
+
+const isCacheEntry = (value: unknown): value is CacheEntry =>
+  isRecord(value) && typeof value["fetchedAt"] === "number" && typeof value["version"] === "string";
 
 // ─── Env-driven helpers (overridable in tests) ────────────────────────────────
 
@@ -40,7 +45,8 @@ function getTtlMs(): number {
 async function readCache(): Promise<CacheFile> {
   try {
     const raw = await fs.readFile(getCachePath(), "utf8");
-    return JSON.parse(raw) as CacheFile;
+    const kept: unknown = JSON.parse(raw);
+    return isRecord(kept) ? kept : {};
   } catch {
     return {};
   }
@@ -62,8 +68,11 @@ async function fetchVersion(packageName: string): Promise<string> {
   const url = `https://registry.npmjs.org/${packageName}/latest`;
   const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
   if (!res.ok) throw new Error(`npm registry returned HTTP ${res.status}`);
-  const data = (await res.json()) as { version: string };
-  return data.version;
+  const answer: unknown = await res.json();
+  if (!isRecord(answer) || typeof answer["version"] !== "string") {
+    throw new Error("The answer of the npm registry has no version");
+  }
+  return answer["version"];
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -74,7 +83,7 @@ async function fetchVersion(packageName: string): Promise<string> {
  * Resolution order:
  * 1. Fresh disk cache (< TTL) — returned immediately.
  * 2. npm registry fetch — result written to cache.
- * 3. Returns `null` on any network or HTTP failure.
+ * 3. Returns `null` on any network or HTTP failure, or on an answer with no version.
  *
  * @param packageName - The full npm package name (e.g. `"@gwenjs/core"`).
  * @returns The semver version string, or `null` if unavailable.
@@ -83,7 +92,7 @@ export async function getLatestNpmVersion(packageName: string): Promise<string |
   const cache = await readCache();
   const entry = cache[packageName];
 
-  if (entry && isFresh(entry)) {
+  if (isCacheEntry(entry) && isFresh(entry)) {
     return entry.version;
   }
 

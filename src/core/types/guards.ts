@@ -2,6 +2,10 @@
  * Type guards and error utilities.
  */
 
+/** An object with keys: not `null`, not an array. */
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /**
  * Check if value is an Error instance.
  */

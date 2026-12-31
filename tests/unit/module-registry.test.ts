@@ -91,7 +91,7 @@ describe("getModules — cache miss (no cache file)", () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(modules).toHaveLength(1);
-    expect(modules[0]!.name).toBe("physics2d");
+    expect(modules[0]!.npm).toBe("@gwenjs/physics2d");
   });
 
   it("writes the fetched registry to the cache file", async () => {
@@ -135,7 +135,7 @@ describe("getModules — cache hit (fresh cache)", () => {
     const modules = await getModules();
 
     expect(modules.every((m) => !m.deprecated)).toBe(true);
-    expect(modules.some((m) => m.name === "legacy-module")).toBe(false);
+    expect(modules.some((m) => m.npm === "@gwenjs/legacy")).toBe(false);
   });
 });
 
@@ -176,7 +176,9 @@ describe("getModules — fetch failure", () => {
 
     const input = modules.find((m) => m.npm === "@gwenjs/input");
     expect(input?.provides ?? []).toContain("input");
-    expect(modules.find((m) => m.npm === "@gwenjs/physics2d")?.repo).toBe("gwenjs/gwen");
+    expect(modules.find((m) => m.npm === "@gwenjs/physics2d")).toMatchObject({
+      repo: "gwenjs/gwen",
+    });
   });
 
   it("returns fallback modules when fetch returns non-ok HTTP status", async () => {
