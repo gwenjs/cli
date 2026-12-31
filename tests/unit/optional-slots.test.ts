@@ -38,6 +38,21 @@ async function install(...names: string[]): Promise<void> {
   const manifest = JSON.stringify({ type: "module", dependencies });
   await fs.writeFile(path.join(game, "package.json"), manifest);
 }
+/** Makes `game` the repository of the kit, which nothing installs. Gives a game in it, with no `package.json`. */
+async function gameOfKit(): Promise<string> {
+  await install(KIT, "@me/pad", "@me/camera", "@me/sound");
+  const installed = path.join(game, "node_modules", KIT);
+  await fs.cp(installed, game, { recursive: true });
+  await fs.rm(installed, { recursive: true });
+  const inner = path.join(game, "playground");
+  await fs.mkdir(inner);
+  await fs.copyFile(path.join(game, "gwen.config.ts"), path.join(inner, "gwen.config.ts"));
+  return inner;
+}
+const ALL_ON = [
+  { name: "camera", state: "on" },
+  { name: "sound", state: "on" },
+];
 const read = async (kit: string, left: OptionalSlot[] = []) =>
   (await readSlots(kit, game, left)).slots;
 const states = (slots: readonly OptionalSlot[]) =>
@@ -186,6 +201,35 @@ describe("readSlots", () => {
     expect(states((await readSlots(KIT, inner, [])).slots)).toEqual({ camera: "on", sound: "on" });
   });
 
+  it("the game is in the repository of the kit: reads the kit there", async () => {
+    const inner = await gameOfKit();
+
+    for (const folder of [game, inner]) {
+      await expect(readSlots(KIT, folder, [])).resolves.toMatchObject({ slots: ALL_ON });
+    }
+  });
+
+  it("a game with its own package.json there: the kit has to be installed, as for an import", async () => {
+    const inner = await gameOfKit();
+    await fs.writeFile(path.join(inner, "package.json"), '{ "type": "module" }');
+    const link = path.join(inner, "node_modules", KIT);
+    const missing = path.join(link, "package.json");
+
+    await expect(readSlots(KIT, inner, [])).rejects.toThrow(`'${missing}'`);
+    await fs.mkdir(path.dirname(link), { recursive: true });
+    await fs.symlink(game, link);
+    await expect(readSlots(KIT, inner, [])).resolves.toMatchObject({ slots: ALL_ON });
+  });
+
+  it("the package.json of the game is not JSON: says which file", async () => {
+    await install(KIT, "@me/pad", "@me/camera", "@me/sound");
+    await fs.writeFile(path.join(game, "package.json"), "{ nope");
+
+    await expect(read(KIT)).rejects.toThrow(
+      `The nearest package.json of the game, or the one of ${KIT}, is not JSON: `,
+    );
+  });
+
   it("a package whose module entry is no module value has no slot", async () => {
     await install("@me/base");
     await fs.writeFile(path.join(game, "node_modules/@me/base/module.js"), "export default {};");
@@ -248,7 +292,8 @@ describe("readSlots", () => {
   });
 
   it("throws when the package is not there", async () => {
-    await expect(read("@me/nothing")).rejects.toThrow("@me/nothing");
+    const file = path.join(game, "node_modules/@me/nothing/package.json");
+    await expect(read("@me/nothing")).rejects.toThrow(`'${file}'`);
   });
 
   it("throws when the config does not load", async () => {
