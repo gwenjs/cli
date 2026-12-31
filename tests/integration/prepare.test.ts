@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import { join } from "pathe";
 import { prepare } from "../../src";
+import { logger } from "../../src/utils/logger.js";
+import { runGwen } from "../run-gwen.js";
 import { linkInstalledPackage, makeTmpDir, writeConfig } from "../utils.js";
 
 const MODULES_CONFIG = `
@@ -281,5 +283,71 @@ describe("prepare: the include of the project tsconfig", () => {
   it("writes it in the tsconfig it creates", async () => {
     await prepare({ projectDir: tmpDir });
     expect(parsed()["include"]).toContain(TYPES);
+  });
+});
+
+describe("prepare: a tsconfig.json that is not an object", () => {
+  const WARNING = "tsconfig.json is not an object — it is not changed";
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = makeTmpDir();
+    writeConfig(tmpDir, MODULES_CONFIG, "gwen.config.ts");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  /** What `prepare` warns of, and the file after it. */
+  async function prepareWith(tsconfig: string) {
+    const file = join(tmpDir, "tsconfig.json");
+    fs.writeFileSync(file, tsconfig);
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => {});
+    const { success } = await prepare({ projectDir: tmpDir });
+    return { success, warnings: warn.mock.calls.flat(), after: fs.readFileSync(file, "utf-8") };
+  }
+
+  it.each([
+    ["null", "null\n"],
+    ["a number", "3"],
+    ["a text", '"./base.json"\n'],
+    ["a yes or no", "true"],
+    ["an empty list", "[ ]\n"],
+    ["a list of objects", '[{ "include": ["src"] }]'],
+  ])("says it in one warning and leaves the file as it is: %s", async (_name, before) => {
+    expect(await prepareWith(before)).toEqual({
+      success: true,
+      warnings: [WARNING],
+      after: before,
+    });
+  });
+
+  it.each([
+    ["not JSON", "{ oops"],
+    ["an empty file", ""],
+  ])("warns of %s, and leaves the file as it is", async (_name, before) => {
+    expect(await prepareWith(before)).toEqual({
+      success: true,
+      warnings: ["tsconfig.json is not valid JSON — skipping patch"],
+      after: before,
+    });
+  });
+
+  it("changes an empty object, with no warning", async () => {
+    const { success, warnings, after } = await prepareWith("{}");
+
+    expect({ success, warnings }).toEqual({ success: true, warnings: [] });
+    expect(JSON.parse(after)).toEqual({ extends: "./.gwen/tsconfig.json" });
+  });
+
+  it("the command prints the warning, and ends with 0", { timeout: 60_000 }, async () => {
+    fs.writeFileSync(join(tmpDir, "tsconfig.json"), "[]");
+
+    const { code, out, error } = await runGwen(tmpDir, "prepare");
+
+    const lines = `${out}${error}`.split("\n").filter((line) => line.includes("tsconfig"));
+    expect(lines).toEqual([`[warn] ${WARNING}`]);
+    expect(code).toBe(0);
   });
 });
