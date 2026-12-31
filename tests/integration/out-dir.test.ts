@@ -1,5 +1,6 @@
 /** The folder of a build: no file that a build did not write is ever deleted. */
 
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -135,6 +136,13 @@ describe("a build refuses", () => {
     expect(await list("other")).toEqual([]);
   });
 
+  it("the game itself, and names a command that works", async () => {
+    const { errors } = await build({ projectDir: game, outDir: game });
+
+    expect(errors.join()).toContain("Run `gwen build --out-dir dist`");
+    expect(await lost()).toEqual([]);
+  });
+
   it("does not tell to run a command that fails too", async () => {
     await fs.rm(path.join(game, "dist"), { recursive: true });
     await fs.symlink(path.join(game, "src"), path.join(game, "dist"));
@@ -267,6 +275,40 @@ describe("a build writes", () => {
     expect(await list("src")).toEqual(["player.ts"]);
   });
 
+  it("in the folder of the command, which wins over the config", async () => {
+    await writeConfig('{ outDir: "other" }');
+
+    const { errors } = await build({ projectDir: game, outDir: path.join(game, "web") });
+
+    expect(errors).toEqual([]);
+    expect(await list("web")).toContain("index.html");
+    expect(await list("other")).toEqual([]);
+  });
+
+  it("in ../GAME, but not when the disk says that it is the game", async () => {
+    const GAME = path.join(work, "games/GAME");
+    // On macOS, `GAME` is `game`. Elsewhere, it is another folder, out of the game.
+    const isGame = existsSync(GAME);
+
+    const { errors } = await build({ projectDir: game, outDir: GAME });
+
+    expect(errors).toEqual(isGame ? [expect.stringContaining("it is the game")] : []);
+    expect(existsSync(path.join(GAME, "index.html"))).toBe(!isGame);
+    expect(await list(".")).not.toContain("assets");
+    expect(await lost()).toEqual([]);
+  });
+
+  it("the page that the game asks for", async () => {
+    await write("games/game/game.html", "<!doctype html><title>Mine</title>\n");
+    await writeConfig('{ outDir: "other", rollupOptions: { input: "game.html" } }');
+
+    const { errors } = await build({ projectDir: game });
+
+    expect(errors).toEqual([]);
+    const page = await fs.readFile(path.join(game, "other/game.html"), "utf8");
+    expect(page).toContain("<title>Mine</title>");
+  });
+
   it("over the old files of dist when the config keeps them", async () => {
     await writeConfig("{ emptyOutDir: false }");
 
@@ -322,62 +364,49 @@ describe("a build that fails", () => {
     expect(errors.join()).toContain(error);
     expect(await list("empty")).toEqual([]);
   });
+
+  it("is an error when Vite writes no page, even over a past build", async () => {
+    await write("games/game/past/index.html", "<p>the past build</p>\n");
+    await writeConfig("{ write: false }");
+
+    const { errors } = await build({ projectDir: game, outDir: path.join(game, "past") });
+
+    expect(errors.join()).toContain("Vite ended and wrote no page");
+  });
 });
 
-describe("gwen build", () => {
-  it("--out-dir . is an error, and names a command that works", async () => {
-    const { code, error } = await runGwen(game, "build", "--out-dir", ".");
-
-    expect(code).toBe(3);
-    expect(error).toContain("Run `gwen build --out-dir dist`");
-    expect(await lost()).toEqual([]);
-  });
-
-  // On macOS, `GAME` is `game`. Elsewhere, it is another folder, out of the game.
-  it("--out-dir ../GAME does not write in the game", async () => {
-    await runGwen(game, "build", "--out-dir", "../GAME");
-
-    expect(await list(".")).not.toContain("assets");
-    expect(await lost()).toEqual([]);
-  });
-
-  it("--out-dir wins over the config", async () => {
-    await writeConfig('{ outDir: "other" }');
-
-    const { code } = await runGwen(game, "build", "--out-dir", "web");
-
-    expect(code).toBe(0);
-    expect(await list("web")).toContain("index.html");
-    expect(await list("other")).toEqual([]);
-  });
-
+describe("gwen build --dry-run", () => {
+  // The only test here that starts the command: its options, its code and its message.
   // `gwen-manifest.json` says that a folder comes from a build: the next one empties it.
-  it("--dry-run refuses the same folder, and does not mark it", async () => {
+  it("refuses the same folder, and does not mark it", async () => {
     const { code, error } = await runGwen(game, "build", "--dry-run", "--out-dir", "notes");
 
     expect(code).toBe(3);
     expect(error).toContain("it has files, and no build wrote them");
     expect(await list("notes")).toEqual(["ideas.txt"]);
+    // A build that is not dry prepares the game first.
+    expect(await list(".")).not.toContain(".gwen");
   });
 
   it.each([
-    { vite: '{ build: { outDir: "." } }', args: [], why: "it is the game" },
-    { vite: '{ publicDir: "past" }', args: ["--out-dir", "past"], why: "it has the files of past" },
+    { vite: '{ build: { outDir: "." } }', folder: undefined, why: "it is the game" },
+    { vite: '{ publicDir: "past" }', folder: "past", why: "it has the files of past" },
     {
       vite: '{ build: { rollupOptions: { output: { dir: "GAME/notes" } } } }',
-      args: [],
+      folder: undefined,
       why: "no build",
     },
-  ])("--dry-run reads the config, $vite", async ({ vite, args, why }) => {
+  ])("reads the config, $vite", async ({ vite, folder, why }) => {
     await writeVite(vite.replace("GAME", game));
 
-    const { code, error } = await runGwen(game, "build", "--dry-run", ...args);
+    const outDir = folder && path.join(game, folder);
+    const { errors } = await build({ projectDir: game, outDir, dryRun: true });
 
-    expect(code).toBe(3);
-    expect(error).toContain(why);
+    expect(errors.join()).toContain(why);
+    expect(await lost()).toEqual([]);
   });
 
-  it("--dry-run reads the config as the build does, for production", async () => {
+  it("reads the config as the build does, for production", async () => {
     vi.stubEnv("NODE_ENV", undefined);
     const outDir = 'process.env.NODE_ENV === "production" ? "notes" : "web"';
     await writeVite(
