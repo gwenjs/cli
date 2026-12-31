@@ -59,6 +59,8 @@ A command ends with the code 0 only when it reached its end. When it stops befor
 
 Ctrl+C ends a server that runs (`gwen dev`, `gwen preview`) with the code 0. While any other command works, Ctrl+C ends it with the code 130.
 
+Ctrl+C or Ctrl+D at a question ends the command with the code 130 too, and nothing after the question is done. `gwen init` then writes no file. `gwen add` installs nothing more, does not change the config, and says what is installed. Escape does the same, but not in `gwen scaffold`.
+
 ## All Commands
 
 | Command                       | Description                                    |

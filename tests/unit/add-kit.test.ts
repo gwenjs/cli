@@ -217,7 +217,9 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(await add(true)).toBe("exit 1");
 
     expect(said).toContain("Installing @me/deep, @me/kit@1.0.0 …");
-    expect(said).toContain("Failed to install @me/kit@1.0.0: no network\nThe config is unchanged.");
+    expect(said).toContain(
+      "Failed to install @me/kit@1.0.0: no network\nInstalled: @me/deep. The config is unchanged.",
+    );
   });
 
   it.each([
@@ -327,6 +329,7 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(await add()).toBe("exit 1");
 
     expect(vi.mocked(runInstall).mock.calls).toEqual([[["@me/pad@^1.0.0"], { dev: false }]]);
+    expect(said).toContain("Installed: @me/kit. The config is unchanged. These packages still do");
     expect(said).toContain("@me/pad is not installed, @me/kit asks for ^1.0.0");
     expect(await config()).toBe(CONFIG);
   });
@@ -338,7 +341,24 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(await add()).toBe("exit 1");
 
     expect(runInstall).toHaveBeenCalledTimes(1);
-    expect(said).toContain("These packages still do not go together");
+    expect(said).toContain("Installed: @me/kit. The config is unchanged. These packages still do");
+  });
+
+  it("stops when the module is not on the disk, and names the provider that is", async () => {
+    await releaseRegistry(registry);
+    registry = await useRegistry({
+      modules: [
+        entry("kit", { npm: "@me/kit", requires: { services: ["a:svc"] } }),
+        entry("deep", { npm: "@me/deep", provides: ["a:svc"] }),
+      ],
+    });
+    vi.mocked(runInstall).mockImplementation(() => fakeInstall(["@me/deep"]));
+
+    expect(await add(true)).toBe("exit 1");
+
+    expect(said).toContain(
+      'node_modules has no "@me/kit" for the game after the install. Installed: @me/deep. The config',
+    );
   });
 
   it("stops when the module is not on the disk after its install", async () => {

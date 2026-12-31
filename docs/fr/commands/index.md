@@ -59,6 +59,8 @@ Une commande se termine avec le code 0 seulement quand elle est arrivée à sa f
 
 Ctrl+C termine un serveur qui tourne (`gwen dev`, `gwen preview`) avec le code 0. Pendant que toute autre commande travaille, Ctrl+C la termine avec le code 130.
 
+Ctrl+C ou Ctrl+D à une question termine aussi la commande avec le code 130, et rien de ce qui suit la question n'est fait. `gwen init` n'écrit alors aucun fichier. `gwen add` n'installe rien de plus, ne change pas la config, et dit ce qui est installé. Échap fait la même chose, sauf dans `gwen scaffold`.
+
 ## Toutes les commandes
 
 | Commande                      | Description                                     |

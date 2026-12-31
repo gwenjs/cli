@@ -10,11 +10,13 @@ export interface AddRequest {
   readonly yes: boolean;
   /** The slots of `--without`. Undefined when it is not there. */
   readonly without: readonly string[] | undefined;
+  /** What to say at each end: the modules that are there, and each package that the command installed. */
+  readonly installed: Set<string>;
 }
 
 export const UNCHANGED = "The config is unchanged.";
-export const installedState = (names: readonly string[], config = UNCHANGED) =>
-  `Installed: ${[...new Set(names)].join(", ")}. ${config}`;
+export const installedState = ({ installed }: AddRequest, config = UNCHANGED) =>
+  `${installed.size > 0 ? `Installed: ${[...installed].join(", ")}` : "The command installed nothing"}. ${config}`;
 
 /** The command to type again, with `answer`, `--yes` or `--without camera`. */
 export const again = ({ module, dev }: AddRequest, answer: string) =>

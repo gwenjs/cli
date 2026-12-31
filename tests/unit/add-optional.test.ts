@@ -78,9 +78,10 @@ describe("gwen add of a kit with optional slots, at a terminal", () => {
   });
 
   it("the question is left with Ctrl+C: installs nothing more, and the config stays", async () => {
-    const prompt = answer().mockRejectedValueOnce(new Error("Prompt cancelled."));
+    const cancelled = Object.assign(new Error(), { name: "ConsolaPromptCancelledError" });
+    const prompt = answer().mockRejectedValueOnce(cancelled);
 
-    expect(await add()).toBe("exit 1");
+    expect(await add()).toBe("exit 130");
 
     expect(prompt.mock.lastCall?.[1]).toMatchObject({ cancel: "reject" });
     expect(installs()).toEqual([[KIT], ["@me/pad@^1.0.0"]]);

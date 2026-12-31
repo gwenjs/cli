@@ -1,10 +1,10 @@
 /** The optional slots of a kit in `gwen add`: the question, and what it says. */
 
 import type { PackageIssue } from "@gwenjs/app/resolve";
-import { consola } from "consola";
 import { neededBy } from "../core/needed-packages.js";
 import { isWithin, readSlots, type KitSlots, type OptionalSlot } from "../core/optional-slots.js";
 import { parseError } from "../core/types/guards.js";
+import { ask } from "../utils/prompt.js";
 import { again, installedState, stop, type AddRequest } from "./add-request.js";
 
 const STATES = { on: ", installed", off: ", off", missing: "" } as const;
@@ -42,15 +42,15 @@ async function chooseSlots(
         `some out, name them: ${again(request, `--without ${names.join(",")}`)}.`,
     );
   }
-  const answer: unknown = await consola
-    .prompt(`Which optional packages of ${module}?`, {
-      type: "multiselect",
-      required: false,
-      options: slots.map((slot) => ({ value: slot.name, label: `${slot.name} (${slot.package})` })),
-      initial: names,
-      cancel: "reject", // Else Ctrl+C gives `initial`, which is all of them.
-    })
-    .catch(() => undefined);
+  const options = slots.map(({ name, package: from }) => ({
+    value: name,
+    label: `${name} (${from})`,
+  }));
+  const answer = await ask(
+    `Which optional packages of ${module}?`,
+    { type: "multiselect", required: false, options, initial: names },
+    `[GWEN:add] ${state}`,
+  );
   if (!Array.isArray(answer)) stop(state);
   return slots.filter(({ name }) => answer.includes(name));
 }
@@ -112,7 +112,7 @@ async function slotsOf(
  * @param modules - What is installed.
  * @param install - Installs these packages, and gives all that is installed.
  * @returns `left`: the slots that the author leaves out and that the config does not turn off yet.
- * `slots`: all of them. `installed`: `modules` and what this installed.
+ * `slots`: all of them.
  */
 export async function addSlots(
   modules: readonly string[],
@@ -131,7 +131,7 @@ export async function addSlots(
   let left: readonly OptionalSlot[] = [];
   let installed = modules;
   for (;;) {
-    const state = installedState(installed);
+    const state = installedState(request);
     const isAnswered = taken.size + refused.size > 0;
     const without = isAnswered ? left.map((slot) => slot.name) : undefined;
     const answered = { ...request, without: request.without ?? without };
@@ -182,7 +182,7 @@ export async function addSlots(
 
     const absent = chosen.filter((slot) => slot.issue);
     if (absent.length === 0) {
-      return { left: out.filter((slot) => !isInConfig || slot.state !== "off"), slots, installed };
+      return { left: out.filter((slot) => !isInConfig || slot.state !== "off"), slots };
     }
     // First the kits that can show a name of `--without`: it can be a slot that has another name now.
     const unseen = request.without?.filter((name) => !seen.has(name)) ?? [];
