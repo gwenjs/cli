@@ -217,7 +217,9 @@ describe("gwen add of a kit, at a terminal", () => {
     expect(await add(true)).toBe("exit 1");
 
     expect(said).toContain("Installing @me/deep, @me/kit@1.0.0 …");
-    expect(said).toContain("Failed to install @me/kit@1.0.0: no network\nThe config is unchanged.");
+    expect(said).toContain(
+      "Failed to install @me/kit@1.0.0: no network\nInstalled: @me/deep. The config is unchanged.",
+    );
   });
 
   it.each([

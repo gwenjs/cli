@@ -12,8 +12,39 @@ import { entry, releaseRegistry, useRegistry } from "../registry-fixture.js";
 import { CTRL_C, CTRL_D, ESCAPE, runInTerminal, type Typed } from "../terminal.js";
 
 const BIN = fileURLToPath(new URL("../../bin.js", import.meta.url));
-/** It says that it ran, then does what the test wrote in `npm-does`: nothing without it. */
-const NPM = '#!/bin/sh\necho "$@" >> npm-ran\n[ ! -f npm-does ] || . ./npm-does\n';
+/**
+ * It says that it ran. With a folder `next`, it installs the packages from there, and lists them. As the
+ * real one, it refuses `@fixture/pad` 1.0.0 beside `@me/other` 2.0.0.
+ */
+const NPM = `#!/usr/bin/env node
+const fs = require("node:fs");
+const [command, ...args] = process.argv.slice(2);
+fs.appendFileSync("npm-ran", [command, ...args].join(" ") + "\\n");
+const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
+const split = (spec) => [spec.replace(/(?<!^)@.*$/, ""), /(?<!^)@(.*)$/.exec(spec)?.[1]];
+if (command === "view") {
+  const [name, range = "^1.0.0"] = split(args[0]);
+  const version = range.startsWith("^") ? "1.0.0" : range;
+  console.log(JSON.stringify(args[1] === "version" && args[2] !== "peerDependencies"
+    ? version : { version, ...read("next/" + name + "/package.json") }));
+} else if (command !== "install") console.log("{}");
+else if (fs.existsSync("next")) {
+  const manifest = read("package.json");
+  const given = args.filter((arg) => !arg.startsWith("-")).map(split);
+  const absent = Object.entries(manifest.dependencies ?? {}).filter(([name]) => !fs.existsSync("node_modules/" + name));
+  const specs = given.length > 0 ? given : absent;
+  const names = specs.map(([name]) => name);
+  const other = "node_modules/@me/other/package.json";
+  const isOld = fs.existsSync(other) && read(other).version === "2.0.0";
+  if (isOld && names.includes("@fixture/pad") && !names.includes("@me/other")) process.exit(1);
+  const field = args.includes("--save-dev") ? "devDependencies" : "dependencies";
+  for (const [name, range = "^1.0.0"] of specs) {
+    fs.cpSync("next/" + name, "node_modules/" + name, { recursive: true });
+    manifest[field] = { ...manifest[field], [name]: range };
+  }
+  fs.writeFileSync("package.json", JSON.stringify(manifest));
+}
+`;
 /** The code of a config can leave a timer, which keeps the command alive. */
 const CONFIG = "setInterval(() => {}, 1000);\nexport default { modules: [] };\n";
 const KEYS = [
@@ -124,7 +155,13 @@ const HERO = module("@fixture/hero", "1.0.0");
 const UNCHANGED = "The config is unchanged.";
 const STATE = `Installed: @me/kit. ${UNCHANGED}`;
 const QUESTIONS = [
-  { what: "the provider", kit: HERO, others: [], at: "Install it?", state: UNCHANGED },
+  {
+    what: "the provider",
+    kit: HERO,
+    others: [],
+    at: "Install it?",
+    state: `Installed: ${HERO.name}. ${UNCHANGED}`,
+  },
   { what: "a version to change", kit: WITH_PAD, others: [PAD_2], at: "Change it?", state: STATE },
   {
     what: "the optional packages",
@@ -155,50 +192,135 @@ describe.concurrent.each(QUESTIONS)(
   },
 );
 
-/** `npm` changes the plugin of the game to 1.0.0, then refuses the provider for `@me/other` 2.0.0. */
-const NPM_DOES = `case "$*" in
-  "install @fixture/hero@"*) cp -R next/. node_modules/@fixture/hero; cp next.json package.json ;;
-  install*) exit 1 ;;
-  "view @fixture/pad "*) echo '{"version":"1.0.0","peerDependencies":{"@me/other":"^1.0.0"}}' ;;
-  "view @me/other@^1.0.0 "*) echo '"1.0.0"' ;;
-  "view @me/other@"*) echo '"2.0.0"' ;;
-  *) echo '{}' ;;
-esac
-`;
-const KIT = module("@me/kit", "1.0.0", { [HERO.name]: "^1.0.0" }, HERO.name);
+const OTHER = module("@me/other", "1.0.0");
+const OTHER_2 = module("@me/other", "2.0.0");
+const PROVIDER = module("@fixture/pad", "1.0.0", { [OTHER.name]: "^1.0.0" });
+const WITH_HERO = module("@me/kit", "1.0.0", { [HERO.name]: "^1.0.0" }, HERO.name);
+/** `kit` with an optional slot for `@me/pad`, that asks for `peers` too. */
+const withSlot = ({ name }: { name: string }, peers = {}) => ({
+  ...WITH_SLOT,
+  name,
+  manifest: {
+    ...WITH_SLOT.manifest,
+    ...OPTIONAL,
+    peerDependencies: { ...WITH_SLOT.manifest.peerDependencies, ...peers },
+  },
+});
+const HERO_WITH_SLOT = withSlot(HERO);
+const ASKING = withSlot(WITH_HERO, { [OTHER.name]: "^1.0.0" });
+const config = (...names: string[]) =>
+  `${names.map((name, index) => `import m${index} from "${name}/module";\n`).join("")}
+export default { modules: [${names.map((_, index) => `m${index}()`).join(", ")}] };\n`;
+
+const INSTALL = { at: "Install it?", keys: "y" };
 const CHANGE = { at: "Change it?", keys: "y" };
+const SLOTS = "Which optional packages";
+/** `there`: what the game has. `next`: what npm can install. `said`: what is there at the end. */
 const LATER = [
-  { what: "the provider", before: [CHANGE], at: "Install it?" },
   {
-    what: "a version that the provider changes",
-    before: [CHANGE, { at: "Install it?", keys: "y" }],
-    at: "Change it?",
+    what: "the provider, after the module",
+    there: [{ ...HERO, version: "2.0.0" }, WITH_HERO],
+    next: [HERO],
+    listed: config(HERO.name, WITH_HERO.name),
+    add: HERO.name,
+    before: [CHANGE],
+    at: INSTALL.at,
+    said: [HERO.name],
+  },
+  {
+    what: "a version, after the module",
+    there: [{ ...HERO, version: "2.0.0" }, WITH_HERO, OTHER_2],
+    next: [HERO, PROVIDER],
+    listed: config(HERO.name, WITH_HERO.name),
+    add: HERO.name,
+    before: [CHANGE, INSTALL],
+    at: CHANGE.at,
+    said: [HERO.name],
+  },
+  {
+    what: "the slots, after a needed package",
+    there: [ASKING],
+    next: [OTHER],
+    listed: config(ASKING.name),
+    add: ASKING.name,
+    before: [],
+    at: SLOTS,
+    said: [ASKING.name, OTHER.name],
+  },
+  {
+    what: "the slots, after a needed peer",
+    there: [ASKING],
+    next: [OTHER],
+    listed: config(ASKING.name),
+    add: ASKING.name,
+    before: [],
+    at: SLOTS,
+    said: [ASKING.name, OTHER.name],
+    more: {
+      peerDependencies: { [OTHER.name]: "^1.0.0" },
+      peerDependenciesMeta: { [OTHER.name]: { optional: true } },
+    },
+  },
+  {
+    what: "the slots, after a plain install",
+    there: [ASKING],
+    next: [OTHER],
+    listed: config(ASKING.name),
+    add: ASKING.name,
+    before: [],
+    at: SLOTS,
+    said: [ASKING.name, OTHER.name],
+    more: { dependencies: { [ASKING.name]: ASKING.version, [OTHER.name]: "^1.0.0" } },
+  },
+  {
+    what: "the slots, after a version",
+    there: [HERO_WITH_SLOT, OTHER_2],
+    next: [PROVIDER, OTHER],
+    listed: CONFIG,
+    add: HERO.name,
+    before: [INSTALL, CHANGE],
+    at: SLOTS,
+    said: [HERO.name, PROVIDER.name, OTHER.name],
+  },
+  {
+    what: "a version, after one run of npm",
+    there: [OTHER_2],
+    next: [HERO, PROVIDER],
+    listed: CONFIG,
+    add: HERO.name,
+    before: [INSTALL],
+    at: CHANGE.at,
+    said: [HERO.name],
+    more: {
+      peerDependencies: { [PROVIDER.name]: "^1.0.0" },
+      peerDependenciesMeta: { [PROVIDER.name]: { optional: true } },
+    },
   },
 ];
 
 describe.concurrent.each(LATER)(
-  "gwen add at the question of $what, after an install",
+  "gwen add at the question of $what",
   { timeout: 20_000 },
-  ({ before, at }) => {
+  ({ there, next, listed, add, before, at, said, more }) => {
     it.for(KEYS)("$key ends with 130 and says what is installed", async ({ keys }, { expect }) => {
-      const game = await start({ ...HERO, version: "2.0.0" }, KIT, module("@me/other", "2.0.0"));
-      const manifest = await fs.readFile(path.join(game, "package.json"), "utf8");
-      const config = `import hero from "@fixture/hero/module";
-import kit from "@me/kit/module";
-export default { modules: [hero(), kit()] };\n`;
-      await fs.writeFile(path.join(game, "gwen.config.ts"), config);
-      await writePackage(path.join(game, "next"), HERO);
-      const next = manifest.replace('hero":"2.0.0"', 'hero":"^1.0.0"');
-      await fs.writeFile(path.join(game, "next.json"), next);
-      await fs.writeFile(path.join(game, "npm-does"), NPM_DOES);
+      const game = await start(...there);
+      const file = path.join(game, "package.json");
+      const manifest: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+      await fs.writeFile(file, JSON.stringify(Object.assign({}, manifest, more)));
+      await fs.writeFile(path.join(game, "gwen.config.ts"), listed);
+      for (const each of next) await writePackage(path.join(game, "next", each.name), each);
 
-      const end = await gwen(game, ["add", HERO.name], ...before, { at, keys });
+      const end = await gwen(game, ["add", add], ...before, { at, keys });
 
       expect(end).toMatchObject(CLOSED);
       const last = end.said.slice(end.said.lastIndexOf(at));
-      expect(last).toContain(`Installed: ${HERO.name}. ${UNCHANGED}`);
-      expect(end.said).not.toContain("Nothing is installed");
-      expect(await fs.readFile(path.join(game, "gwen.config.ts"), "utf8")).toBe(config);
+      expect(last).toContain(`Installed: ${said.join(", ")}. ${UNCHANGED}`);
+      expect(await fs.readFile(path.join(game, "gwen.config.ts"), "utf8")).toBe(listed);
+      // What it says is true.
+      for (const name of said) {
+        const copy = path.join(game, "node_modules", name, "package.json");
+        expect(JSON.parse(await fs.readFile(copy, "utf8"))).toMatchObject({ name });
+      }
     });
   },
 );
