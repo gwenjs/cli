@@ -48,7 +48,7 @@ gwen prepare --verbose
 - Chaque module est chargé depuis l'export `./module` de son paquet, cherché dans le répertoire du projet.
 - `.gwen/index.html` est la page d'un jeu qui n'a pas d'`index.html` à sa racine. La commande la réécrit à chaque fois : ne pas la modifier. Pour changer le titre ou l'icône, [écrire sa propre page](./build#votre-propre-page).
 - Cette page remplit la fenêtre : `html` et `body` ont une hauteur de `100%` et aucune marge. Tout CSS importé par le jeu l'emporte sur ce style.
-- Le `tsconfig.json` du projet est patché pour étendre `.gwen/tsconfig.json`. Une liste `include` du projet reçoit `.gwen/types/**/*.d.ts`, pour que les globaux d'auto-import passent le typecheck.
+- Le `tsconfig.json` du projet est patché pour étendre `.gwen/tsconfig.json`. Une liste `include` du projet reçoit `.gwen/types/**/*.d.ts`, pour que les globaux d'auto-import passent le typecheck. Quand le fichier n'est pas du JSON valide, ou pas un objet, la commande donne un avertissement et ne le change pas.
 
 ::: warning Option dépréciée
 `--strict` est déprécié. Le comportement strict est activé par défaut depuis la version 0.1.0. L'option est acceptée mais ignorée.
