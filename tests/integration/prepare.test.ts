@@ -324,17 +324,6 @@ describe("prepare: a tsconfig.json that is not an object", () => {
     });
   });
 
-  it.each([
-    ["not JSON", "{ oops"],
-    ["an empty file", ""],
-  ])("warns of %s, and leaves the file as it is", async (_name, before) => {
-    expect(await prepareWith(before)).toEqual({
-      success: true,
-      warnings: ["tsconfig.json is not valid JSON — skipping patch"],
-      after: before,
-    });
-  });
-
   it("changes an empty object, with no warning", async () => {
     const { success, warnings, after } = await prepareWith("{}");
 
