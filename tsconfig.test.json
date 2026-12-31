@@ -17,13 +17,6 @@
     }
   },
   "include": ["src/**/*", "tests/**/*"],
-  // The files that still have an error of type. Take a file out once it has none: add none.
-  "exclude": [
-    "node_modules",
-    "dist",
-    "tests/.generated",
-    "tests/unit/commands.test.ts",
-    "tests/unit/init.test.ts",
-    "tests/unit/scaffold-package.test.ts"
-  ]
+  // Never a test here: it would have errors of type that nobody sees.
+  "exclude": ["node_modules", "dist", "tests/.generated"]
 }

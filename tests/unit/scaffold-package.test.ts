@@ -366,7 +366,13 @@ describe("moduleTemplate", () => {
     let outcome: unknown;
     try {
       await generateFiles(
-        { name: "audio", gwenVersion: "^1.0.0-alpha.0", withCi: false, withDocs: false },
+        {
+          name: "audio",
+          gwenVersion: "^1.0.0-alpha.0",
+          type: "standard",
+          withCi: false,
+          withDocs: false,
+        },
         root,
       );
       const jiti = createJiti(import.meta.url, { fsCache: false, moduleCache: false });
@@ -521,7 +527,13 @@ describe("generateFiles integration", () => {
 
   it("generates base files only when withCi=false and withDocs=false", async () => {
     await generateFiles(
-      { name: "test-plugin", gwenVersion: "^0.1.0", withCi: false, withDocs: false },
+      {
+        name: "test-plugin",
+        gwenVersion: "^0.1.0",
+        type: "standard",
+        withCi: false,
+        withDocs: false,
+      },
       tmpDir,
     );
 
@@ -536,7 +548,13 @@ describe("generateFiles integration", () => {
 
   it("generates CI files when withCi=true", async () => {
     await generateFiles(
-      { name: "test-plugin", gwenVersion: "^0.1.0", withCi: true, withDocs: false },
+      {
+        name: "test-plugin",
+        gwenVersion: "^0.1.0",
+        type: "standard",
+        withCi: true,
+        withDocs: false,
+      },
       tmpDir,
     );
 
@@ -549,7 +567,13 @@ describe("generateFiles integration", () => {
 
   it("generates docs files when withDocs=true", async () => {
     await generateFiles(
-      { name: "test-plugin", gwenVersion: "^0.1.0", withCi: false, withDocs: true },
+      {
+        name: "test-plugin",
+        gwenVersion: "^0.1.0",
+        type: "standard",
+        withCi: false,
+        withDocs: true,
+      },
       tmpDir,
     );
 
@@ -564,7 +588,13 @@ describe("generateFiles integration", () => {
 
   it("package.json includes docs scripts when withDocs=true", async () => {
     await generateFiles(
-      { name: "test-plugin", gwenVersion: "^0.1.0", withCi: false, withDocs: true },
+      {
+        name: "test-plugin",
+        gwenVersion: "^0.1.0",
+        type: "standard",
+        withCi: false,
+        withDocs: true,
+      },
       tmpDir,
     );
     const outputDir = path.join(tmpDir, "test-plugin");
@@ -577,7 +607,13 @@ describe("generateFiles integration", () => {
 
   it("writes JSON artifacts with trailing newlines", async () => {
     await generateFiles(
-      { name: "test-plugin", gwenVersion: "^0.1.0", withCi: false, withDocs: false },
+      {
+        name: "test-plugin",
+        gwenVersion: "^0.1.0",
+        type: "standard",
+        withCi: false,
+        withDocs: false,
+      },
       tmpDir,
     );
 
@@ -593,7 +629,13 @@ describe("generateFiles integration", () => {
 
   it("writes docs and workflow artifacts with trailing newlines", async () => {
     await generateFiles(
-      { name: "test-plugin", gwenVersion: "^0.1.0", withCi: true, withDocs: true },
+      {
+        name: "test-plugin",
+        gwenVersion: "^0.1.0",
+        type: "standard",
+        withCi: true,
+        withDocs: true,
+      },
       tmpDir,
     );
 
@@ -641,12 +683,22 @@ describe("resolveOptions", () => {
   });
 
   it("defaults gwenVersion to the framework range when not provided", async () => {
-    const opts = await resolveOptions({ name: "audio", renderer: false, "with-ci": false, "with-docs": false });
+    const opts = await resolveOptions({
+      name: "audio",
+      renderer: false,
+      "with-ci": false,
+      "with-docs": false,
+    });
     expect(opts.gwenVersion).toBe("^1.0.0-alpha.0");
   });
 
   it("defaults withCi and withDocs to false when flags are false", async () => {
-    const opts = await resolveOptions({ name: "audio", renderer: false, "with-ci": false, "with-docs": false });
+    const opts = await resolveOptions({
+      name: "audio",
+      renderer: false,
+      "with-ci": false,
+      "with-docs": false,
+    });
     expect(opts.withCi).toBe(false);
     expect(opts.withDocs).toBe(false);
   });
@@ -1250,7 +1302,12 @@ describe("generateFiles integration — renderer mode", () => {
   });
 
   it("writes nothing when the formatter cannot read a file", async () => {
-    const options = { gwenVersion: "^1.2.3", type: "standard", withCi: true, withDocs: true } as const;
+    const options = {
+      gwenVersion: "^1.2.3",
+      type: "standard",
+      withCi: true,
+      withDocs: true,
+    } as const;
     await expect(generateFiles({ name: "it's", ...options }, tmpDir)).rejects.toThrow(
       /^the code for this name is not valid, in .*\.ts: /,
     );
@@ -1332,7 +1389,7 @@ describe("generateFiles integration — renderer mode", () => {
   it("shows the module as an imported value in README.md and the docs", async () => {
     const read = (name: string, file: string) => fs.readFile(path.join(tmpDir, name, file), "utf8");
     await generateFiles(
-      { name: "audio", gwenVersion: "^1.2.3", withCi: false, withDocs: true },
+      { name: "audio", gwenVersion: "^1.2.3", type: "standard", withCi: false, withDocs: true },
       tmpDir,
     );
     await generateFiles(

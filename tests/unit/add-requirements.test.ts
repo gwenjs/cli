@@ -50,7 +50,7 @@ beforeEach(async () => {
   vi.spyOn(logger, "warn").mockImplementation((...a: unknown[]) => {
     info.push(a.map(String).join(" "));
   });
-  prompt = vi.spyOn(consola, "prompt").mockResolvedValue(true as never);
+  prompt = vi.spyOn(consola, "prompt").mockImplementation(async () => true);
   Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true });
 });
 
@@ -141,7 +141,7 @@ describe("gwen add requirements", () => {
 
   it("add asks before installing the provider and installs nothing when declined", async () => {
     registryDir = await useRegistry({ modules: [consumer, provider] });
-    prompt.mockResolvedValue(false as never);
+    prompt.mockImplementation(async () => false);
     await add("@fixture/consumer");
     expect(prompt).toHaveBeenCalledTimes(1);
     expect(vi.mocked(runInstall).mock.calls).toEqual([[["@fixture/consumer"], { dev: false }]]);
