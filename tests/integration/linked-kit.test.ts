@@ -128,6 +128,28 @@ it.each(OPTIONAL)(
   },
 );
 
+it("a game and an optional kit with no module type build, with one warning of Node for each", async () => {
+  await addKit("b", "ts", `import { Side } from "./side.js";\nvoid Side.Left;\n${kitB(1, false)}`);
+  await addKit("a", "js", CAN_BRING_B);
+  await writeConfig("a", "");
+  const typeless = ["b/package.json", "game/package.json"];
+  for (const file of typeless) {
+    const manifest = JSON.parse(await fs.readFile(path.join(work, file), "utf8"));
+    await write(file, JSON.stringify({ ...manifest, type: undefined }));
+  }
+
+  const { code, out, error } = await runGwen(game, "build");
+
+  expect(code).toBe(0);
+  expect(await lines()).toContain("config 5 1");
+  const said = (out + error).split("\n");
+  expect(said.filter((line) => /warning:/i.test(line))).toHaveLength(typeless.length);
+  const root = await fs.realpath(work);
+  expect(said.filter((line) => line.startsWith("To eliminate this warning")).sort()).toEqual(
+    typeless.map((file) => expect.stringContaining(` to ${path.join(root, file)}.`)),
+  );
+});
+
 // A kit that another one brings stays as the start of `gwen dev` read it: the next start reads it again.
 it.each([
   { what: "listed, that Node reads", kit: "b", hard: false, installed: false, now: 2 },
