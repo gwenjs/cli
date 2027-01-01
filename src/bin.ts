@@ -37,6 +37,7 @@ import { defineCommand, runMain, showUsage } from "citty";
 import { logger } from "./utils/logger.js";
 import { VERSION } from "./utils/constants.js";
 import { endBySignal, reachEnd, watchEnd } from "./utils/end.js";
+import { watchRefusals } from "./utils/refused-promise.js";
 
 /**
  * Graceful shutdown handler
@@ -85,6 +86,7 @@ const main = defineCommand({
  * - Process exit codes
  */
 watchEnd(process.argv.slice(2));
+watchRefusals(process.argv.slice(2));
 runMain(main, {
   // `--help` ends the process itself, just after this.
   showUsage: async (command, parent) => {

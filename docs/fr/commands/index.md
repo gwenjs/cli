@@ -57,6 +57,8 @@ Une commande se termine avec le code 0 seulement quand elle est arrivée à sa f
 - un appel à `process.exit()`
 - deux modules qui attendent chacun, avec `await`, l'`import()` de l'autre
 
+Une promesse refusée que rien n'attend arrête aussi une commande, avec le code 1. Si le jeu a son propre écouteur de ces erreurs sur `process`, la commande ne dit rien et Node fait comme d'habitude. Le message donne l'erreur et ses causes, avec le fichier et la ligne quand ils sont connus. `validate` et `features` d'un module n'attendent aucune promesse : attendez-la avec `await` dans `setup`, ou attrapez son erreur. Ajoutez `--debug` pour voir toute la trace.
+
 Ctrl+C termine un serveur qui tourne (`gwen dev`, `gwen preview`) avec le code 0. Pendant que toute autre commande travaille, Ctrl+C la termine avec le code 130.
 
 Ctrl+C ou Ctrl+D à une question termine aussi la commande avec le code 130, et rien de ce qui suit la question n'est fait. `gwen init` n'écrit alors aucun fichier. `gwen add` n'installe rien de plus, ne change pas la config, et dit ce qui est installé. Échap fait la même chose, sauf dans `gwen scaffold`.
