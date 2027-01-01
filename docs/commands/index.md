@@ -55,7 +55,7 @@ A command ends with the code 0 only when it reached its end. When it stops befor
 
 - an `await` that never ends
 - a call to `process.exit()`
-- two modules that import each other
+- two modules that each `await` the `import()` of the other
 
 Ctrl+C ends a server that runs (`gwen dev`, `gwen preview`) with the code 0. While any other command works, Ctrl+C ends it with the code 130.
 
