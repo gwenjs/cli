@@ -1,5 +1,6 @@
-import { execSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -103,6 +104,92 @@ describe("repository shape", () => {
     expect(ci).not.toMatch(/continue-on-error|max-parallel/);
     expect(ci.match(/timeout-minutes: .+/g)).toEqual(["timeout-minutes: 15"]);
   });
+
+  /** Runs the script of a step as GitHub does, in `folder`, where `pnpm` only writes what it is asked. */
+  const runStep = (name: string, folder: string, env: Record<string, string> = {}) => {
+    const step = ci.slice(ci.indexOf(`- name: ${name}\n`));
+    const [, script = "exit 9"] = / run: \|\n((?: {10}.*\n)+)/.exec(step) ?? [];
+    writeFileSync(join(folder, "step.sh"), script.replace(/^ {10}/gm, ""));
+    writeFileSync(
+      join(folder, "pnpm"),
+      '#!/bin/sh\nif [ "$*" = "exec node --version" ]; then echo v22.9.1; else echo "$@" > asked; fi\n',
+      { mode: 0o755 },
+    );
+    const PATH = `${folder}:${process.env.PATH}`;
+    return spawnSync("bash", ["-e", "step.sh"], {
+      cwd: folder,
+      env: { ...process.env, PATH, GITHUB_OUTPUT: "output", ...env },
+      encoding: "utf8",
+    });
+  };
+  const inFolder = (run: (folder: string) => void) => {
+    const folder = mkdtempSync(join(tmpdir(), "gwen-step-"));
+    try {
+      run(folder);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  };
+
+  it("takes the oldest Node from package.json", () => {
+    inFolder((folder) => {
+      const engines = { node: ">=24.3.0 || ^22.18.0 || ^22.9.1" };
+      writeFileSync(join(folder, "package.json"), JSON.stringify({ engines }));
+      writeFileSync(join(folder, "output"), "");
+      runStep("Read the oldest Node of package.json", folder);
+      expect(readFileSync(join(folder, "output"), "utf8")).toBe("version=22.9.1\n");
+    });
+    // The script reads versions of three numbers: with `^22.18`, it would take the next one.
+    const range = JSON.parse(read("package.json")).engines.node;
+    for (const part of range.split(" || ")) expect(part).toMatch(/^(\^|>=)\d+\.\d+\.\d+$/);
+  });
+
+  it("tests the linked kits on that Node, after the stack is installed, in one part", () => {
+    expect(ci.match(/ oldest-node: .+/g)).toEqual([
+      " oldest-node: tests/integration/linked-kit.test.ts",
+    ]);
+    // GitHub reads a name that it does not know as an empty one, and skips the step in silence.
+    const steps = ci
+      .slice(ci.indexOf("- name: Install the stack, then"), ci.indexOf("  conformance:\n"))
+      .split(/^ {6}- /m)
+      .map((step) => ({
+        name: /^(?:- )?(?:name|uses): ([^@\n]+)/.exec(step)?.[1],
+        keys: step.match(/^ +(?:if|node-version|OLDEST|TESTS): .+/gm)?.map((line) => line.trim()),
+      }));
+    const when = "if: matrix.oldest-node";
+    const version = "${{ steps.oldest.outputs.version }}";
+    expect(steps).toEqual([
+      {
+        name: "Install the stack, then lint, format, build, typecheck, test",
+        keys: ["TESTS: ${{ matrix.tests }}"],
+      },
+      { name: "Read the oldest Node of package.json", keys: [when] },
+      { name: "actions/setup-node", keys: [when, `node-version: ${version}`] },
+      {
+        name: "Test on the oldest Node",
+        keys: [when, `OLDEST: ${version}`, "TESTS: ${{ matrix.oldest-node }}"],
+      },
+    ]);
+  });
+
+  it.each([
+    { OLDEST: "22.9.1", status: 0, asked: "exec vitest run a.test.ts\n" },
+    { OLDEST: "22.9.0", status: 1, asked: "" },
+    { OLDEST: "", status: 1, asked: "" },
+  ])(
+    "tests on Node 22.9.1 when the oldest one is $OLDEST: it ends with $status",
+    ({ OLDEST, ...end }) => {
+      inFolder((folder) => {
+        writeFileSync(join(folder, "asked"), "");
+        const { status } = runStep("Test on the oldest Node", folder, {
+          OLDEST,
+          TESTS: "a.test.ts",
+        });
+        const asked = readFileSync(join(folder, "asked"), "utf8");
+        expect({ status, asked }).toEqual(end);
+      });
+    },
+  );
 
   // These tests read the workflow text. They do not prove the GitHub run.
   const docs = read(".github/workflows/deploy-docs.yml");
