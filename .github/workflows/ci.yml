@@ -49,6 +49,7 @@ jobs:
             tests: tests/integration/add- tests/integration/doctor-repair.test.ts --exclude '**/add-kit.test.ts' --exclude '**/add-peers*.test.ts'
           - part: test of gwen add, kit and peers
             tests: tests/integration/add-kit.test.ts tests/integration/add-peers
+            oldest-node: tests/integration/linked-kit.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -101,6 +102,31 @@ jobs:
             ${INSTALL_BROWSER:+--cmd "$INSTALL_BROWSER"} \
             --cmd "pnpm lint" --cmd "pnpm format:check" --cmd "pnpm build" \
             --cmd "pnpm typecheck" --cmd "pnpm test $TESTS"
+      # How Node loads a kit differs from one version to another. The next steps use the install that
+      # the step above leaves, with the oldest Node of `engines`.
+      - name: Read the oldest Node of package.json
+        id: oldest
+        if: matrix.oldest-node
+        run: |
+          range="$(node -p 'require("./package.json").engines.node')"
+          oldest="$(grep -oE '[0-9]+(\.[0-9]+){2}' <<< "$range" | sort -V | head -n 1)"
+          echo "version=$oldest" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.oldest-node
+        with:
+          node-version: ${{ steps.oldest.outputs.version }}
+      - name: Test on the oldest Node
+        if: matrix.oldest-node
+        env:
+          OLDEST: ${{ steps.oldest.outputs.version }}
+          TESTS: ${{ matrix.oldest-node }}
+        run: |
+          version="$(pnpm exec node --version)"
+          if [ "$version" != "v$OLDEST" ]; then
+            echo "::error::The oldest Node of engines is $OLDEST, and this one is $version"
+            exit 1
+          fi
+          pnpm exec vitest run $TESTS
 
   # Surface checks only (exports, snapshot, publint, attw, README, license, lockfile drift): the
   # cli is a package, not a plugin. The stack job above still runs lint, format, typecheck and the
