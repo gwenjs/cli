@@ -150,6 +150,31 @@ it("a game and an optional kit with no module type build, with one warning of No
   );
 });
 
+// A `load` hook, even an empty one, stops this kit in Node 22.18.0, the oldest one that `engines` takes.
+it("an optional published kit builds, when it reads a .json that a CommonJS file reads again", async () => {
+  await write("b/data.json", '{ "version": 1 }\n');
+  await write("b/again.cjs", 'exports.version = require("./data.json").version;\n');
+  const code = `${KIT}
+import { appendFileSync } from "node:fs";
+import { createRequire } from "node:module";
+createRequire(import.meta.url)("./data.json");
+const { version } = await import("./again.cjs");
+const setup = ({ n }) => appendFileSync(${JSON.stringify(log)}, "config " + n + " " + version + "\\n");
+export default defineGwenModule({ meta: { name: "b" }, defaults: { n: 0 }, setup });
+`;
+  await addKit("b", "js", code, true);
+  await addKit("a", "js", CAN_BRING_B, true);
+  // `a` finds the installed `b`, and not its sources.
+  await fs.rm(path.join(game, "node_modules/a/node_modules/b"));
+  await writeConfig("a", "");
+
+  const { code: end, out, error } = await runGwen(game, "build");
+
+  expect(out + error).not.toContain("Failed to load");
+  expect(end).toBe(0);
+  expect(await lines()).toContain("config 5 1");
+});
+
 // A kit that another one brings stays as the start of `gwen dev` read it: the next start reads it again.
 it.each([
   { what: "listed, that Node reads", kit: "b", hard: false, installed: false, now: 2 },
