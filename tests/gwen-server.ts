@@ -13,6 +13,8 @@ const TESTS = fileURLToPath(new URL(".", import.meta.url));
 
 export interface GwenServer {
   url: string;
+  /** All that the command printed until now. */
+  printed(): string;
   close(): Promise<void>;
 }
 
@@ -57,8 +59,8 @@ async function start(
     env: { ...process.env, NO_COLOR: "1", BROWSER: "none", ...env },
   });
   const limit = setTimeout(() => child.kill(), START_LIMIT);
+  let printed = "";
   const url = await new Promise<string>((resolve, reject) => {
-    let printed = "";
     const read = (chunk: Buffer) => {
       printed += chunk.toString();
       const found = /http:\/\/[\w.]+:\d+\/(\S+\/)?(?=\s)/.exec(printed);
@@ -68,7 +70,7 @@ async function start(
     child.stderr.on("data", read);
     child.once("close", (code) => reject(new Error(`${name} stopped with ${code}: ${printed}`)));
   }).finally(() => clearTimeout(limit));
-  return { url, close: () => stop(child) };
+  return { url, printed: () => printed, close: () => stop(child) };
 }
 
 export async function freePort(): Promise<number> {

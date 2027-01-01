@@ -92,11 +92,17 @@ const CAN_BRING_B = `${KIT}
 const load = async () => (await import("b/module")).default({ n: 5 });
 export default defineGwenModule({ meta: { name: "a" }, modules: () => ({ b: optionalModule(load, { package: "b" }) }), setup() {} });
 `;
-const writeConfig = (kit: "a" | "b", options: string, hard = false) =>
-  write(
-    "game/gwen.config.ts",
+/**
+ * Writes the config beside, then puts it in place: a file that `gwen dev` reads between the two steps
+ * of a plain write is empty, and the save can be lost (gwenjs/gwen#2492).
+ */
+async function writeConfig(kit: "a" | "b", options: string, hard = false) {
+  await write(
+    "game/gwen.config.next",
     `import kit from "${kit}/module";\n${hard ? HARD : ""}\nexport default { modules: [kit(${options})] };\n`,
   );
+  await fs.rename(path.join(game, "gwen.config.next"), path.join(game, "gwen.config.ts"));
+}
 
 const fetchScene = () => fetch(new URL("/src/scenes/Main.ts", server?.url));
 
@@ -193,12 +199,19 @@ it.each([
     await write("b/module.ts", kitB(2, hard));
     await writeConfig(kit, "{ n: 6 }");
     const since = async () => (await lines()).slice(before);
-    await vi.waitFor(async () => expect((await since()).join()).toContain("config 6"), 4_000);
+    const withOutput = (cause: unknown) => {
+      throw new Error(`gwen dev printed:\n${server?.printed()}`, { cause });
+    };
+    await vi
+      .waitFor(async () => expect((await since()).join()).toContain("config 6"), 4_000)
+      .catch(withOutput);
     // The old server can still answer, and it does not check the kit again.
-    await vi.waitFor(async () => {
-      await fetchScene();
-      expect((await since()).join()).toContain("meta");
-    }, 4_000);
+    await vi
+      .waitFor(async () => {
+        await fetchScene();
+        expect((await since()).join()).toContain("meta");
+      }, 4_000)
+      .catch(withOutput);
 
     // The config and the scene: no line of the other version.
     const saved = await since();
