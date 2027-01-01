@@ -33,5 +33,4 @@ if (!isNodeSupported(process.versions.node)) {
   );
 }
 
-(await load("core/kits-by-jiti")).readKitsByJiti();
 await load("bin");

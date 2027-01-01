@@ -35,7 +35,7 @@ export function watchEnd(args: readonly string[]): void {
     console.error(
       `\n${`gwen ${command}`.trim()} stopped before its end: nothing after this point was done. If it ` +
         "reads gwen.config.ts, look there and in its modules for an `await` that never ends, a call " +
-        "to process.exit(), or two modules that import each other.",
+        "to process.exit(), or two modules that each `await` the import of the other.",
     );
     process.exitCode = ExitCode.ERROR_UNKNOWN;
   });
