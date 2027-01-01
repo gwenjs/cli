@@ -323,6 +323,9 @@ describe("a build writes", () => {
 describe("a build that fails", () => {
   // The config is read once in a process: the plugin stops only the first build.
   const STOP = "if (globalThis.isFixed !== GAME) throw new Error('stop')";
+  // Two builds of the engine take seconds in the CI, and nothing here looks at it.
+  // So the page starts nothing.
+  const NO_ENGINE = `transform: (_, id) => id.endsWith("/gwen-entry") ? "export {};" : null`;
 
   afterEach(() => vi.unstubAllGlobals());
 
@@ -337,7 +340,7 @@ describe("a build that fails", () => {
   ])("in $hook can be run again", async ({ plugin }) => {
     const outDir = path.join(game, "web");
     await writeVite(
-      `{ plugins: [{ name: "fail", ${plugin.replaceAll("GAME", JSON.stringify(game))} }] }`,
+      `{ plugins: [{ name: "fail", ${NO_ENGINE}, ${plugin.replaceAll("GAME", JSON.stringify(game))} }] }`,
     );
     expect((await build({ projectDir: game, outDir })).errors).toHaveLength(1);
     expect(await list("web")).not.toContain("index.html");
@@ -347,6 +350,8 @@ describe("a build that fails", () => {
 
     expect(errors).toEqual([]);
     expect(await list("web")).toContain("index.html");
+    // One script and no `.wasm`: the engine stays out.
+    expect(await list("web/assets")).toEqual([expect.stringMatching(/\.js$/)]);
   });
 
   it.each([
