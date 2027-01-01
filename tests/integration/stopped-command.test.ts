@@ -96,6 +96,16 @@ it.each([
   expect(exit).toBe(1);
 });
 
+it("a refused promise of gwen itself is an error, and names no file of it", async () => {
+  await config("");
+  loadRuns("build", 'void Promise.reject(new Error("boom"));');
+
+  const { code, error } = await runGwen(game, "build");
+
+  expect(error).toContain("nothing waited for it: boom\n`await` this promise");
+  expect(code).toBe(1);
+});
+
 it("a command whose packages do not load is an error, and the others run", async () => {
   await config("");
   loadRuns("dev", 'throw new Error("no such package");');
